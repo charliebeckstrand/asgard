@@ -119,50 +119,6 @@ describe('places', () => {
 		expect(updated?.visits[0]?.id).not.toBe(first?.id)
 	})
 
-	it('reads a place stored before visits as a place with one visit', async () => {
-		documents.set(`${USER}:places`, [
-			{
-				id: 'old',
-				createdAt: '2026-09-27T12:00:00.000Z',
-				name: 'Cafe',
-				category: 'food',
-				address: '1 Main St',
-				latitude: 40,
-				longitude: -80,
-				rating: 4,
-				review: 'Good',
-				photo: saved('a'),
-				visitedAt: '2026-09-27',
-			},
-		])
-
-		const [place] = await listPlaces(USER)
-
-		expect(place?.visits).toEqual([
-			{
-				id: 'old',
-				visitedAt: '2026-09-27',
-				rating: 4,
-				review: 'Good',
-				photos: [read('a')],
-			},
-		])
-
-		expect(place).not.toHaveProperty('visitedAt')
-
-		await updatePlace(USER, 'old', {
-			...draft,
-			visits: [{ id: 'old', visitedAt: '2026-09-27', rating: 4, review: 'Good', photos: [] }],
-		})
-
-		expect(documents.get(`${USER}:places`)).toEqual([
-			expect.objectContaining({
-				id: 'old',
-				visits: [{ id: 'old', visitedAt: '2026-09-27', rating: 4, review: 'Good', photos: [] }],
-			}),
-		])
-	})
-
 	it('keeps each user apart', async () => {
 		await addPlace(USER, draft)
 

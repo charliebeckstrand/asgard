@@ -36,30 +36,9 @@ export function hasId(record: unknown, id: string): boolean {
 	return typeof record === 'object' && record !== null && (record as { id?: unknown }).id === id
 }
 
-/**
- * A stored place record in the shape the schema reads.
- *
- * A place stored before visits kept one visit in its own fields: `visitedAt`,
- * `rating`, `review` and `photo`. Such a record reads as a place with that one
- * visit, under the id of the place. The next write of the place stores the new
- * shape.
- */
-function upgradePlace(record: unknown): unknown {
-	if (typeof record !== 'object' || record === null || 'visits' in record) return record
-
-	const { visitedAt, rating, review, photo, ...place } = record as Record<string, unknown>
-
-	return {
-		...place,
-		visits: [
-			{ id: place.id, visitedAt, rating, review, photos: photo === undefined ? [] : [photo] },
-		],
-	}
-}
-
 /** The stored place under a record, or `undefined` where the record doesn't read as one. */
 export function readPlace(record: unknown): StoredPlace | undefined {
-	const parsed = StoredPlaceSchema.safeParse(upgradePlace(record))
+	const parsed = StoredPlaceSchema.safeParse(record)
 
 	return parsed.success ? parsed.data : undefined
 }
