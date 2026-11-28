@@ -8,7 +8,10 @@ export default defineConfig({
 		coverage: {
 			provider: 'v8',
 			include: ['src/**/*.ts'],
-			exclude: ['src/__tests__/**'],
+			exclude: ['src/**/__tests__/**'],
+			// Cobertura names each package's root, so Codecov can tell one
+			// package's src/index.ts from another's.
+			reporter: ['text', 'html', 'cobertura'],
 		},
 	},
 })

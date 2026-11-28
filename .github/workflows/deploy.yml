@@ -11,6 +11,10 @@ concurrency:
 jobs:
     ci:
         uses: ./.github/workflows/ci.yml
+        # Main's coverage is the base Codecov compares pull requests to. A
+        # called workflow gets only the secrets its caller passes.
+        secrets:
+            CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
     deploy:
         name: Deploy to DigitalOcean
