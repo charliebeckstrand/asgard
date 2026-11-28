@@ -2,29 +2,19 @@ import { stubServiceEnv } from 'vali/env'
 
 stubServiceEnv()
 
-import { AuthError } from '../../auth/errors.js'
-
 vi.mock('../../auth/index.js', { spy: true })
 
 vi.mock('../../lib/repositories.js')
 
-vi.mock('vidar/client', () => ({
-	configure: vi.fn(),
-	banCheck: vi.fn().mockReturnValue(async (_c: unknown, next: () => Promise<void>) => {
-		await next()
-	}),
-	reportEvent: vi.fn(),
-}))
+vi.mock('vidar/client', () => import('../vidar-client-mock.js'))
 
-vi.mock('../../lib/db.js', () => ({
-	db: { ping: vi.fn().mockResolvedValue(true) },
-	closePool: vi.fn(),
-}))
+vi.mock('../../lib/db.js', () => import('../db-mock.js'))
 
 import { createBifrostApp } from '../../app.js'
+import { AuthError } from '../../auth/errors.js'
 import * as auth from '../../auth/index.js'
 import { mfaRepository, sessionRepository } from '../../lib/repositories.js'
-import type { Session } from '../../lib/schemas.js'
+import { makeSession, ORIGIN, USER_ID } from '../fixtures.js'
 
 const mockFindSession = vi.mocked(auth.findSession)
 
@@ -44,26 +34,7 @@ const mockSendSecurityNotice = vi.mocked(auth.sendSecurityNotice)
 
 const mockRecordActivity = vi.mocked(auth.recordActivity)
 
-const ORIGIN = 'http://localhost:3000'
-
-const USER_ID = '00000000-0000-4000-8000-000000000001'
-
-const session: Session = {
-	id: 'session-hash',
-	created_at: new Date().toISOString(),
-	expires_at: '2026-10-26T00:00:00.000Z',
-	two_step: true,
-	user: {
-		id: USER_ID,
-		email: 'alice@example.com',
-		name: null,
-		is_active: true,
-		is_verified: true,
-		roles: ['user'],
-		created_at: '2026-01-01T00:00:00.000Z',
-		updated_at: '2026-01-01T00:00:00.000Z',
-	},
-}
+const session = makeSession({ created_at: new Date().toISOString(), two_step: true })
 
 const app = createBifrostApp()
 

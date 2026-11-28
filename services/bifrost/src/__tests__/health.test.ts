@@ -5,19 +5,9 @@ vi.mock('../auth/index.js', () => ({
 	findSession: vi.fn(),
 }))
 
-vi.mock('vidar/client', () => ({
-	configure: vi.fn(),
-	banCheck: vi.fn().mockReturnValue(async (_c: unknown, next: () => Promise<void>) => {
-		await next()
-	}),
-	reportEvent: vi.fn(),
-}))
+vi.mock('vidar/client', () => import('./vidar-client-mock.js'))
 
-vi.mock('../lib/db.js', () => ({
-	db: {
-		ping: vi.fn().mockResolvedValue(true),
-	},
-}))
+vi.mock('../lib/db.js', () => import('./db-mock.js'))
 
 import { testClient } from 'hono/testing'
 import { createBifrostApp } from '../app.js'

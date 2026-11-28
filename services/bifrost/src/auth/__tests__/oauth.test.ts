@@ -7,9 +7,9 @@ vi.mock('../../lib/repositories.js')
 vi.mock('vidar/client')
 
 import { createHash } from 'node:crypto'
-import type { User } from 'skuld'
 import { reportEvent } from 'vidar/client'
 import type { Mock } from 'vitest'
+import { makeUser, USER_ID } from '../../__tests__/fixtures.js'
 import type { StoredOAuthState } from '../../lib/oauth-repository.js'
 import * as repositories from '../../lib/repositories.js'
 import {
@@ -24,20 +24,9 @@ import { hashToken } from '../sessions.js'
 
 const IP = '203.0.113.1'
 
-const USER_ID = '00000000-0000-4000-8000-000000000001'
-
 const ORIGIN = 'https://admin.ivoryimage.dev'
 
-const user: User = {
-	id: USER_ID,
-	email: 'alice@example.com',
-	name: null,
-	is_active: true,
-	is_verified: true,
-	roles: ['user'],
-	created_at: '2026-01-01T00:00:00.000Z',
-	updated_at: '2026-01-01T00:00:00.000Z',
-}
+const user = makeUser()
 
 const signInState: StoredOAuthState = {
 	provider: 'google',

@@ -1,8 +1,8 @@
 vi.mock('../../lib/repositories.js')
 
 import { createHash } from 'node:crypto'
+import { makeSession, USER_ID } from '../../__tests__/fixtures.js'
 import { sessionRepository } from '../../lib/repositories.js'
-import type { Session } from '../../lib/schemas.js'
 import {
 	createSession,
 	findSession,
@@ -11,24 +11,7 @@ import {
 	SESSION_TTL_SECONDS,
 } from '../sessions.js'
 
-const USER_ID = '00000000-0000-4000-8000-000000000001'
-
-const session: Session = {
-	id: 'hash',
-	created_at: '2026-09-26T00:00:00.000Z',
-	expires_at: '2026-10-26T00:00:00.000Z',
-	two_step: false,
-	user: {
-		id: USER_ID,
-		email: 'alice@example.com',
-		name: null,
-		is_active: true,
-		is_verified: true,
-		roles: ['user'],
-		created_at: '2026-01-01T00:00:00.000Z',
-		updated_at: '2026-01-01T00:00:00.000Z',
-	},
-}
+const session = makeSession()
 
 beforeEach(() => {
 	vi.resetAllMocks()

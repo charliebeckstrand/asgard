@@ -7,8 +7,8 @@ vi.mock('../../lib/breached-passwords.js')
 vi.mock('vidar/client')
 
 import { hash } from '@node-rs/argon2'
-import type { User } from 'skuld'
 import { reportEvent } from 'vidar/client'
+import { makeUser } from '../../__tests__/fixtures.js'
 import { isBreachedPassword } from '../../lib/breached-passwords.js'
 import { userRepository } from '../../lib/repositories.js'
 import { turnstile } from '../../lib/turnstile.js'
@@ -24,16 +24,7 @@ import { AuthError } from '../errors.js'
 
 const IP = '203.0.113.1'
 
-const TEST_USER: User = {
-	id: 'user-123',
-	email: 'alice@example.com',
-	name: null,
-	is_active: true,
-	is_verified: true,
-	roles: ['user'],
-	created_at: '2024-01-01T00:00:00Z',
-	updated_at: '2024-01-01T00:00:00Z',
-}
+const TEST_USER = makeUser()
 
 const mockRepo = vi.mocked(userRepository)
 

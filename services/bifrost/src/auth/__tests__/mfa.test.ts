@@ -20,10 +20,9 @@ vi.mock('../../lib/repositories.js')
 vi.mock('vidar/client')
 
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server'
-import type { User } from 'skuld'
 import { reportEvent } from 'vidar/client'
+import { makeSession, makeUser, USER_ID } from '../../__tests__/fixtures.js'
 import * as repositories from '../../lib/repositories.js'
-import type { Session } from '../../lib/schemas.js'
 import {
 	checkMfaKey,
 	confirmTotp,
@@ -40,28 +39,11 @@ import { encryptSecret, totpCode, totpStep } from '../totp.js'
 
 const IP = '203.0.113.1'
 
-const USER_ID = '00000000-0000-4000-8000-000000000001'
-
 const KEY = 'k'.repeat(32)
 
-const user: User = {
-	id: USER_ID,
-	email: 'alice@example.com',
-	name: null,
-	is_active: true,
-	is_verified: false,
-	roles: ['user'],
-	created_at: '2026-01-01T00:00:00.000Z',
-	updated_at: '2026-01-01T00:00:00.000Z',
-}
+const user = makeUser({ is_verified: false })
 
-const session: Session = {
-	id: 'session-1',
-	created_at: '2026-01-01T00:00:00.000Z',
-	expires_at: '2026-01-31T00:00:00.000Z',
-	two_step: false,
-	user,
-}
+const session = makeSession({ id: 'session-1', user })
 
 const secret = Buffer.from('12345678901234567890')
 
