@@ -1,4 +1,5 @@
 import type { Logger } from 'grid/log'
+import { stubServiceEnv } from 'vali/env'
 import { createMailer } from '../mailer.js'
 
 const email = { to: 'alice@example.com', subject: 'Verify your email', text: 'https://link' }
@@ -69,5 +70,47 @@ describe('createMailer', () => {
 		expect(devLog.warn.mock.calls[0]?.[0]).toMatchObject({ text: 'https://link' })
 
 		expect(prodLog.warn.mock.calls[0]?.[0]).toMatchObject({ text: undefined })
+	})
+})
+
+describe('sendEmail', () => {
+	beforeEach(() => {
+		vi.resetModules()
+
+		stubServiceEnv()
+	})
+
+	afterEach(() => {
+		vi.unstubAllEnvs()
+	})
+
+	it('sends from EMAIL_FROM with RESEND_API_KEY', async () => {
+		stubServiceEnv({ RESEND_API_KEY: 're_key', EMAIL_FROM: 'App <no-reply@example.com>' })
+
+		const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }))
+
+		vi.stubGlobal('fetch', fetchMock)
+
+		const { sendEmail } = await import('../mailer.js')
+
+		await sendEmail(email)
+
+		const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+
+		expect(init.headers).toMatchObject({ Authorization: 'Bearer re_key' })
+
+		expect(JSON.parse(init.body as string)).toMatchObject({ from: 'App <no-reply@example.com>' })
+	})
+
+	it('sends nothing without RESEND_API_KEY', async () => {
+		const fetchMock = vi.fn()
+
+		vi.stubGlobal('fetch', fetchMock)
+
+		const { sendEmail } = await import('../mailer.js')
+
+		await sendEmail(email)
+
+		expect(fetchMock).not.toHaveBeenCalled()
 	})
 })

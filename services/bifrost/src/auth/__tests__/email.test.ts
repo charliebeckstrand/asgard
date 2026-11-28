@@ -5,7 +5,7 @@ vi.mock('../../lib/mailer.js')
 vi.mock('../../lib/breached-passwords.js')
 
 import { verify } from '@node-rs/argon2'
-import { USER_ID } from '../../__tests__/fixtures.js'
+import { makeUser, USER_ID } from '../../__tests__/fixtures.js'
 import { isBreachedPassword } from '../../lib/breached-passwords.js'
 import type { EmailTokenRepository } from '../../lib/email-token-repository.js'
 import { type Email, sendEmail as send } from '../../lib/mailer.js'
@@ -16,6 +16,7 @@ import {
 	RESET_PASSWORD_TTL_SECONDS,
 	requestPasswordReset,
 	resetPassword,
+	sendAccountDeletedEmail,
 	sendAccountExistsEmail,
 	sendSecurityNotice,
 	sendVerificationEmail,
@@ -299,6 +300,34 @@ describe('sendSecurityNotice', () => {
 		userRepository.getUserById.mockResolvedValueOnce(null)
 
 		await sendSecurityNotice(USER_ID, 'A passkey was added to your account')
+
+		expect(sendEmail).not.toHaveBeenCalled()
+	})
+})
+
+describe('sendAccountDeletedEmail', () => {
+	it('tells the user their account was deleted, within the budget of an unverified address', async () => {
+		await sendAccountDeletedEmail(makeUser({ is_verified: false }))
+
+		const [email] = sendEmail.mock.calls[0] as [Email]
+
+		expect(email.to).toBe('alice@example.com')
+
+		expect(email.subject).toBe('Your account was deleted')
+
+		expect(emailTokenRepository.countSentEmail).toHaveBeenCalledWith(
+			'alice@example.com',
+			false,
+			EMAIL_LIMITS,
+		)
+	})
+
+	it('refuses once the day has used its emails', async () => {
+		emailTokenRepository.countSentEmail.mockResolvedValue(false)
+
+		await expect(sendAccountDeletedEmail(makeUser())).rejects.toMatchObject({
+			code: 'too_many_emails',
+		})
 
 		expect(sendEmail).not.toHaveBeenCalled()
 	})
