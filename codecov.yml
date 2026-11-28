@@ -1,0 +1,11 @@
+# Codecov's configuration (the upload is in .github/workflows/ci.yml). Coverage
+# is a report, not a gate, so each Codecov status is informational: it shows
+# the change in coverage and never fails.
+coverage:
+    status:
+        project:
+            default:
+                informational: true
+        patch:
+            default:
+                informational: true

@@ -20,7 +20,7 @@ Services in `services/`. Each has `manifest.json`, `migrations/`, `src/index.ts`
 ## Commands
 
 - `pnpm install --frozen-lockfile`
-- `pnpm lint`, `pnpm lint:fix`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm knip`. CI runs `pnpm turbo run lint typecheck test build` and then `pnpm knip`, and builds each service's Docker image on pull requests.
+- `pnpm lint`, `pnpm lint:fix`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm knip`. CI runs `pnpm turbo run lint typecheck test:coverage build`, uploads the coverage to Codecov, then runs `pnpm knip`, and builds each service's Docker image on pull requests.
 - `pnpm dev` starts Postgres in Docker, creates the local roles and databases, applies migrations, and runs every service through `hlidskjalf`.
 - `pnpm --filter <service> db:migrate` and `db:status` run against the service's `.env`. `pnpm --filter <service> exec saga new <name>` adds a migration.
 - `pnpm --filter bifrost openapi` and `pnpm --filter mimir openapi` rewrite each service's `openapi.json`. A test fails when a spec and its routes differ.

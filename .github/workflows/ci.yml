@@ -5,6 +5,11 @@ on:
         branches: [main]
     # Pushes to main run CI through the deploy workflow.
     workflow_call:
+        secrets:
+            # Codecov's upload token. Optional: without it the upload fails
+            # quietly and CI still passes.
+            CODECOV_TOKEN:
+                required: false
 
 jobs:
     ci:
@@ -31,7 +36,23 @@ jobs:
 
             - run: pnpm install --frozen-lockfile
 
-            - run: pnpm turbo run lint typecheck test build
+            - run: pnpm turbo run lint typecheck test:coverage build
+
+            # Coverage is a report, not a gate: a failed upload passes, and
+            # codecov.yml makes Codecov's own statuses informational.
+            - name: List the coverage reports
+              id: coverage
+              run: |
+                  shopt -s nullglob
+                  files=({packages,services}/*/coverage/cobertura-coverage.xml)
+                  echo "files=$(IFS=,; echo "${files[*]}")" >> "$GITHUB_OUTPUT"
+
+            - uses: codecov/codecov-action@v7
+              with:
+                  token: ${{ secrets.CODECOV_TOKEN }}
+                  files: ${{ steps.coverage.outputs.files }}
+                  disable_search: true
+                  fail_ci_if_error: false
 
             # Fails on unused files, exports and dependencies.
             - run: pnpm knip
