@@ -44,7 +44,7 @@ export function hasId(record: unknown, id: string): boolean {
  * visit, under the id of the place. The next write of the place stores the new
  * shape.
  */
-export function upgradePlace(record: unknown): unknown {
+function upgradePlace(record: unknown): unknown {
 	if (typeof record !== 'object' || record === null || 'visits' in record) return record
 
 	const { visitedAt, rating, review, photo, ...place } = record as Record<string, unknown>
@@ -71,13 +71,8 @@ export function readTrip(record: unknown): StoredTrip | undefined {
 	return parsed.success ? parsed.data : undefined
 }
 
-/** Whether a stored photo is the web address of one saved before keys. */
-function isWebAddress(photo: string): boolean {
-	return /^https?:\/\//.test(photo)
-}
-
 /** Every photo key the places and trips use. */
-export function photoKeys(places: unknown[], trips: unknown[]): Set<string> {
+function photoKeys(places: unknown[], trips: unknown[]): Set<string> {
 	const keys = new Set<string>()
 
 	for (const place of places.map(readPlace)) {
@@ -86,8 +81,6 @@ export function photoKeys(places: unknown[], trips: unknown[]): Set<string> {
 
 	for (const trip of trips.map(readTrip)) for (const photo of trip?.photos ?? []) keys.add(photo)
 
-	for (const key of keys) if (isWebAddress(key)) keys.delete(key)
-
 	return keys
 }
 
@@ -95,7 +88,7 @@ export function photoKeys(places: unknown[], trips: unknown[]): Set<string> {
 type TravelChange<T> = { result: T; places?: unknown[]; trips?: unknown[] }
 
 /** The value with each string that `keys` maps replaced, however deep. */
-export function replaceKeys<V>(value: V, keys: Map<string, string>): V {
+function replaceKeys<V>(value: V, keys: Map<string, string>): V {
 	if (typeof value === 'string') return (keys.get(value) ?? value) as V
 
 	if (Array.isArray(value)) return value.map((item) => replaceKeys(item, keys)) as V
@@ -174,10 +167,8 @@ async function keepUploads(userId: string, photos: string[]): Promise<Set<string
  * the lock, the write keeps each new upload under its saved key (see
  * {@link keepUploads}), and stores that, so the result answers with saved keys.
  * Under the lock, a draft holds each photo by a key the documents hold, or by
- * an upload kept for it. A draft opened before the view migration can hold a
- * photo's flat key, which stands for the saved key that the documents hold
- * now. A key that is none of these is a photo gone since the draft was
- * opened, and the write is refused. Once it commits, deletes the photos no
+ * an upload kept for it. A key that is neither is a photo gone since the
+ * draft was opened, and the write is refused. Once it commits, deletes the photos no
  * place or trip holds anymore, and the kept uploads it didn't store.
  */
 export async function changeTravel<T>(
@@ -205,13 +196,7 @@ export async function changeTravel<T>(
 
 			const drafted = photoKeys(changed.places ?? places, changed.trips ?? trips)
 
-			const saved = new Map(
-				[...drafted].map((key) => {
-					const kept = savedKey(key)
-
-					return [key, isUpload(key) || held.has(kept) ? kept : key]
-				}),
-			)
+			const saved = new Map([...drafted].map((key) => [key, savedKey(key)]))
 
 			if ([...saved.values()].some((key) => !held.has(key) && !uploads.has(key))) {
 				throw photoMissing()
@@ -280,20 +265,15 @@ export function checkVisitsOnTrips(
 
 /**
  * Each stored photo with URLs that read it: `url` its view, and `originalUrl`
- * the photo as it was uploaded. A photo with no view, saved before views or
- * kept as a web address, answers its original in both.
+ * the photo as it was uploaded.
  */
 function presentPhotos(photos: string[]): Promise<Photo[]> {
 	return Promise.all(
-		photos.map(async (photo) => {
-			if (isWebAddress(photo)) return { key: photo, url: photo, originalUrl: photo }
-
-			const view = viewKey(photo)
-
-			const originalUrl = await photoUrl(photo)
-
-			return { key: photo, url: view ? await photoUrl(view) : originalUrl, originalUrl }
-		}),
+		photos.map(async (photo) => ({
+			key: photo,
+			url: await photoUrl(viewKey(photo) ?? photo),
+			originalUrl: await photoUrl(photo),
+		})),
 	)
 }
 

@@ -18,7 +18,6 @@ import {
 	changeDocument,
 	changeDocuments,
 	deleteDocuments,
-	documentOwners,
 	readDocument,
 } from '../../handlers/documents.js'
 
@@ -120,12 +119,6 @@ describe.skipIf(!dockerAvailable)('documents', () => {
 		expect(await readDocument(user, 'places')).toHaveLength(10)
 
 		expect(await readDocument(user, 'trips')).toHaveLength(10)
-	})
-
-	it('lists the users who have a document of a name', async () => {
-		expect(await documentOwners('trips')).toContain('00000000-0000-4000-8000-000000000004')
-
-		expect(await documentOwners('trips')).not.toContain(USER)
 	})
 
 	it("deletes every document of the user and no one else's", async () => {

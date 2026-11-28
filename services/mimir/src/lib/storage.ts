@@ -26,9 +26,6 @@ import type { PhotoType } from './schemas.js'
  * cleans itself up. Beside the original, the save writes `view.webp`: the
  * photo at most {@link VIEW_SIZE} px on its long side, which the apps show. A
  * browser that paints a large original again on each frame drops frames.
- *
- * Photos saved before views kept the flat key `users/{userId}/{photoId}.{ext}`,
- * with no view. The view migration moves each one to the new form.
  */
 
 /** How long an upload URL lasts. */
@@ -106,8 +103,8 @@ const SAVED = 'users/'
 
 const UPLOADS = 'uploads/'
 
-/** An upload's key, or a saved key from before views: `{prefix}/{userId}/{photoId}.{ext}`. */
-const FLAT_KEY = /^(?:uploads|users)\/([^/]+)\/([^/]+)\.([a-z0-9]+)$/
+/** An upload's key: `uploads/{userId}/{photoId}.{ext}`. */
+const UPLOAD_KEY = /^uploads\/([^/]+)\/([^/]+)\.([a-z0-9]+)$/
 
 /** A saved photo's key: `users/{userId}/{photoId}/original.{ext}`. */
 const SAVED_KEY = /^(users\/[^/]+\/[^/]+\/)original\.[a-z0-9]+$/
@@ -115,14 +112,6 @@ const SAVED_KEY = /^(users\/[^/]+\/[^/]+\/)original\.[a-z0-9]+$/
 /** Where a user's saved photos live in the bucket. */
 function userPrefix(userId: string): string {
 	return `${SAVED}${userId}/`
-}
-
-/**
- * A new key for a photo of the user that Mimir copied from the web. It has
- * the flat form and no view, so the view migration moves it.
- */
-export function newPhotoKey(userId: string, extension: string): string {
-	return `${userPrefix(userId)}${randomUUID()}.${extension}`
 }
 
 /** A new key for a photo the user uploads, which a save then keeps. */
@@ -136,14 +125,13 @@ export function isUpload(key: string): boolean {
 }
 
 /**
- * The key a photo has once saved, with its view beside it. An upload's, and a
- * flat saved key from before views, is the folder of the same name under
- * `users/`. A saved key is its own.
+ * The key a photo has once saved, with its view beside it. An upload's is the
+ * folder of the same name under `users/`. A saved key is its own.
  */
 export function savedKey(key: string): string {
-	const flat = FLAT_KEY.exec(key)
+	const upload = UPLOAD_KEY.exec(key)
 
-	return flat ? `${SAVED}${flat[1]}/${flat[2]}/original.${flat[3]}` : key
+	return upload ? `${SAVED}${upload[1]}/${upload[2]}/original.${upload[3]}` : key
 }
 
 /** The key of a saved photo's view, or `undefined` for a key with none. */
@@ -185,15 +173,6 @@ export function photoUrl(key: string): Promise<string> {
 	})
 }
 
-/** Stores a photo Mimir holds itself, such as one copied from the web. */
-export async function putPhoto(key: string, body: Uint8Array, contentType: string): Promise<void> {
-	const { client, name } = bucket()
-
-	await client.send(
-		new PutObjectCommand({ Bucket: name, Key: key, Body: body, ContentType: contentType }),
-	)
-}
-
 /**
  * The photo at most {@link VIEW_SIZE} px on its long side, as WebP, turned as
  * its EXIF orientation says and in its own color profile. A photo the
@@ -217,8 +196,7 @@ async function view(body: Uint8Array, contentType: string | undefined, key: stri
 }
 
 /**
- * Copies a photo with a flat key, an upload or one saved before views, to its
- * saved key, and writes its view beside it. `false` where the photo isn't
+ * Copies an upload to its saved key, and writes its view beside it. `false` where the photo isn't
  * there: an upload that never finished, or that the lifecycle rule deleted.
  */
 export async function keepPhoto(key: string): Promise<boolean> {

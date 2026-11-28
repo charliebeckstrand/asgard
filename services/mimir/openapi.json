@@ -552,7 +552,7 @@
 						"type": "array",
 						"items": {
 							"type": "string",
-							"pattern": "^(users|uploads)\\/[0-9a-f-]{36}\\/[0-9a-f-]{36}(\\/original)?\\.[a-z]{3,4}$",
+							"pattern": "^(users\\/[0-9a-f-]{36}\\/[0-9a-f-]{36}\\/original|uploads\\/[0-9a-f-]{36}\\/[0-9a-f-]{36})\\.[a-z]{3,4}$",
 							"description": "The key `POST /api/photos/uploads` gave, or a stored photo’s key"
 						},
 						"maxItems": 12,
@@ -681,7 +681,7 @@
 								"type": "array",
 								"items": {
 									"type": "string",
-									"pattern": "^(users|uploads)\\/[0-9a-f-]{36}\\/[0-9a-f-]{36}(\\/original)?\\.[a-z]{3,4}$",
+									"pattern": "^(users\\/[0-9a-f-]{36}\\/[0-9a-f-]{36}\\/original|uploads\\/[0-9a-f-]{36}\\/[0-9a-f-]{36})\\.[a-z]{3,4}$",
 									"description": "The key `POST /api/photos/uploads` gave, or a stored photo’s key"
 								},
 								"maxItems": 50,

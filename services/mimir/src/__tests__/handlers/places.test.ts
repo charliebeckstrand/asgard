@@ -131,7 +131,7 @@ describe('places', () => {
 				longitude: -80,
 				rating: 4,
 				review: 'Good',
-				photo: 'https://example.com/a.jpg',
+				photo: saved('a'),
 				visitedAt: '2026-09-27',
 			},
 		])
@@ -144,13 +144,7 @@ describe('places', () => {
 				visitedAt: '2026-09-27',
 				rating: 4,
 				review: 'Good',
-				photos: [
-					{
-						key: 'https://example.com/a.jpg',
-						url: 'https://example.com/a.jpg',
-						originalUrl: 'https://example.com/a.jpg',
-					},
-				],
+				photos: [read('a')],
 			},
 		])
 
@@ -276,54 +270,6 @@ describe('places', () => {
 		expect(mockKeepPhoto).not.toHaveBeenCalled()
 
 		expect(updated?.visits[0]?.photos.map((stored) => stored.key)).toEqual([saved('a'), saved('b')])
-	})
-
-	it('reads a photo saved before views from its original, and keeps its flat key', async () => {
-		const flat = `users/${USER}/a.jpg`
-
-		const place = await addPlace(USER, draft)
-
-		documents.set(`${USER}:places`, [
-			{ ...place, visits: [{ ...place?.visits[0], photos: [flat] }] },
-		])
-
-		const [listed] = await listPlaces(USER)
-
-		expect(listed?.visits[0]?.photos).toEqual([
-			{
-				key: flat,
-				url: `https://bucket.test/${flat}?signed`,
-				originalUrl: `https://bucket.test/${flat}?signed`,
-			},
-		])
-
-		await updatePlace(USER, place?.id ?? '', { ...asDraft(listed ?? null), name: 'Diner' })
-
-		expect(mockKeepPhoto).not.toHaveBeenCalled()
-
-		expect(documents.get(`${USER}:places`)).toEqual([
-			expect.objectContaining({ visits: [expect.objectContaining({ photos: [flat] })] }),
-		])
-	})
-
-	it('takes the flat key of a photo the view migration moved as its saved key', async () => {
-		const place = await addPlace(USER, {
-			...draft,
-			visits: [{ visitedAt: '2026-09-27', rating: 4, photos: [photo('a')] }],
-		})
-
-		mockKeepPhoto.mockClear()
-
-		const updated = await updatePlace(USER, place?.id ?? '', {
-			...draft,
-			visits: [{ visitedAt: '2026-09-27', rating: 4, photos: [`users/${USER}/a.jpg`] }],
-		})
-
-		expect(mockKeepPhoto).not.toHaveBeenCalled()
-
-		expect(updated?.visits[0]?.photos).toEqual([read('a')])
-
-		expect(mockDeletePhotos).not.toHaveBeenCalled()
 	})
 
 	it('refuses an upload that is gone, and a saved photo the places no longer hold', async () => {

@@ -31,7 +31,7 @@ import {
 	viewKey,
 } from '../../lib/storage.js'
 
-const KEY = 'users/00000000-0000-4000-8000-000000000001/a.jpg'
+const KEY = 'users/00000000-0000-4000-8000-000000000001/a/original.jpg'
 
 const BUCKET_URL = 'https://ivory-photos.nyc3.digitaloceanspaces.com'
 
@@ -102,10 +102,8 @@ describe('storage', () => {
 		expect(await photoUrl(KEY)).not.toBe(first)
 	})
 
-	it('keeps an upload, and a photo saved before views, in a folder of the same name', () => {
+	it('keeps an upload in a folder of the same name, and a saved photo where it is', () => {
 		expect(savedKey('uploads/u1/a.jpg')).toBe('users/u1/a/original.jpg')
-
-		expect(savedKey('users/u1/a.jpg')).toBe('users/u1/a/original.jpg')
 
 		expect(savedKey('users/u1/a/original.jpg')).toBe('users/u1/a/original.jpg')
 	})
@@ -181,12 +179,13 @@ describe('storage', () => {
 	it('deletes each saved photo with its view', async () => {
 		const send = stubBucket()
 
-		await deletePhotos(['users/u1/a/original.jpg', 'users/u1/b.jpg'])
+		await deletePhotos(['users/u1/a/original.jpg', 'users/u1/b/original.png'])
 
 		expect(sent(send, DeleteObjectCommand).map((input) => (input as { Key: string }).Key)).toEqual([
 			'users/u1/a/original.jpg',
 			'users/u1/a/view.webp',
-			'users/u1/b.jpg',
+			'users/u1/b/original.png',
+			'users/u1/b/view.webp',
 		])
 	})
 
@@ -232,7 +231,7 @@ describe('storage', () => {
 	it("counts a user's uploads and saved photos as their own, and no one else's", () => {
 		expect(isOwnPhoto('u1', 'uploads/u1/a.jpg')).toBe(true)
 
-		expect(isOwnPhoto('u1', 'users/u1/a.jpg')).toBe(true)
+		expect(isOwnPhoto('u1', 'users/u1/a/original.jpg')).toBe(true)
 
 		expect(isOwnPhoto('u1', 'uploads/u2/a.jpg')).toBe(false)
 	})

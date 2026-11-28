@@ -59,9 +59,3 @@ export function changeDocument<T>(
 		return { result, values: [value] }
 	})
 }
-
-export async function documentOwners(name: string): Promise<string[]> {
-	return [...documents.keys()]
-		.filter((key) => key.endsWith(`:${name}`))
-		.map((key) => key.slice(0, -name.length - 1))
-}

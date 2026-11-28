@@ -38,15 +38,6 @@ export function readDocument(
 	return select(q, userId, name)
 }
 
-/** The users who have a document of this name. */
-export async function documentOwners(name: DocumentName): Promise<string[]> {
-	const rows = await db.many<{ user_id: string }>(
-		sql`SELECT user_id FROM documents WHERE name = ${name} ORDER BY user_id`,
-	)
-
-	return rows.map((row) => row.user_id)
-}
-
 /**
  * Reads one document, gives it to `change`, and writes the value `change` gives
  * back, in one transaction. `change` also gets the transaction, for a write to
