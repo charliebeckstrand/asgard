@@ -150,10 +150,14 @@ describe('reportEvent', () => {
 		configure({ ...base, vidarUrl: VIDAR_URL })
 	})
 
-	it('does not throw on failure', () => {
+	it('swallows a network failure', async () => {
 		fetchMock.mockRejectedValueOnce(new TypeError('network down'))
 
 		expect(() => reportEvent({ type: 'login_failed', ip: '1.2.3.4' })).not.toThrow()
+
+		await vi.waitFor(() => {
+			expect(fetchMock).toHaveBeenCalledOnce()
+		})
 	})
 
 	it('does not throw when Vidar is unconfigured', () => {
