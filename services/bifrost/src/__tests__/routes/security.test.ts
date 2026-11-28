@@ -12,50 +12,34 @@ const { mockListThreats, mockResolveThreat, mockListBans, mockRemoveBan } = vi.h
 
 vi.mock('../../auth/index.js', { spy: true })
 
-vi.mock('vidar/client', () => ({
-	configure: vi.fn(),
-	banCheck: vi.fn().mockReturnValue(async (_c: unknown, next: () => Promise<void>) => {
-		await next()
-	}),
-	reportEvent: vi.fn(),
+vi.mock('vidar/client', async () => ({
+	...(await import('../vidar-client-mock.js')),
 	listThreats: (...args: unknown[]) => mockListThreats(...args),
 	resolveThreat: (...args: unknown[]) => mockResolveThreat(...args),
 	listBans: (...args: unknown[]) => mockListBans(...args),
 	removeBan: (...args: unknown[]) => mockRemoveBan(...args),
 }))
 
-vi.mock('../../lib/db.js', () => ({
-	db: { ping: vi.fn().mockResolvedValue(true) },
-}))
+vi.mock('../../lib/db.js', () => import('../db-mock.js'))
 
 import type { User } from 'skuld'
 import { createBifrostApp } from '../../app.js'
 import * as auth from '../../auth/index.js'
+import { ADMIN_ID, makeSession, makeUser, ORIGIN } from '../fixtures.js'
 
 const mockFindSession = vi.mocked(auth.findSession)
-
-const ORIGIN = 'http://localhost:3000'
 
 const app = createBifrostApp()
 
 const THREAT_ID = '00000000-0000-4000-8000-000000000003'
 
-const sampleUser: User = {
-	id: '00000000-0000-4000-8000-000000000001',
-	email: 'user@example.com',
-	name: null,
-	is_active: true,
-	is_verified: true,
-	roles: ['user'],
-	created_at: '2026-01-01T00:00:00.000Z',
-	updated_at: '2026-01-01T00:00:00.000Z',
-}
+const sampleUser = makeUser()
 
-const sampleAdmin: User = {
+const sampleAdmin = makeUser({
 	...sampleUser,
-	id: '00000000-0000-4000-8000-000000000002',
+	id: ADMIN_ID,
 	roles: ['user', 'admin'],
-}
+})
 
 const sampleThreat = {
 	id: THREAT_ID,
@@ -68,14 +52,8 @@ const sampleThreat = {
 	created_at: '2026-09-27T00:00:00.000Z',
 }
 
-function signedInAs(user: typeof sampleUser, { twoStep = true } = {}) {
-	mockFindSession.mockResolvedValue({
-		id: 'session-hash',
-		created_at: '2026-09-26T00:00:00.000Z',
-		expires_at: '2026-10-26T00:00:00.000Z',
-		two_step: twoStep,
-		user,
-	})
+function signedInAs(user: User, { twoStep = true } = {}) {
+	mockFindSession.mockResolvedValue(makeSession({ two_step: twoStep, user }))
 }
 
 const headers = {

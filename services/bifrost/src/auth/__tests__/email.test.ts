@@ -5,6 +5,7 @@ vi.mock('../../lib/mailer.js')
 vi.mock('../../lib/breached-passwords.js')
 
 import { verify } from '@node-rs/argon2'
+import { USER_ID } from '../../__tests__/fixtures.js'
 import { isBreachedPassword } from '../../lib/breached-passwords.js'
 import type { EmailTokenRepository } from '../../lib/email-token-repository.js'
 import { type Email, sendEmail as send } from '../../lib/mailer.js'
@@ -23,8 +24,6 @@ import {
 } from '../email.js'
 import { AuthError } from '../errors.js'
 import { hashToken } from '../sessions.js'
-
-const USER_ID = '00000000-0000-4000-8000-000000000001'
 
 const ORIGIN = 'https://places.example.com'
 

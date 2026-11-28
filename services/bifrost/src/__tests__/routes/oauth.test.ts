@@ -22,17 +22,9 @@ vi.mock('grid/middleware', async (importOriginal) => ({
 		),
 }))
 
-vi.mock('vidar/client', () => ({
-	configure: vi.fn(),
-	banCheck: vi.fn().mockReturnValue(async (_c: unknown, next: () => Promise<void>) => {
-		await next()
-	}),
-	reportEvent: vi.fn(),
-}))
+vi.mock('vidar/client', () => import('../vidar-client-mock.js'))
 
-vi.mock('../../lib/db.js', () => ({
-	db: { ping: vi.fn().mockResolvedValue(true) },
-}))
+vi.mock('../../lib/db.js', () => import('../db-mock.js'))
 
 import { createBifrostApp } from '../../app.js'
 import { AuthError } from '../../auth/errors.js'
@@ -41,6 +33,7 @@ import { OAuthFailure } from '../../auth/oauth.js'
 import type { LinkedIdentity } from '../../lib/oauth-repository.js'
 import { mfaRepository, oauthRepository } from '../../lib/repositories.js'
 import type { Session } from '../../lib/schemas.js'
+import { makeSession, makeUser, ORIGIN, USER_ID } from '../fixtures.js'
 
 const mockFindSession = vi.mocked(auth.findSession)
 
@@ -62,32 +55,16 @@ const mockSendSecurityNotice = vi.mocked(auth.sendSecurityNotice)
 
 const mockRecordActivity = vi.mocked(auth.recordActivity)
 
-const ORIGIN = 'http://localhost:3000'
-
-const USER_ID = '00000000-0000-4000-8000-000000000001'
-
 const app = createBifrostApp()
 
 // The Midgard app forwards `/auth/*` with its own host in `x-forwarded-host`.
 const viaApp = { 'x-forwarded-host': 'localhost:3000' }
 
-function signedIn(createdAt = new Date().toISOString(), twoStep = true, isVerified = true) {
-	mockFindSession.mockResolvedValue({
-		id: 'session-hash',
-		created_at: createdAt,
-		expires_at: '2099-01-01T00:00:00.000Z',
-		two_step: twoStep,
-		user: {
-			id: USER_ID,
-			email: 'alice@example.com',
-			name: null,
-			is_active: true,
-			is_verified: isVerified,
-			roles: ['user'],
-			created_at: '2026-01-01T00:00:00.000Z',
-			updated_at: '2026-01-01T00:00:00.000Z',
-		},
-	})
+// A recent session that passed a second step, so the step-up check lets it through.
+function signedIn(overrides: Partial<Session> = {}) {
+	mockFindSession.mockResolvedValue(
+		makeSession({ created_at: new Date().toISOString(), two_step: true, ...overrides }),
+	)
 }
 
 function callback(query: string, cookie = '__Host-oauth=the-state') {
@@ -229,7 +206,7 @@ describe('OAuth routes', () => {
 			})
 
 			it('asks for a recent sign-in', async () => {
-				signedIn('2026-01-01T00:00:00.000Z')
+				signedIn({ created_at: '2026-01-01T00:00:00.000Z' })
 
 				const res = await app.request('/auth/oauth/google/start?link=1', {
 					headers: { ...viaApp, Cookie: '__Host-session=token' },
@@ -241,7 +218,7 @@ describe('OAuth routes', () => {
 			})
 
 			it('asks for the second step', async () => {
-				signedIn(undefined, false)
+				signedIn({ two_step: false })
 
 				mockGetFactors.mockResolvedValue({ passkeys: 1, totp: false, recovery_codes: 0 })
 
@@ -255,7 +232,7 @@ describe('OAuth routes', () => {
 			})
 
 			it('asks for a verified email', async () => {
-				signedIn(undefined, true, false)
+				signedIn({ user: makeUser({ is_verified: false }) })
 
 				const res = await app.request('/auth/oauth/google/start?link=1', {
 					headers: { ...viaApp, Cookie: '__Host-session=token' },
@@ -395,7 +372,7 @@ describe('OAuth routes', () => {
 		})
 
 		it('asks for a recent sign-in to disconnect', async () => {
-			signedIn('2026-01-01T00:00:00.000Z')
+			signedIn({ created_at: '2026-01-01T00:00:00.000Z' })
 
 			const res = await app.request('/auth/oauth/identities/github', {
 				method: 'DELETE',
@@ -408,7 +385,7 @@ describe('OAuth routes', () => {
 		})
 
 		it('asks for the second step to disconnect', async () => {
-			signedIn(undefined, false)
+			signedIn({ two_step: false })
 
 			mockGetFactors.mockResolvedValue({ passkeys: 1, totp: false, recovery_codes: 0 })
 

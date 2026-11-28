@@ -95,29 +95,21 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 })
 ```
 
-### Mocking the standard `db` module
+### Bifrost's shared mocks and fixtures
 
-For service tests that don't need a real DB, mock `lib/db.js` to a noop:
-
-```ts
-vi.mock('../lib/db.js', () => ({
-    db: { ping: vi.fn().mockResolvedValue(true) },
-}))
-```
-
-### Mocking `vidar/client`
-
-Bifrost service tests should pass-through Vidar's ban check:
+Bifrost's app tests share three modules in `services/bifrost/src/__tests__/`. Use them instead of writing the factory again:
 
 ```ts
-vi.mock('vidar/client', () => ({
-    configure: vi.fn(),
-    banCheck: vi.fn().mockReturnValue(async (_c: unknown, next: () => Promise<void>) => {
-        await next()
-    }),
-    reportEvent: vi.fn(),
-}))
+vi.mock('vidar/client', () => import('../vidar-client-mock.js')) // the ban check lets every request through
+
+vi.mock('../../lib/db.js', () => import('../db-mock.js')) // `db.ping` resolves true
+
+import { makeSession, makeUser, ORIGIN, USER_ID } from '../fixtures.js'
+
+const session = makeSession({ two_step: true, user: makeUser({ is_verified: false }) })
 ```
+
+`makeUser()` is a verified user with the `user` role and `makeSession()` a one-step session of it; pass only the fields the test depends on. A test that also needs Vidar's admin calls spreads the mock: `vi.mock('vidar/client', async () => ({ ...(await import('../vidar-client-mock.js')), listBans: ... }))`. Unit tests of `src/auth/` automock the client with `vi.mock('vidar/client')`.
 
 ## Integration tests (testcontainers)
 

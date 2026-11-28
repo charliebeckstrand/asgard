@@ -8,38 +8,19 @@ stubServiceEnv({ MIMIR_URL, MIMIR_API_KEY })
 
 vi.mock('../../auth/index.js', { spy: true })
 
-vi.mock('vidar/client', () => ({
-	configure: vi.fn(),
-	banCheck: vi.fn().mockReturnValue(async (_c: unknown, next: () => Promise<void>) => {
-		await next()
-	}),
-	reportEvent: vi.fn(),
-}))
+vi.mock('vidar/client', () => import('../vidar-client-mock.js'))
 
-vi.mock('../../lib/db.js', () => ({
-	db: { ping: vi.fn().mockResolvedValue(true) },
-}))
+vi.mock('../../lib/db.js', () => import('../db-mock.js'))
 
-import type { User } from 'skuld'
 import { createBifrostApp } from '../../app.js'
 import * as auth from '../../auth/index.js'
+import { makeSession, makeUser, ORIGIN } from '../fixtures.js'
 
 const mockFindSession = vi.mocked(auth.findSession)
 
-const ORIGIN = 'http://localhost:3000'
-
 const app = createBifrostApp()
 
-const user: User = {
-	id: '00000000-0000-4000-8000-000000000001',
-	email: 'user@example.com',
-	name: null,
-	is_active: true,
-	is_verified: true,
-	roles: ['user'],
-	created_at: '2026-01-01T00:00:00.000Z',
-	updated_at: '2026-01-01T00:00:00.000Z',
-}
+const user = makeUser()
 
 const headers = {
 	'Content-Type': 'application/json',
@@ -54,13 +35,7 @@ beforeEach(() => {
 
 	vi.stubGlobal('fetch', fetchMock)
 
-	mockFindSession.mockResolvedValue({
-		id: 'session-hash',
-		created_at: '2026-09-26T00:00:00.000Z',
-		expires_at: '2026-10-26T00:00:00.000Z',
-		two_step: false,
-		user,
-	})
+	mockFindSession.mockResolvedValue(makeSession({ user }))
 
 	fetchMock.mockResolvedValue(
 		Response.json([], { headers: { 'cache-control': 'private, no-store', 'set-cookie': 'x=1' } }),

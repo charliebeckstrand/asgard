@@ -6,23 +6,16 @@ vi.mock('../../auth/index.js', { spy: true })
 
 vi.mock('../../lib/repositories.js')
 
-vi.mock('vidar/client', () => ({
-	configure: vi.fn(),
-	banCheck: vi.fn().mockReturnValue(async (_c: unknown, next: () => Promise<void>) => {
-		await next()
-	}),
-	reportEvent: vi.fn(),
-}))
+vi.mock('vidar/client', () => import('../vidar-client-mock.js'))
 
-vi.mock('../../lib/db.js', () => ({
-	db: { ping: vi.fn().mockResolvedValue(true) },
-}))
+vi.mock('../../lib/db.js', () => import('../db-mock.js'))
 
 import type { User } from 'skuld'
 import { createBifrostApp } from '../../app.js'
 import * as auth from '../../auth/index.js'
 import { sessionRepository, userRepository } from '../../lib/repositories.js'
 import type { Activity } from '../../lib/schemas.js'
+import { ADMIN_ID, makeSession, makeUser, ORIGIN, USER_ID } from '../fixtures.js'
 
 const mockUserRepository = vi.mocked(userRepository)
 
@@ -34,40 +27,19 @@ const mockRecordActivity = vi.mocked(auth.recordActivity)
 
 const mockGetActivity = vi.mocked(auth.getActivity)
 
-const ORIGIN = 'http://localhost:3000'
-
 const app = createBifrostApp()
 
-const USER_ID = '00000000-0000-4000-8000-000000000001'
+const sampleUser = makeUser({ is_verified: false })
 
-const ADMIN_ID = '00000000-0000-4000-8000-000000000002'
-
-const sampleUser: User = {
-	id: USER_ID,
-	email: 'user@example.com',
-	name: null,
-	is_active: true,
-	is_verified: false,
-	roles: ['user'],
-	created_at: '2026-01-01T00:00:00.000Z',
-	updated_at: '2026-01-01T00:00:00.000Z',
-}
-
-const sampleAdmin: User = {
+const sampleAdmin = makeUser({
 	...sampleUser,
 	id: ADMIN_ID,
 	email: 'admin@example.com',
 	roles: ['user', 'admin'],
-}
+})
 
-function signedInAs(user: typeof sampleUser, { twoStep = true } = {}) {
-	mockFindSession.mockResolvedValue({
-		id: 'session-hash',
-		created_at: '2026-09-26T00:00:00.000Z',
-		expires_at: '2026-10-26T00:00:00.000Z',
-		two_step: twoStep,
-		user,
-	})
+function signedInAs(user: User, { twoStep = true } = {}) {
+	mockFindSession.mockResolvedValue(makeSession({ two_step: twoStep, user }))
 }
 
 const headers = {

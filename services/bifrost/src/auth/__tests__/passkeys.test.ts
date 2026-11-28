@@ -21,8 +21,8 @@ vi.mock('../../lib/repositories.js')
 vi.mock('vidar/client')
 
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simplewebauthn/server'
-import type { User } from 'skuld'
 import { reportEvent } from 'vidar/client'
+import { makeUser, USER_ID } from '../../__tests__/fixtures.js'
 import type { StoredPasskey } from '../../lib/passkey-repository.js'
 import * as repositories from '../../lib/repositories.js'
 import {
@@ -38,18 +38,7 @@ import {
 
 const IP = '203.0.113.1'
 
-const USER_ID = '00000000-0000-4000-8000-000000000001'
-
-const user: User = {
-	id: USER_ID,
-	email: 'alice@example.com',
-	name: null,
-	is_active: true,
-	is_verified: true,
-	roles: ['user'],
-	created_at: '2026-01-01T00:00:00.000Z',
-	updated_at: '2026-01-01T00:00:00.000Z',
-}
+const user = makeUser()
 
 const stored: StoredPasskey = {
 	id: 'credential-1',

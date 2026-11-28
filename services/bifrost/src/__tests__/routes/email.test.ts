@@ -20,43 +20,16 @@ vi.mock('grid/middleware', async (importOriginal) => ({
 		),
 }))
 
-vi.mock('vidar/client', () => ({
-	configure: vi.fn(),
-	banCheck: vi.fn().mockReturnValue(async (_c: unknown, next: () => Promise<void>) => {
-		await next()
-	}),
-	reportEvent: vi.fn(),
-}))
+vi.mock('vidar/client', () => import('../vidar-client-mock.js'))
 
-vi.mock('../../lib/db.js', () => ({
-	db: { ping: vi.fn().mockResolvedValue(true) },
-}))
+vi.mock('../../lib/db.js', () => import('../db-mock.js'))
 
 import { createBifrostApp } from '../../app.js'
 import { AuthError } from '../../auth/errors.js'
 import * as auth from '../../auth/index.js'
-import type { Session } from '../../lib/schemas.js'
+import { makeSession, makeUser, ORIGIN, USER_ID } from '../fixtures.js'
 
-const ORIGIN = 'http://localhost:3000'
-
-const USER_ID = '00000000-0000-4000-8000-000000000001'
-
-const session: Session = {
-	id: 'session-hash',
-	created_at: '2026-09-26T00:00:00.000Z',
-	expires_at: '2026-10-26T00:00:00.000Z',
-	two_step: false,
-	user: {
-		id: USER_ID,
-		email: 'test@example.com',
-		name: null,
-		is_active: true,
-		is_verified: false,
-		roles: ['user'],
-		created_at: '2026-01-01T00:00:00.000Z',
-		updated_at: '2026-01-01T00:00:00.000Z',
-	},
-}
+const session = makeSession({ user: makeUser({ is_verified: false }) })
 
 const app = createBifrostApp()
 
