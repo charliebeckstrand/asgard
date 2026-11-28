@@ -382,6 +382,18 @@ describe('writes', () => {
 		expect(mockRemovePlace).toHaveBeenCalledWith(USER_ID, 'place-1')
 	})
 
+	it("lists the user's visited regions", async () => {
+		mockListVisits.mockResolvedValue({ states: ['Ohio'], countries: ['Canada'] })
+
+		const res = await app.request('/api/visits', { headers: headers() })
+
+		expect(res.status).toBe(200)
+
+		expect(await res.json()).toEqual({ states: ['Ohio'], countries: ['Canada'] })
+
+		expect(mockListVisits).toHaveBeenCalledWith(USER_ID)
+	})
+
 	it('marks a region visited', async () => {
 		mockSetVisit.mockResolvedValue({ states: ['New York'], countries: [] })
 
