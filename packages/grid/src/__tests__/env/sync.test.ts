@@ -174,6 +174,74 @@ describe('syncEnv', () => {
 		expect(consumer.PRODUCER_KEY).toBe(producer.API_KEY)
 	})
 
+	it('copies the default of a referenced value', async () => {
+		const tmp = await createTempDir('grid-sync-')
+
+		onTestFinished(() => tmp.cleanup())
+
+		await writeFile(join(tmp.path, 'pnpm-workspace.yaml'), '')
+
+		await writeManifest(tmp.path, 'services', 'producer', {
+			name: 'producer',
+			port: 4001,
+			vars: { REGION: { type: 'value', default: 'nyc3' } },
+		})
+
+		await writeManifest(tmp.path, 'services', 'consumer', {
+			name: 'consumer',
+			port: 4002,
+			vars: { PRODUCER_REGION: { type: 'ref', service: 'producer', key: 'REGION' } },
+		})
+
+		syncEnv({ workspaceRoot: tmp.path })
+
+		const consumer = await readEnv(join(tmp.path, 'services/consumer/.env'))
+
+		expect(consumer.PRODUCER_REGION).toBe('nyc3')
+	})
+
+	it('leaves a broken ref empty and warns about it', async () => {
+		const tmp = await createTempDir('grid-sync-')
+
+		onTestFinished(() => tmp.cleanup())
+
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+		onTestFinished(() => {
+			warn.mockRestore()
+		})
+
+		await writeFile(join(tmp.path, 'pnpm-workspace.yaml'), '')
+
+		await writeManifest(tmp.path, 'services', 'producer', {
+			name: 'producer',
+			port: 4001,
+			vars: { OTHER_URL: { type: 'ref', service: 'consumer' } },
+		})
+
+		await writeManifest(tmp.path, 'services', 'consumer', {
+			name: 'consumer',
+			port: 4002,
+			vars: {
+				UNKNOWN_SERVICE: { type: 'ref', service: 'nobody', key: 'X' },
+				MISSING_KEY: { type: 'ref', service: 'producer', key: 'NOPE' },
+				REF_TO_REF: { type: 'ref', service: 'producer', key: 'OTHER_URL' },
+			},
+		})
+
+		syncEnv({ workspaceRoot: tmp.path })
+
+		const consumer = await readEnv(join(tmp.path, 'services/consumer/.env'))
+
+		expect(consumer).toMatchObject({ UNKNOWN_SERVICE: '', MISSING_KEY: '', REF_TO_REF: '' })
+
+		expect(warn.mock.calls.map(([message]) => message)).toEqual([
+			"warning: consumer.UNKNOWN_SERVICE references unknown service 'nobody'",
+			"warning: consumer.MISSING_KEY references 'producer.NOPE' which does not exist",
+			"warning: consumer.REF_TO_REF references 'producer.OTHER_URL' which is itself a ref",
+		])
+	})
+
 	it('honors the services filter', async () => {
 		const tmp = await createTempDir('grid-sync-')
 
