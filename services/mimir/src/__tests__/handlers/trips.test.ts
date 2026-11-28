@@ -20,24 +20,7 @@ import { addPlace, listPlaces } from '../../handlers/places.js'
 import { createTrip, listTrips, removeTrip, updateTrip } from '../../handlers/trips.js'
 import type { PlaceDraft, TripDraft } from '../../lib/schemas.js'
 import { documents } from './documents-mock.js'
-
-const USER = '00000000-0000-4000-8000-000000000001'
-
-/** The key of an upload. */
-const photo = (name: string) => `uploads/${USER}/${name}.jpg`
-
-/** The key the save keeps an upload under. */
-const saved = (name: string) => `users/${USER}/${name}/original.jpg`
-
-/** The key of the view the save writes beside it. */
-const view = (name: string) => `users/${USER}/${name}/view.webp`
-
-/** A saved photo as a read answers with it. */
-const read = (name: string) => ({
-	key: saved(name),
-	url: `https://bucket.test/${view(name)}?signed`,
-	originalUrl: `https://bucket.test/${saved(name)}?signed`,
-})
+import { photo, read, saved, USER } from './photo-keys.js'
 
 const draft: TripDraft = {
 	name: 'Pittsburgh',
