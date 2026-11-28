@@ -35,6 +35,21 @@ describe('visits', () => {
 		})
 	})
 
+	it('reads a stored document as trimmed, unique, sorted names', async () => {
+		documents.set(`${USER}:visits`, {
+			states: [' Ohio ', 'Maine', 'Ohio', '', 7, null],
+			countries: 'Georgia',
+		})
+
+		expect(await listVisits(USER)).toEqual({ states: ['Maine', 'Ohio'], countries: [] })
+	})
+
+	it('reads a stored document that is not an object as no visits', async () => {
+		documents.set(`${USER}:visits`, 'broken')
+
+		expect(await listVisits(USER)).toEqual({ states: [], countries: [] })
+	})
+
 	it('marks and unmarks a region, the same when sent twice', async () => {
 		await setVisit(USER, 'countries', 'Georgia', true)
 

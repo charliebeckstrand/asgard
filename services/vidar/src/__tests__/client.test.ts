@@ -4,6 +4,7 @@ import { Hono } from 'hono'
 import {
 	banCheck,
 	configure,
+	listBans,
 	listThreats,
 	removeBan,
 	reportEvent,
@@ -228,6 +229,32 @@ describe('admin calls', () => {
 		expect(await resolveThreat(threat.id, true)).toBeNull()
 	})
 
+	it('lists the bans in force', async () => {
+		const ban = {
+			id: '00000000-0000-4000-8000-000000000004',
+			ip: '203.0.113.7',
+			reason: 'brute_force',
+			rule_id: 'brute_force',
+			created_by: 'vidar',
+			expires_at: '2026-09-27T01:00:00.000Z',
+			created_at: '2026-09-27T00:00:00.000Z',
+		}
+
+		fetchMock.mockResolvedValueOnce(jsonResponse({ data: [ban], total: 1 }))
+
+		expect(await listBans()).toEqual({ data: [ban], total: 1 })
+
+		expect(String(fetchMock.mock.calls[0]?.[0])).toBe(`${VIDAR_URL}/vidar/bans`)
+	})
+
+	it('lifts a ban', async () => {
+		fetchMock.mockResolvedValueOnce(jsonResponse({ message: 'Ban removed' }))
+
+		expect(await removeBan('203.0.113.7')).toBe(true)
+
+		expect(String(fetchMock.mock.calls[0]?.[0])).toBe(`${VIDAR_URL}/vidar/bans/203.0.113.7`)
+	})
+
 	it('answers false when the address is not banned', async () => {
 		fetchMock.mockResolvedValueOnce(jsonResponse({ message: 'Not found' }, 404))
 
@@ -242,10 +269,15 @@ describe('admin calls', () => {
 		expect(fetchMock).not.toHaveBeenCalled()
 	})
 
-	it('fails with 503 when Vidar is down', async () => {
+	it.each([
+		['listThreats', () => listThreats()],
+		['resolveThreat', () => resolveThreat('00000000-0000-4000-8000-000000000003', true)],
+		['listBans', () => listBans()],
+		['removeBan', () => removeBan('203.0.113.7')],
+	])('fails %s with 503 when Vidar is down', async (_, call) => {
 		fetchMock.mockResolvedValueOnce(jsonResponse({ message: 'Oops' }, 500))
 
-		await expect(listThreats()).rejects.toMatchObject({ status: 503 })
+		await expect(call()).rejects.toMatchObject({ status: 503 })
 	})
 
 	it('fails with 503 on a response it does not recognize', async () => {

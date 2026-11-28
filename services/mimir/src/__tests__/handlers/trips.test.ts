@@ -17,8 +17,8 @@ vi.mock('../../lib/storage.js', async (original) => ({
 }))
 
 import { addPlace, listPlaces } from '../../handlers/places.js'
-import { createTrip, listTrips, removeTrip, updateTrip } from '../../handlers/trips.js'
-import type { PlaceDraft, TripDraft } from '../../lib/schemas.js'
+import { createTrip, listTrips, MAX_TRIPS, removeTrip, updateTrip } from '../../handlers/trips.js'
+import { MAX_PLACE_VISITS, type PlaceDraft, type TripDraft } from '../../lib/schemas.js'
 import { documents } from './documents-mock.js'
 import { photo, read, saved, USER } from './photo-keys.js'
 
@@ -80,6 +80,15 @@ describe('trips', () => {
 		expect(trip.photos).toEqual([read('a')])
 	})
 
+	it(`stops at ${MAX_TRIPS} trips`, async () => {
+		documents.set(
+			`${USER}:trips`,
+			Array.from({ length: MAX_TRIPS }, () => ({})),
+		)
+
+		await expect(createTrip(USER, draft)).rejects.toMatchObject({ status: 409 })
+	})
+
 	it("refuses another user's photo", async () => {
 		const other = 'users/00000000-0000-4000-8000-000000000002/a.jpg'
 
@@ -135,6 +144,22 @@ describe('trips', () => {
 			).rejects.toMatchObject({ status: 400, code: 'visit-outside-trip' })
 
 			expect(documents.size).toBe(0)
+		})
+
+		it(`refuses a stop that would give a place more than ${MAX_PLACE_VISITS} visits`, async () => {
+			const stored = await addPlace(USER, {
+				...place,
+				visits: Array.from({ length: MAX_PLACE_VISITS }, () => visitOn('2026-01-01')),
+			})
+
+			await expect(
+				createTrip(USER, {
+					...draft,
+					stops: [{ placeId: stored?.id ?? '', visit: visitOn('2026-09-26') }],
+				}),
+			).rejects.toMatchObject({ status: 409 })
+
+			expect(await listTrips(USER)).toEqual([])
 		})
 
 		it('refuses a stop at a place that is not there', async () => {

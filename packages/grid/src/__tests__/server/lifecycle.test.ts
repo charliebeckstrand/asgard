@@ -1,9 +1,18 @@
+import { EventEmitter } from 'node:events'
 import type { Server } from 'node:net'
 import type { Logger } from 'pino'
 import { setupLifecycle } from '../../server/lifecycle.js'
 
-function fakeServer(close: () => Promise<void>) {
-	return { on: vi.fn(), [Symbol.asyncDispose]: vi.fn(close) } as unknown as Server
+function fakeServer(close: () => Promise<void> = async () => {}) {
+	return Object.assign(new EventEmitter(), {
+		listen: vi.fn(),
+		[Symbol.asyncDispose]: vi.fn(close),
+	}) as unknown as Server & { listen: ReturnType<typeof vi.fn> }
+}
+
+/** The error a server emits when another process holds its port. */
+function portInUse(port = 4000) {
+	return Object.assign(new Error('listen EADDRINUSE'), { code: 'EADDRINUSE', port })
 }
 
 const logger = { info: vi.fn(), warn: vi.fn(), fatal: vi.fn() } as unknown as Logger
@@ -30,7 +39,7 @@ describe('setupLifecycle', () => {
 	it('runs onShutdown and exits cleanly once the server closes', async () => {
 		const onShutdown = vi.fn().mockResolvedValue(undefined)
 
-		setupLifecycle({ server: fakeServer(async () => {}), logger, onShutdown })
+		setupLifecycle({ server: fakeServer(), logger, onShutdown })
 
 		process.emit('SIGTERM')
 
@@ -53,5 +62,83 @@ describe('setupLifecycle', () => {
 		expect(process.exit).toHaveBeenCalledWith(1)
 
 		expect(logger.fatal).toHaveBeenCalled()
+	})
+
+	it('exits with an error when onShutdown fails', async () => {
+		const onShutdown = vi.fn().mockRejectedValue(new Error('pool would not close'))
+
+		setupLifecycle({ server: fakeServer(), logger, onShutdown })
+
+		process.emit('SIGINT')
+
+		await vi.waitFor(() => {
+			expect(process.exit).toHaveBeenCalledWith(1)
+		})
+
+		expect(logger.fatal).toHaveBeenCalledWith(
+			expect.objectContaining({ signal: 'SIGINT' }),
+			'failed to shut down cleanly',
+		)
+	})
+
+	it('shuts down once when a second signal arrives', async () => {
+		const server = fakeServer()
+
+		setupLifecycle({ server, logger })
+
+		process.emit('SIGTERM')
+
+		process.emit('SIGINT')
+
+		await vi.waitFor(() => {
+			expect(process.exit).toHaveBeenCalledWith(0)
+		})
+
+		expect(server[Symbol.asyncDispose]).toHaveBeenCalledOnce()
+	})
+
+	describe('when the port is in use', () => {
+		it('listens again after a pause', () => {
+			const server = fakeServer()
+
+			setupLifecycle({ server, logger })
+
+			server.emit('error', portInUse())
+
+			expect(server.listen).not.toHaveBeenCalled()
+
+			vi.advanceTimersByTime(500)
+
+			expect(server.listen).toHaveBeenCalledWith(4000)
+
+			expect(logger.warn).toHaveBeenCalledWith(
+				{ port: 4000, retries: 1 },
+				'port in use, retrying in 500ms',
+			)
+		})
+
+		it('exits with an error after five retries', () => {
+			const server = fakeServer()
+
+			setupLifecycle({ server, logger })
+
+			for (let retry = 0; retry < 5; retry++) server.emit('error', portInUse())
+
+			expect(process.exit).not.toHaveBeenCalled()
+
+			server.emit('error', portInUse())
+
+			expect(logger.fatal).toHaveBeenCalledWith({ port: 4000 }, 'port still in use after 5 retries')
+
+			expect(process.exit).toHaveBeenCalledWith(1)
+		})
+
+		it('throws any other error', () => {
+			const server = fakeServer()
+
+			setupLifecycle({ server, logger })
+
+			expect(() => server.emit('error', new Error('boom'))).toThrow('boom')
+		})
 	})
 })

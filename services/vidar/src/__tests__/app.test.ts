@@ -4,7 +4,18 @@ const API_KEY = 'test-vidar-api-key-that-is-at-least-32-chars'
 
 stubServiceEnv({ VIDAR_API_KEY: API_KEY })
 
-const { mockListThreats, mockSetThreatResolved, mockRemoveBan, mockPing } = vi.hoisted(() => ({
+const {
+	mockIngestEvent,
+	mockIsIpBanned,
+	mockListActiveBans,
+	mockListThreats,
+	mockSetThreatResolved,
+	mockRemoveBan,
+	mockPing,
+} = vi.hoisted(() => ({
+	mockIngestEvent: vi.fn(),
+	mockIsIpBanned: vi.fn(),
+	mockListActiveBans: vi.fn(),
 	mockListThreats: vi.fn(),
 	mockSetThreatResolved: vi.fn(),
 	mockRemoveBan: vi.fn(),
@@ -16,12 +27,12 @@ vi.mock('../lib/db.js', () => ({
 }))
 
 vi.mock('../handlers/events.js', () => ({
-	ingestEvent: vi.fn(),
+	ingestEvent: (...args: unknown[]) => mockIngestEvent(...args),
 }))
 
 vi.mock('../handlers/bans.js', () => ({
-	isIpBanned: vi.fn(),
-	listActiveBans: vi.fn(),
+	isIpBanned: (...args: unknown[]) => mockIsIpBanned(...args),
+	listActiveBans: (...args: unknown[]) => mockListActiveBans(...args),
 	removeBan: (...args: unknown[]) => mockRemoveBan(...args),
 }))
 
@@ -149,7 +160,89 @@ describe('address validation', () => {
 	})
 })
 
+describe('GET /vidar/check-ip', () => {
+	it('answers whether the address is banned', async () => {
+		mockIsIpBanned.mockResolvedValue({
+			banned: true,
+			reason: 'brute_force',
+			expires_at: '2026-09-25T13:00:00.000Z',
+		})
+
+		const res = await app.request('/vidar/check-ip?ip=203.0.113.42', { headers: auth })
+
+		expect(res.status).toBe(200)
+
+		expect(await res.json()).toEqual({
+			banned: true,
+			reason: 'brute_force',
+			expires_at: '2026-09-25T13:00:00.000Z',
+		})
+
+		expect(mockIsIpBanned).toHaveBeenCalledWith('203.0.113.42')
+	})
+})
+
+describe('POST /vidar/events', () => {
+	it('stores the event and answers 201 with it', async () => {
+		const event = {
+			id: '550e8400-e29b-41d4-a716-446655440001',
+			ip: '203.0.113.42',
+			event_type: 'login_failed',
+			details: { email: 'a@example.com' },
+			service: 'bifrost',
+			account: 'a@example.com',
+			created_at: '2026-09-25T12:00:00.000Z',
+		}
+
+		mockIngestEvent.mockResolvedValue(event)
+
+		const res = await app.request('/vidar/events', {
+			method: 'POST',
+			headers: { ...auth, 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				ip: event.ip,
+				event_type: event.event_type,
+				details: event.details,
+				service: event.service,
+			}),
+		})
+
+		expect(res.status).toBe(201)
+
+		expect(await res.json()).toEqual(event)
+
+		expect(mockIngestEvent).toHaveBeenCalledWith({
+			ip: event.ip,
+			event_type: event.event_type,
+			details: event.details,
+			service: event.service,
+		})
+	})
+})
+
+describe('GET /vidar/bans', () => {
+	it('lists the bans in force', async () => {
+		mockListActiveBans.mockResolvedValue({ data: [], total: 0 })
+
+		const res = await app.request('/vidar/bans', { headers: auth })
+
+		expect(res.status).toBe(200)
+
+		expect(await res.json()).toEqual({ data: [], total: 0 })
+	})
+})
+
 describe('DELETE /vidar/bans/:ip', () => {
+	it('lifts the ban in force', async () => {
+		mockRemoveBan.mockResolvedValue(true)
+
+		const res = await app.request('/vidar/bans/203.0.113.42', { method: 'DELETE', headers: auth })
+
+		expect(res.status).toBe(200)
+
+		expect(mockRemoveBan).toHaveBeenCalledWith('203.0.113.42')
+	})
+
 	it('answers 404 when no ban is in force', async () => {
 		mockRemoveBan.mockResolvedValue(false)
 
