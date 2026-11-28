@@ -21,9 +21,11 @@ Services in `services/`. Each has `manifest.json`, `migrations/`, `src/index.ts`
 
 - `pnpm install --frozen-lockfile`
 - `pnpm lint`, `pnpm lint:fix`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm knip`. CI runs `pnpm turbo run lint typecheck test:coverage build`, uploads the coverage to Codecov, then runs `pnpm knip`, and builds each service's Docker image on pull requests.
+- One package at a time: `pnpm --filter "<package>^..." run build` builds the workspace packages it depends on (its tests import them from `dist/`), then `pnpm --filter <package> test`, `typecheck` or `lint`. `pnpm turbo run test --filter <package>` does both where turbo runs.
+- lefthook (installed by `pnpm install`) runs Biome with `--write` on staged files before each commit, and rejects a commit subject that isn't `type(scope): summary`.
 - `pnpm dev` starts Postgres in Docker, creates the local roles and databases, applies migrations, and runs every service through `hlidskjalf`.
 - `pnpm --filter <service> db:migrate` and `db:status` run against the service's `.env`. `pnpm --filter <service> exec saga new <name>` adds a migration.
-- `pnpm --filter bifrost openapi` and `pnpm --filter mimir openapi` rewrite each service's `openapi.json`. A test fails when a spec and its routes differ.
+- `pnpm --filter bifrost openapi` and `pnpm --filter mimir openapi` rewrite each service's `openapi.json`, through a test, so build the packages first. A test fails when a spec and its routes differ.
 
 ## Environment
 
@@ -31,13 +33,16 @@ Each service's `.env` is generated from its `manifest.json` and the secrets cach
 
 ## Deploy
 
-A push to `main` runs CI, then applies `.do/app.yaml` to the `asgard` app on DigitalOcean App Platform. The spec's comments explain each part. In short: bifrost, vidar and mimir run from the one Dockerfile (`SERVICE` build arg); a `PRE_DEPLOY` job per service runs `saga migrate` as the admin user; each service connects as its own user, which can read and write rows but not change the schema; logs go to Better Stack. In the `places` database, Mimir's migration 0003 gives `places` the rows of each table that the admin user creates, because Midgard made that database and its first table, and so no default grant was in place.
+A push to `main` runs CI, then applies `.do/app.yaml` to the `asgard` app on DigitalOcean App Platform. The spec's comments explain each part. In short: bifrost, vidar and mimir run from the one Dockerfile (`SERVICE` build arg); a `PRE_DEPLOY` job per service runs `saga migrate` as the admin user; each service connects as its own user, which can read and write rows but not change the schema; logs go to Better Stack.
+
+Migrations run before the new code goes live, while the old code still serves, and a rollback doesn't undo them. So every migration must work with the code already running: drop or rename a column one deploy after the code stops using it. In the `places` database, Mimir's migration 0003 gives `places` the rows of each table that the admin user creates, because Midgard made that database and its first table, and so no default grant was in place.
 
 Renovate's minor and patch updates (`renovate.json`) merge themselves once CI passes, so they deploy like any other push.
 
 ## Cloud sessions
 
-- The SessionStart hook installs the Node in `.nvmrc` and the pinned pnpm.
+- The SessionStart hook installs the Node in `.nvmrc` and the pinned pnpm. It runs only when the session's project directory is the repo; otherwise the container's older Node stays, and pnpm warns about the engine.
+- When turbo fails with "Exec format error" spawning tasks, run each task with `pnpm -r run <task>` (build first), or the per-package loop above.
 - There is no Docker, so `*.integration.test.ts` skip. A skip is not a pass: CI runs them.
 - For a real Postgres without Docker, `npm i @embedded-postgres/linux-x64` in a scratch directory gives PG 18 binaries. Run `initdb` and `pg_ctl` as `nobody` (root is refused).
 - auth.ivoryimage.dev and docs.digitalocean.com are blocked. For App Platform spec values, read `apps.gen.go` in the digitalocean/godo repo.

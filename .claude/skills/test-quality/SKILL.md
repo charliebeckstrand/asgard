@@ -46,7 +46,7 @@ The `vali` package centralizes the patterns that used to be duplicated. When you
 | Apply a service's migrations to it | `migrate` from `saga` |
 | Skip a suite when Docker is unavailable | `describe.skipIf(!dockerAvailable)` from `vali/containers` |
 
-If you find yourself re-implementing one of these, stop and import from `vali` instead. If a new pattern is being duplicated across two or more test files, propose extracting it into `vali` (CLAUDE.md: "abstractions are extracted, not predicted" — but two uses earns the abstraction).
+If you find yourself re-implementing one of these, stop and import from `vali` instead. If a new pattern is being duplicated across two or more test files, propose extracting it into `vali` (two uses earn the abstraction; one does not).
 
 ## Mocking patterns
 
