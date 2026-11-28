@@ -4,19 +4,15 @@ import { join } from 'node:path'
 
 /**
  * Creates a temporary directory for test files and returns helpers.
- * Automatically cleans up after each test when used with `afterEach`.
+ * Remove it when the test ends, even if the test fails:
  *
  * @example
  * ```ts
  * const tmp = await createTempDir('my-test-')
  *
+ * onTestFinished(() => tmp.cleanup())
+ *
  * await tmp.writeFile('migration.sql', 'CREATE TABLE t (id INT)')
- *
- * // ... run tests ...
- *
- * afterEach(async () => {
- *   await tmp.cleanup()
- * })
  * ```
  */
 export async function createTempDir(prefix = 'vali-') {
