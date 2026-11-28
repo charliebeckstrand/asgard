@@ -27,7 +27,7 @@ describe('sql tagged template', () => {
 		expect(result.values).toEqual(['Alice', 'alice@example.com'])
 	})
 
-	it('handles no interpolations', () => {
+	it('keeps a query without values as it is', () => {
 		const result = sql`
 			SELECT *
 			FROM users
@@ -38,7 +38,7 @@ describe('sql tagged template', () => {
 		expect(result.values).toEqual([])
 	})
 
-	it('handles null and undefined values', () => {
+	it('passes null and undefined as values', () => {
 		const result = sql`
 			INSERT INTO t (a, b)
 			VALUES (${null}, ${undefined})
@@ -65,7 +65,7 @@ describe('sql tagged template', () => {
 		expect(result.values).toEqual([1, 'Alice', 10])
 	})
 
-	it('handles deeply nested fragments', () => {
+	it('numbers the values of fragments nested in fragments', () => {
 		const inner = sql`a = ${1}`
 
 		const middle = sql`${inner} AND b = ${2}`
@@ -81,7 +81,7 @@ describe('sql tagged template', () => {
 		expect(result.values).toEqual([1, 2, 3])
 	})
 
-	it('handles a fragment reused in multiple positions', () => {
+	it('numbers each use of a fragment used twice', () => {
 		const condition = sql`status = ${'active'}`
 
 		const result = sql`
@@ -179,7 +179,7 @@ describe('sql.where', () => {
 		expect(result.values).toEqual([])
 	})
 
-	it('handles single condition', () => {
+	it('builds a WHERE from one condition', () => {
 		const result = sql.where([sql`active = ${true}`])
 
 		expect(squish(result.text)).toBe('WHERE active = $1')

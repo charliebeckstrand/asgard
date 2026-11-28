@@ -11,15 +11,17 @@ describe('createTokenBucket', () => {
 		vi.useRealTimers()
 	})
 
-	it('allows consume up to burst capacity', () => {
+	it('allows requests up to the burst', () => {
 		const bucket = createTokenBucket({ rate: 5, burst: 3 })
 
 		expect(bucket.consume('key1')).toBe(true)
+
 		expect(bucket.consume('key1')).toBe(true)
+
 		expect(bucket.consume('key1')).toBe(true)
 	})
 
-	it('returns false when tokens exhausted', () => {
+	it('refuses a request once the tokens run out', () => {
 		const bucket = createTokenBucket({ rate: 5, burst: 2 })
 
 		bucket.consume('key1')
@@ -28,7 +30,7 @@ describe('createTokenBucket', () => {
 		expect(bucket.consume('key1')).toBe(false)
 	})
 
-	it('refills tokens over time', () => {
+	it('refills the tokens over time', () => {
 		const bucket = createTokenBucket({ rate: 10, burst: 2 })
 
 		bucket.consume('key1')
@@ -41,7 +43,7 @@ describe('createTokenBucket', () => {
 		expect(bucket.consume('key1')).toBe(true)
 	})
 
-	it('tokens cap at burst limit', () => {
+	it('refills no more tokens than the burst', () => {
 		const bucket = createTokenBucket({ rate: 100, burst: 3 })
 
 		bucket.consume('key1')
@@ -49,21 +51,25 @@ describe('createTokenBucket', () => {
 		vi.advanceTimersByTime(10_000)
 
 		expect(bucket.consume('key1')).toBe(true)
+
 		expect(bucket.consume('key1')).toBe(true)
+
 		expect(bucket.consume('key1')).toBe(true)
+
 		expect(bucket.consume('key1')).toBe(false)
 	})
 
-	it('different keys are independent', () => {
+	it('keeps a separate bucket per key', () => {
 		const bucket = createTokenBucket({ rate: 5, burst: 1 })
 
 		bucket.consume('key-a')
 
 		expect(bucket.consume('key-a')).toBe(false)
+
 		expect(bucket.consume('key-b')).toBe(true)
 	})
 
-	it('evicts stale entries after sweep interval', () => {
+	it('evicts stale entries after the sweep interval', () => {
 		const bucket = createTokenBucket({ rate: 5, burst: 10 })
 
 		bucket.consume('stale-key')

@@ -20,6 +20,7 @@ describe.skipIf(!dockerAvailable)('bootstrapDatabases (integration)', () => {
 		])
 
 		expect(result.createdRoles.sort()).toEqual(['alpha_role', 'beta_role'])
+
 		expect(result.createdDatabases.sort()).toEqual(['alpha_db', 'beta_db'])
 
 		const admin = new Client({ connectionString: container.getConnectionUri() })
@@ -35,6 +36,7 @@ describe.skipIf(!dockerAvailable)('bootstrapDatabases (integration)', () => {
 		)
 
 		expect(roles.rows.map((r) => r.rolname)).toEqual(['alpha_role', 'beta_role'])
+
 		expect(dbs.rows.map((r) => r.datname)).toEqual(['alpha_db', 'beta_db'])
 
 		await admin.end()
@@ -48,6 +50,7 @@ describe.skipIf(!dockerAvailable)('bootstrapDatabases (integration)', () => {
 		const second = await bootstrapDatabases(container.getConnectionUri(), spec)
 
 		expect(second.createdRoles).toEqual([])
+
 		expect(second.createdDatabases).toEqual([])
 	})
 

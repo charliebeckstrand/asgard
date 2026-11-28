@@ -60,8 +60,11 @@ describe('AuthError', () => {
 		const err = new AuthError('invalid_credentials', 'bad password')
 
 		expect(err.name).toBe('AuthError')
+
 		expect(err.code).toBe('invalid_credentials')
+
 		expect(err.message).toBe('bad password')
+
 		expect(err).toBeInstanceOf(Error)
 	})
 })

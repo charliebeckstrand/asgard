@@ -4,17 +4,6 @@ import { createApp } from '../../http/create-app.js'
 const logger = pino({ level: 'silent' })
 
 describe('createApp', () => {
-	it('returns a configured app', () => {
-		const app = createApp({
-			basePath: '/test',
-			title: 'Test Service',
-			description: 'A test service',
-			logger,
-		})
-
-		expect(app).toBeDefined()
-	})
-
 	it('serves the base path with service info', async () => {
 		const app = createApp({
 			basePath: '/test',
@@ -78,7 +67,7 @@ describe('createApp', () => {
 		expect(large.status).toBe(413)
 	})
 
-	it('handles errors using errorHandler', async () => {
+	it('answers 500 when a route throws', async () => {
 		const app = createApp({
 			basePath: '/test',
 			title: 'Test',

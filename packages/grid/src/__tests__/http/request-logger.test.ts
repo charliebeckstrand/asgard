@@ -1,29 +1,8 @@
-import { Writable } from 'node:stream'
 import { Hono } from 'hono'
 import { requestId } from 'hono/request-id'
 import { pino } from 'pino'
 import { type RequestLoggerEnv, requestLogger } from '../../http/request-logger.js'
-
-class CaptureStream extends Writable {
-	chunks: string[] = []
-
-	override _write(chunk: Buffer | string, _enc: BufferEncoding, cb: () => void) {
-		this.chunks.push(chunk.toString())
-
-		cb()
-	}
-
-	lines(): Array<Record<string, unknown>> {
-		return this.chunks
-			.flatMap((c) => c.split('\n'))
-			.filter(Boolean)
-			.map((line) => JSON.parse(line) as Record<string, unknown>)
-	}
-}
-
-function flush() {
-	return new Promise((resolve) => setImmediate(resolve))
-}
+import { CaptureStream, flush } from '../capture-stream.js'
 
 function createTestApp() {
 	const dest = new CaptureStream()

@@ -178,6 +178,10 @@ describe.skipIf(!dockerAvailable)('createDb (integration)', () => {
 				`)
 			})
 
+			onTestFinished(async () => {
+				await db.exec(sql`DELETE FROM users WHERE id = ${result.id}`)
+			})
+
 			expect(result.id).toBeTypeOf('number')
 
 			const check = await db.first<{ name: string }>(sql`
@@ -187,9 +191,6 @@ describe.skipIf(!dockerAvailable)('createDb (integration)', () => {
 			`)
 
 			expect(check?.name).toBe('Charlie')
-
-			// Cleanup
-			await db.exec(sql`DELETE FROM users WHERE id = ${result.id}`)
 		})
 
 		it('rolls back on error', async () => {

@@ -13,7 +13,7 @@ vi.mock('../../lib/db.js', () => ({
 	},
 }))
 
-import { createDb, migrate } from 'saga'
+import { createDb, migrate, sql } from 'saga'
 import {
 	changeDocument,
 	changeDocuments,
@@ -42,6 +42,10 @@ describe.skipIf(!dockerAvailable)('documents', () => {
 		await holder.db?.close()
 
 		await stop?.()
+	})
+
+	beforeEach(async () => {
+		await holder.db?.exec(sql`TRUNCATE documents`)
 	})
 
 	it('reads a document that does not exist as undefined', async () => {
