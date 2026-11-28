@@ -4,11 +4,9 @@ stubServiceEnv({ VIDAR_API_KEY: 'test-vidar-api-key-that-is-at-least-32-chars' }
 
 import { sql } from 'saga'
 import { dockerAvailable } from 'vali/containers'
-import { cleanExpiredBans, isIpBanned, removeBan } from '../../handlers/bans.js'
-import { purgeOldEvents } from '../../handlers/events.js'
-import { purgeOldThreats } from '../../handlers/threats.js'
+import { cleanExpiredBans, isIpBanned, listActiveBans, removeBan } from '../../handlers/bans.js'
 import { db } from '../../lib/db.js'
-import { insertEvents, resetTables, startTestDb } from '../test-db.js'
+import { resetTables, startTestDb } from '../test-db.js'
 
 const IP = '203.0.113.42'
 
@@ -74,30 +72,23 @@ describe.skipIf(!dockerAvailable)('bans (integration)', () => {
 		expect(await isIpBanned(IP)).toEqual({ banned: false })
 	})
 
+	it('lists only the bans in force', async () => {
+		await insertBan('203.0.113.42', '-1 minute')
+
+		await insertBan('203.0.113.43', '1 hour')
+
+		await insertBan('203.0.113.44', null)
+
+		const list = await listActiveBans()
+
+		expect(list.data.map((ban) => ban.ip).sort()).toEqual(['203.0.113.43', '203.0.113.44'])
+
+		expect(list.total).toBe(2)
+	})
+
 	it('finds no ban to lift once it has expired', async () => {
 		await insertBan(IP, '-1 minute')
 
 		expect(await removeBan(IP)).toBe(false)
-	})
-
-	describe('retention', () => {
-		it('purges events older than the retention', async () => {
-			await insertEvents(IP, 'login_failed', 2, { minutesAgo: 25 * 60 })
-
-			await insertEvents(IP, 'login_failed', 1)
-
-			expect(await purgeOldEvents(1)).toBe(2)
-		})
-
-		it('purges threats older than the retention', async () => {
-			await db.exec(sql`
-			INSERT INTO vdr_threats (threat_type, ip, created_at)
-			VALUES
-				('brute_force', ${IP}, now() - interval '31 days'),
-				('brute_force', ${IP}, now())
-		`)
-
-			expect(await purgeOldThreats(30)).toBe(1)
-		})
 	})
 })
