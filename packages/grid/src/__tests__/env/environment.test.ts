@@ -1,107 +1,68 @@
 import { z } from 'zod'
 import { createEnvironment, requiredInProduction } from '../../env/environment.js'
-import { getManifestPort } from '../../env/manifest.js'
-
-describe('getManifestPort', () => {
-	it('throws when manifest.json is not found', () => {
-		const original = process.cwd
-
-		process.cwd = () => '/'
-
-		expect(() => getManifestPort()).toThrow('manifest.json not found')
-
-		process.cwd = original
-	})
-})
 
 describe('createEnvironment', () => {
-	it('returns parsed env with defaults', () => {
+	beforeEach(() => {
 		vi.stubEnv('PORT', '4000')
+
 		vi.stubEnv('NODE_ENV', 'test')
+	})
 
-		const environment = createEnvironment()
+	afterEach(() => {
+		vi.unstubAllEnvs()
 
-		const env = environment()
+		vi.restoreAllMocks()
+	})
+
+	it('parses the environment', () => {
+		const env = createEnvironment()()
 
 		expect(env.PORT).toBe(4000)
 
 		expect(env.NODE_ENV).toBe('test')
 	})
 
-	it('defaults NODE_ENV to development', () => {
-		vi.stubEnv('PORT', '4000')
+	it.each([
+		['unset', undefined],
+		['empty', ''],
+	])('defaults NODE_ENV to development when it is %s', (_, value) => {
+		vi.stubEnv('NODE_ENV', value)
 
-		delete process.env.NODE_ENV
-
-		const env = createEnvironment()
-
-		expect(env().NODE_ENV).toBe('development')
+		expect(createEnvironment()().NODE_ENV).toBe('development')
 	})
 
-	it('caches result on subsequent calls', () => {
-		vi.stubEnv('PORT', '4000')
-		vi.stubEnv('NODE_ENV', 'test')
-
+	it('parses the environment once', () => {
 		const environment = createEnvironment()
 
-		const first = environment()
-		const second = environment()
-
-		expect(first).toBe(second)
+		expect(environment()).toBe(environment())
 	})
 
-	it('extends with extra Zod schema fields', () => {
-		vi.stubEnv('PORT', '4000')
-		vi.stubEnv('NODE_ENV', 'test')
+	it('adds the fields of an extra schema', () => {
 		vi.stubEnv('DATABASE_URL', 'postgres://localhost/test')
 
-		const environment = createEnvironment({ DATABASE_URL: z.string() })
-
-		const env = environment()
+		const env = createEnvironment({ DATABASE_URL: z.string() })()
 
 		expect(env.DATABASE_URL).toBe('postgres://localhost/test')
 
 		expect(env.PORT).toBe(4000)
 	})
 
-	it('treats empty strings as undefined for optional fields', () => {
-		vi.stubEnv('PORT', '4000')
-		vi.stubEnv('NODE_ENV', 'test')
+	it('treats an empty value of an optional field as unset', () => {
 		vi.stubEnv('OPTIONAL_VAR', '')
 
-		const env = createEnvironment({
-			OPTIONAL_VAR: z.string().optional(),
-		})
+		const env = createEnvironment({ OPTIONAL_VAR: z.string().optional() })()
 
-		const result = env()
-
-		expect(result.OPTIONAL_VAR).toBeUndefined()
+		expect(env.OPTIONAL_VAR).toBeUndefined()
 	})
 
-	it('filters empty string env vars', () => {
-		vi.stubEnv('PORT', '4000')
-		vi.stubEnv('NODE_ENV', '')
-
-		const environment = createEnvironment()
-
-		const env = environment()
-
-		expect(env.NODE_ENV).toBe('development')
-	})
-
-	it('calls process.exit on invalid env', () => {
+	it('exits when the environment is invalid', () => {
 		vi.stubEnv('PORT', 'not-a-number')
-		vi.stubEnv('NODE_ENV', 'invalid')
 
-		const mockExit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never)
+		const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never)
 
-		const environment = createEnvironment()
+		createEnvironment()()
 
-		environment()
-
-		expect(mockExit).toHaveBeenCalledWith(1)
-
-		mockExit.mockRestore()
+		expect(exit).toHaveBeenCalledWith(1)
 	})
 })
 

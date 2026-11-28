@@ -1,26 +1,5 @@
-import { Writable } from 'node:stream'
 import { createLogger } from '../../log/logger.js'
-
-class CaptureStream extends Writable {
-	chunks: string[] = []
-
-	override _write(chunk: Buffer | string, _enc: BufferEncoding, cb: () => void) {
-		this.chunks.push(chunk.toString())
-
-		cb()
-	}
-
-	lines(): Array<Record<string, unknown>> {
-		return this.chunks
-			.flatMap((c) => c.split('\n'))
-			.filter(Boolean)
-			.map((line) => JSON.parse(line) as Record<string, unknown>)
-	}
-}
-
-function flush() {
-	return new Promise((resolve) => setImmediate(resolve))
-}
+import { CaptureStream, flush } from '../capture-stream.js'
 
 describe('createLogger', () => {
 	it('emits a JSON line per log call with service binding', async () => {
@@ -39,6 +18,7 @@ describe('createLogger', () => {
 		expect(lines).toHaveLength(2)
 
 		expect(lines[0]).toMatchObject({ level: 'info', msg: 'hello', service: 'test' })
+
 		expect(lines[1]).toMatchObject({ level: 'error', msg: 'bad', code: 'X', service: 'test' })
 	})
 
@@ -75,7 +55,7 @@ describe('createLogger', () => {
 		expect(messages).toEqual(['kept-warn', 'kept-error'])
 	})
 
-	it('child loggers inherit bindings and add their own', async () => {
+	it("gives a child logger its parent's bindings and its own", async () => {
 		const dest = new CaptureStream()
 
 		const log = createLogger({ service: 'test', destination: dest })

@@ -33,6 +33,8 @@ describe('syncEnv', () => {
 	it('writes resolved .env files for every manifest', async () => {
 		const tmp = await createTempDir('grid-sync-')
 
+		onTestFinished(() => tmp.cleanup())
+
 		await writeFile(join(tmp.path, 'pnpm-workspace.yaml'), '')
 
 		await writeManifest(tmp.path, 'services', 'alpha', {
@@ -50,12 +52,12 @@ describe('syncEnv', () => {
 		expect(env.PORT).toBe('4000')
 
 		expect(env.GREETING).toBe('hi')
-
-		await tmp.cleanup()
 	})
 
 	it('generates and persists secrets across runs', async () => {
 		const tmp = await createTempDir('grid-sync-')
+
+		onTestFinished(() => tmp.cleanup())
 
 		await writeFile(join(tmp.path, 'pnpm-workspace.yaml'), '')
 
@@ -80,12 +82,12 @@ describe('syncEnv', () => {
 		expect(env1.TOKEN).toBe(env2.TOKEN)
 
 		expect(env1.TOKEN).toMatch(/^[a-f0-9]{64}$/)
-
-		await tmp.cleanup()
 	})
 
 	it('rotates every cached secret when rotate is true', async () => {
 		const tmp = await createTempDir('grid-sync-')
+
+		onTestFinished(() => tmp.cleanup())
 
 		await writeFile(join(tmp.path, 'pnpm-workspace.yaml'), '')
 
@@ -102,18 +104,20 @@ describe('syncEnv', () => {
 		const result = syncEnv({ workspaceRoot: tmp.path, rotate: true })
 
 		expect(result.rotated.sort()).toEqual(['alpha:OTHER', 'alpha:TOKEN'])
+
 		expect(result.generated.sort()).toEqual(['alpha:OTHER', 'alpha:TOKEN'])
 
 		const after = await readEnv(join(tmp.path, 'services/alpha/.env'))
 
 		expect(after.TOKEN).not.toBe(before.TOKEN)
-		expect(after.OTHER).not.toBe(before.OTHER)
 
-		await tmp.cleanup()
+		expect(after.OTHER).not.toBe(before.OTHER)
 	})
 
 	it('rotates a single named secret when rotate is an array', async () => {
 		const tmp = await createTempDir('grid-sync-')
+
+		onTestFinished(() => tmp.cleanup())
 
 		await writeFile(join(tmp.path, 'pnpm-workspace.yaml'), '')
 
@@ -134,13 +138,14 @@ describe('syncEnv', () => {
 		const after = await readEnv(join(tmp.path, 'services/alpha/.env'))
 
 		expect(after.TOKEN).not.toBe(before.TOKEN)
-		expect(after.OTHER).toBe(before.OTHER)
 
-		await tmp.cleanup()
+		expect(after.OTHER).toBe(before.OTHER)
 	})
 
 	it('resolves cross-service refs to URLs and shared secrets', async () => {
 		const tmp = await createTempDir('grid-sync-')
+
+		onTestFinished(() => tmp.cleanup())
 
 		await writeFile(join(tmp.path, 'pnpm-workspace.yaml'), '')
 
@@ -165,13 +170,14 @@ describe('syncEnv', () => {
 		const consumer = await readEnv(join(tmp.path, 'services/consumer/.env'))
 
 		expect(consumer.PRODUCER_URL).toBe('http://localhost:4001')
-		expect(consumer.PRODUCER_KEY).toBe(producer.API_KEY)
 
-		await tmp.cleanup()
+		expect(consumer.PRODUCER_KEY).toBe(producer.API_KEY)
 	})
 
 	it('honors the services filter', async () => {
 		const tmp = await createTempDir('grid-sync-')
+
+		onTestFinished(() => tmp.cleanup())
 
 		await writeFile(join(tmp.path, 'pnpm-workspace.yaml'), '')
 
@@ -181,12 +187,12 @@ describe('syncEnv', () => {
 		const result = syncEnv({ workspaceRoot: tmp.path, services: ['alpha'] })
 
 		expect(result.written).toEqual(['alpha'])
-
-		await tmp.cleanup()
 	})
 
 	it('refuses a secrets cache it cannot parse instead of replacing it', async () => {
 		const tmp = await createTempDir('grid-sync-')
+
+		onTestFinished(() => tmp.cleanup())
 
 		await writeManifest(tmp.path, 'services', 'alpha', {
 			name: 'alpha',
@@ -199,17 +205,15 @@ describe('syncEnv', () => {
 		expect(() => syncEnv({ workspaceRoot: tmp.path })).toThrow(/is not valid JSON/)
 
 		expect(await readFile(join(tmp.path, '.secrets.json'), 'utf-8')).toBe('{ not json')
-
-		await tmp.cleanup()
 	})
 
 	it('throws when no manifests are discovered', async () => {
 		const tmp = await createTempDir('grid-sync-')
 
+		onTestFinished(() => tmp.cleanup())
+
 		await writeFile(join(tmp.path, 'pnpm-workspace.yaml'), '')
 
 		expect(() => syncEnv({ workspaceRoot: tmp.path })).toThrow(/No service manifests found/)
-
-		await tmp.cleanup()
 	})
 })
