@@ -30,13 +30,8 @@ function names(input: unknown): string[] {
 	return [...found].sort((a, b) => a.localeCompare(b))
 }
 
-/**
- * Reads a stored document as the two scopes. A bare list is what was stored
- * before countries existed, so it reads as states.
- */
+/** Reads a stored document as the two scopes. */
 function parseVisits(input: unknown): Visits {
-	if (Array.isArray(input)) return { states: names(input), countries: [] }
-
 	if (typeof input !== 'object' || input === null) return { states: [], countries: [] }
 
 	const { states, countries } = input as { states?: unknown; countries?: unknown }

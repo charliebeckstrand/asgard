@@ -49,12 +49,6 @@ describe('visits', () => {
 		})
 	})
 
-	it('reads a bare list as states', async () => {
-		documents.set(`${USER}:visits`, ['Texas', ' Ohio ', 'Texas', 7])
-
-		expect(await listVisits(USER)).toEqual({ states: ['Ohio', 'Texas'], countries: [] })
-	})
-
 	it(`stops at ${MAX_REGIONS} regions in a scope`, async () => {
 		const states = Array.from({ length: MAX_REGIONS }, (_, i) => `State ${i}`)
 

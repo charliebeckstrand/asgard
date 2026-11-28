@@ -644,7 +644,7 @@ describe('trips', () => {
 		longitude: -80,
 		startsOn: '2026-09-25',
 		endsOn: '2026-09-28',
-		photos: [`users/${USER_ID}/00000000-0000-4000-8000-00000000000a.jpg`],
+		photos: [`users/${USER_ID}/00000000-0000-4000-8000-00000000000a/original.jpg`],
 	}
 
 	const stored = { ...trip, id: 'trip-1', createdAt: '2026-09-27T12:00:00.000Z', photos: [] }

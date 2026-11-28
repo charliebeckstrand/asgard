@@ -119,56 +119,6 @@ describe('places', () => {
 		expect(updated?.visits[0]?.id).not.toBe(first?.id)
 	})
 
-	it('reads a place stored before visits as a place with one visit', async () => {
-		documents.set(`${USER}:places`, [
-			{
-				id: 'old',
-				createdAt: '2026-09-27T12:00:00.000Z',
-				name: 'Cafe',
-				category: 'food',
-				address: '1 Main St',
-				latitude: 40,
-				longitude: -80,
-				rating: 4,
-				review: 'Good',
-				photo: 'https://example.com/a.jpg',
-				visitedAt: '2026-09-27',
-			},
-		])
-
-		const [place] = await listPlaces(USER)
-
-		expect(place?.visits).toEqual([
-			{
-				id: 'old',
-				visitedAt: '2026-09-27',
-				rating: 4,
-				review: 'Good',
-				photos: [
-					{
-						key: 'https://example.com/a.jpg',
-						url: 'https://example.com/a.jpg',
-						originalUrl: 'https://example.com/a.jpg',
-					},
-				],
-			},
-		])
-
-		expect(place).not.toHaveProperty('visitedAt')
-
-		await updatePlace(USER, 'old', {
-			...draft,
-			visits: [{ id: 'old', visitedAt: '2026-09-27', rating: 4, review: 'Good', photos: [] }],
-		})
-
-		expect(documents.get(`${USER}:places`)).toEqual([
-			expect.objectContaining({
-				id: 'old',
-				visits: [{ id: 'old', visitedAt: '2026-09-27', rating: 4, review: 'Good', photos: [] }],
-			}),
-		])
-	})
-
 	it('keeps each user apart', async () => {
 		await addPlace(USER, draft)
 
@@ -276,54 +226,6 @@ describe('places', () => {
 		expect(mockKeepPhoto).not.toHaveBeenCalled()
 
 		expect(updated?.visits[0]?.photos.map((stored) => stored.key)).toEqual([saved('a'), saved('b')])
-	})
-
-	it('reads a photo saved before views from its original, and keeps its flat key', async () => {
-		const flat = `users/${USER}/a.jpg`
-
-		const place = await addPlace(USER, draft)
-
-		documents.set(`${USER}:places`, [
-			{ ...place, visits: [{ ...place?.visits[0], photos: [flat] }] },
-		])
-
-		const [listed] = await listPlaces(USER)
-
-		expect(listed?.visits[0]?.photos).toEqual([
-			{
-				key: flat,
-				url: `https://bucket.test/${flat}?signed`,
-				originalUrl: `https://bucket.test/${flat}?signed`,
-			},
-		])
-
-		await updatePlace(USER, place?.id ?? '', { ...asDraft(listed ?? null), name: 'Diner' })
-
-		expect(mockKeepPhoto).not.toHaveBeenCalled()
-
-		expect(documents.get(`${USER}:places`)).toEqual([
-			expect.objectContaining({ visits: [expect.objectContaining({ photos: [flat] })] }),
-		])
-	})
-
-	it('takes the flat key of a photo the view migration moved as its saved key', async () => {
-		const place = await addPlace(USER, {
-			...draft,
-			visits: [{ visitedAt: '2026-09-27', rating: 4, photos: [photo('a')] }],
-		})
-
-		mockKeepPhoto.mockClear()
-
-		const updated = await updatePlace(USER, place?.id ?? '', {
-			...draft,
-			visits: [{ visitedAt: '2026-09-27', rating: 4, photos: [`users/${USER}/a.jpg`] }],
-		})
-
-		expect(mockKeepPhoto).not.toHaveBeenCalled()
-
-		expect(updated?.visits[0]?.photos).toEqual([read('a')])
-
-		expect(mockDeletePhotos).not.toHaveBeenCalled()
 	})
 
 	it('refuses an upload that is gone, and a saved photo the places no longer hold', async () => {
