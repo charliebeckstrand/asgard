@@ -1,5 +1,5 @@
 # Keep the major in step with .nvmrc. Renovate updates both in one pull request.
-FROM node:26.13.1-alpine AS base
+FROM node:26.14.0-alpine AS base
 
 # The pnpm in package.json's packageManager. Node 25 and later ship without
 # Corepack, so npm installs it.

@@ -46,18 +46,18 @@
 		"test:watch": "vitest",
 		"test:coverage": "vitest run --coverage"
 	},
-	"packageManager": "pnpm@12.23.0",
+	"packageManager": "pnpm@12.26.0",
 	"dependencies": {
 		"@hono/node-server": "^2.1.11",
-		"@hono/swagger-ui": "^0.6.2",
-		"@hono/zod-openapi": "^1.6.3",
+		"@hono/swagger-ui": "^0.6.3",
+		"@hono/zod-openapi": "^1.6.4",
 		"hono": "^4.13.23",
 		"pino": "^10.4.0",
 		"skuld": "workspace:*",
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "^2.6.9",
+		"@biomejs/biome": "^2.6.10",
 		"@types/node": "^26.6.11",
 		"pino-pretty": "^13.2.0",
 		"tsup": "^9.0.0",
