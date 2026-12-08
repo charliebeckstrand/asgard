@@ -32,13 +32,13 @@
 		"test:watch": "vitest",
 		"test:coverage": "vitest run --coverage"
 	},
-	"packageManager": "pnpm@12.23.0",
+	"packageManager": "pnpm@12.26.0",
 	"dependencies": {
 		"@testcontainers/postgresql": "^12.2.2",
 		"vitest": "^5.1.2"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "^2.6.9",
+		"@biomejs/biome": "^2.6.10",
 		"@types/node": "^26.6.11",
 		"tsup": "^9.0.0",
 		"typescript": "^7.0.2"
