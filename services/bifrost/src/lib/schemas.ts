@@ -80,6 +80,10 @@ export const SessionSchema = z
 			description:
 				'Whether the session passed a second step: a passkey sign-in, or a passkey, app code or recovery code checked on it',
 		}),
+		second_step_required: z.boolean().openapi({
+			description:
+				'Whether the session waits on its second step: its user has a passkey or an authenticator app, and it has not passed one. Until it does, only `GET /auth/session`, `GET /auth/mfa`, the `/auth/session/verify` routes and `/auth/logout` accept it; the rest answer 403 with `second_step_required`.',
+		}),
 		user: UserSchema,
 	})
 	.openapi('Session')

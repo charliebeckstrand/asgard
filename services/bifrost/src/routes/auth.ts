@@ -33,6 +33,7 @@ import {
 } from '../lib/schemas.js'
 import {
 	clearSessionCookie,
+	requireAnySession,
 	requireSession,
 	type SessionEnv,
 	signIn,
@@ -335,7 +336,7 @@ export const authRoutes = createRouter<SessionEnv>()
 		return c.json({ message: 'Logged out' }, 200)
 	})
 	.openapi(sessionRoute, async (c) => {
-		const current = requireSession(c)
+		const current = requireAnySession(c)
 
 		return c.json(current, 200)
 	})
@@ -358,12 +359,12 @@ export const authRoutes = createRouter<SessionEnv>()
 		return c.body(null, 204)
 	})
 	.openapi(verifyOptionsRoute, async (c) => {
-		const current = requireSession(c)
+		const current = requireAnySession(c)
 
 		return c.json(await createSecondFactorOptions(current.user.id), 200)
 	})
 	.openapi(verifyRoute, async (c) => {
-		const current = requireSession(c)
+		const current = requireAnySession(c)
 
 		const proof = c.req.valid('json') as SecondFactorProof
 
@@ -375,7 +376,7 @@ export const authRoutes = createRouter<SessionEnv>()
 			throw err
 		}
 
-		return c.json({ ...current, two_step: true }, 200)
+		return c.json({ ...current, two_step: true, second_step_required: false }, 200)
 	})
 	.openapi(registerOptionsRoute, (c) => c.json({ turnstile_site_key: turnstileSiteKey() }, 200))
 	.openapi(registerRoute, async (c) => {

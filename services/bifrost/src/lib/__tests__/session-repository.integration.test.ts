@@ -172,6 +172,66 @@ describe.skipIf(!dockerAvailable)('createSessionRepository (integration)', () =>
 		})
 	})
 
+	describe('second_step_required', () => {
+		const insertPasskey = (userId: string) =>
+			testDb.db.exec(
+				sql`INSERT INTO passkeys (id, user_id, public_key, counter, transports)
+					VALUES (${randomUUID()}, ${userId}, ${Buffer.from([1])}, 0, ${[]})`,
+			)
+
+		const insertTotp = (userId: string, confirmed: boolean) =>
+			testDb.db.exec(
+				sql`INSERT INTO totp_secrets (user_id, secret, confirmed_at)
+					VALUES (${userId}, ${Buffer.from([1])}, ${confirmed ? new Date() : null})`,
+			)
+
+		it('is false for a user with no second factor', async () => {
+			const id = await openSession(await insertUser())
+
+			expect((await sessions.findSession(id))?.second_step_required).toBe(false)
+		})
+
+		it('is true for a one-step session of a user with a passkey', async () => {
+			const userId = await insertUser()
+
+			await insertPasskey(userId)
+
+			const id = await openSession(userId)
+
+			expect((await sessions.findSession(id))?.second_step_required).toBe(true)
+		})
+
+		it('is true with a confirmed authenticator app, and false with a pending one', async () => {
+			const confirmed = await insertUser('a@example.com')
+
+			const pending = await insertUser('b@example.com')
+
+			await insertTotp(confirmed, true)
+
+			await insertTotp(pending, false)
+
+			expect((await sessions.findSession(await openSession(confirmed)))?.second_step_required).toBe(
+				true,
+			)
+
+			expect((await sessions.findSession(await openSession(pending)))?.second_step_required).toBe(
+				false,
+			)
+		})
+
+		it('is false once the session passes its second step', async () => {
+			const userId = await insertUser()
+
+			await insertPasskey(userId)
+
+			const id = await openSession(userId)
+
+			await sessions.passSecondStep(id)
+
+			expect((await sessions.findSession(id))?.second_step_required).toBe(false)
+		})
+	})
+
 	describe('passSecondStep', () => {
 		it('marks the session as past its second step and clears its wrong tries', async () => {
 			const id = await openSession(await insertUser())

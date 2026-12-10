@@ -135,6 +135,28 @@ describe('Mimir routes', () => {
 		expect(fetchMock).not.toHaveBeenCalled()
 	})
 
+	it('returns 403 for a session waiting on its second step and never calls Mimir', async () => {
+		mockFindSession.mockResolvedValue(makeSession({ user, second_step_required: true }))
+
+		const res = await app.request('/api/places', { headers })
+
+		expect(res.status).toBe(403)
+
+		expect(await res.json()).toMatchObject({ code: 'second_step_required' })
+
+		expect(fetchMock).not.toHaveBeenCalled()
+	})
+
+	it('forwards the leaderboard with no user for a session waiting on its second step', async () => {
+		mockFindSession.mockResolvedValue(makeSession({ user, second_step_required: true }))
+
+		await app.request('/api/games/numbers/daily?date=20261116&mode=solo', { headers })
+
+		const init = fetchMock.mock.calls[0][1] as RequestInit
+
+		expect((init.headers as Record<string, string>)['x-mimir-user']).toBeUndefined()
+	})
+
 	it('forwards the leaderboard of a daily puzzle with no user and no session', async () => {
 		mockFindSession.mockResolvedValue(null)
 
