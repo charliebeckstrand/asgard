@@ -75,7 +75,14 @@ const VerifyEmailRequestSchema = z.object({ token: TokenSchema }).openapi('Verif
 const ResetPasswordRequestSchema = z.object({ email: EmailSchema }).openapi('ResetPasswordRequest')
 
 const NewPasswordRequestSchema = z
-	.object({ token: TokenSchema, password: PasswordSchema })
+	.object({
+		token: TokenSchema,
+		password: PasswordSchema,
+		remove_sign_ins: z.boolean().optional().openapi({
+			description:
+				'Also remove every passkey, authenticator app, recovery code and connected account, for an owner who thinks someone else got in',
+		}),
+	})
 	.openapi('NewPasswordRequest')
 
 const SecondFactorRequestSchema = z
@@ -296,7 +303,7 @@ const resetPasswordRoute = createRoute({
 	tags: ['Auth'],
 	summary: 'Set a new password',
 	description:
-		'Uses the token of a reset link to set a new password, marks the email verified, and ends every session of the user.',
+		'Uses the token of a reset link to set a new password, marks the email verified, and ends every session of the user. With `remove_sign_ins`, also removes every other way to sign in.',
 	request: {
 		body: jsonRequest(NewPasswordRequestSchema),
 	},
@@ -433,11 +440,15 @@ export const authRoutes = createRouter<SessionEnv>()
 		return c.json({ message: 'If an account has that email, a link is on its way' }, 202)
 	})
 	.openapi(resetPasswordRoute, async (c) => {
-		const { token, password } = c.req.valid('json')
+		const { token, password, remove_sign_ins } = c.req.valid('json')
 
-		const userId = await resetPassword(token, password)
+		const userId = await resetPassword(token, password, { removeSignIns: remove_sign_ins })
 
 		await record(c, { userId, actorId: userId, action: 'password_reset' })
+
+		if (remove_sign_ins) {
+			await record(c, { userId, actorId: userId, action: 'second_factors_reset' })
+		}
 
 		return c.body(null, 204)
 	})

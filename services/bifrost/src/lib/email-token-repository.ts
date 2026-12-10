@@ -125,9 +125,15 @@ export function createEmailTokenRepository(db: Db) {
 		/**
 		 * Uses a live reset link: sets the password, marks the email verified,
 		 * clears the failed logins of the email, and deletes the user's sessions and
-		 * other links. Returns the user's id, or null when the link is not live.
+		 * other links. With `removeSignIns`, also deletes every passkey, authenticator
+		 * app, recovery code and connected account, so one someone else added can't
+		 * outlive the reset. Returns the user's id, or null when the link is not live.
 		 */
-		async resetPassword(id: string, hashedPassword: string) {
+		async resetPassword(
+			id: string,
+			hashedPassword: string,
+			{ removeSignIns = false }: { removeSignIns?: boolean } = {},
+		) {
 			return db.tx(async (tx) => {
 				const used = await tx.first<{ user_id: string }>(
 					sql`
@@ -154,6 +160,17 @@ export function createEmailTokenRepository(db: Db) {
 				await tx.exec(sql`DELETE FROM email_tokens WHERE user_id = ${used.user_id}`)
 
 				await tx.exec(sql`DELETE FROM sessions WHERE user_id = ${used.user_id}`)
+
+				if (removeSignIns) {
+					for (const table of [
+						sql`passkeys`,
+						sql`totp_secrets`,
+						sql`recovery_codes`,
+						sql`identities`,
+					]) {
+						await tx.exec(sql`DELETE FROM ${table} WHERE user_id = ${used.user_id}`)
+					}
+				}
 
 				return used.user_id
 			})

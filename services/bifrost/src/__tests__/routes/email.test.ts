@@ -307,10 +307,32 @@ describe('Email routes', () => {
 
 			expect(res.status).toBe(204)
 
-			expect(auth.resetPassword).toHaveBeenCalledWith('abc', 'new password')
+			expect(auth.resetPassword).toHaveBeenCalledWith('abc', 'new password', {
+				removeSignIns: undefined,
+			})
 
 			expect(auth.recordActivity).toHaveBeenCalledWith(
 				expect.objectContaining({ userId: USER_ID, action: 'password_reset' }),
+			)
+		})
+
+		it('removes the other ways to sign in when asked, and records it', async () => {
+			vi.mocked(auth.resetPassword).mockResolvedValueOnce(USER_ID)
+
+			const res = await post('/auth/reset-password/confirm', {
+				token: 'abc',
+				password: 'new password',
+				remove_sign_ins: true,
+			})
+
+			expect(res.status).toBe(204)
+
+			expect(auth.resetPassword).toHaveBeenCalledWith('abc', 'new password', {
+				removeSignIns: true,
+			})
+
+			expect(auth.recordActivity).toHaveBeenCalledWith(
+				expect.objectContaining({ userId: USER_ID, action: 'second_factors_reset' }),
 			)
 		})
 
