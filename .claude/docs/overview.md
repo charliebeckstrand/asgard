@@ -20,7 +20,7 @@ Services in `services/`. Each has `manifest.json`, `migrations/`, `src/index.ts`
 ## Commands
 
 - `pnpm install --frozen-lockfile`
-- `pnpm lint`, `pnpm lint:fix`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm knip`. CI runs `pnpm turbo run lint typecheck test:coverage build`, uploads the coverage to Codecov, then runs `pnpm knip`, and builds each service's Docker image on pull requests.
+- `pnpm lint`, `pnpm lint:fix`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm knip`. CI runs Lint (`turbo run lint`, then `pnpm knip`), Typecheck, Test (`turbo run test:coverage`, then the Codecov upload) and Build as parallel jobs, which share their setup through `.github/actions/setup` and each keep their own turbo cache. A gate job, `Lint, typecheck, test and build`, passes only when all four do. On pull requests CI also builds each service's Docker image.
 - One package at a time: `pnpm --filter "<package>^..." run build` builds the workspace packages it depends on (its tests import them from `dist/`), then `pnpm --filter <package> test`, `typecheck` or `lint`. `pnpm turbo run test --filter <package>` does both where turbo runs.
 - lefthook (installed by `pnpm install`) runs Biome with `--write` on staged files before each commit, and rejects a commit subject that isn't `type(scope): summary`.
 - `pnpm dev` starts Postgres in Docker, creates the local roles and databases, applies migrations, and runs every service through `hlidskjalf`.

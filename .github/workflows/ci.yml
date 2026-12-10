@@ -17,31 +17,50 @@ permissions:
     contents: read
 
 jobs:
-    ci:
-        name: Lint, typecheck, test and build
+    # Each check runs as its own job, in parallel, so a failure names its check
+    # and one slow check doesn't hold up the others. The shared setup is in
+    # .github/actions/setup.
+    lint:
+        name: Lint
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-            - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
-
-            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+            - uses: ./.github/actions/setup
               with:
-                  node-version-file: .nvmrc
-                  cache: pnpm
-                  cache-dependency-path: pnpm-lock.yaml
+                  task: lint
 
-            # Turbo hashes every task against its inputs and dependencies, so
-            # unchanged packages replay from this cache instead of rerunning.
-            - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+            - run: pnpm turbo run lint
+
+            # Fails on unused files, exports and dependencies.
+            - run: pnpm knip
+
+    typecheck:
+        name: Typecheck
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+            - uses: ./.github/actions/setup
               with:
-                  path: .turbo/cache
-                  key: turbo-${{ runner.os }}-${{ github.sha }}
-                  restore-keys: turbo-${{ runner.os }}-
+                  task: typecheck
 
-            - run: pnpm install --frozen-lockfile
+            - run: pnpm turbo run typecheck
 
-            - run: pnpm turbo run lint typecheck test:coverage build
+    # Runs the integration suites too: the runner has Docker for their
+    # containers.
+    test:
+        name: Test
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+            - uses: ./.github/actions/setup
+              with:
+                  task: test
+
+            # Builds the workspace packages the tests import from dist/ first.
+            - run: pnpm turbo run test:coverage
 
             # Coverage is a report, not a gate: a failed upload passes, and
             # codecov.yml makes Codecov's own statuses informational.
@@ -59,11 +78,34 @@ jobs:
                   disable_search: true
                   fail_ci_if_error: false
 
-            # Fails on unused files, exports and dependencies.
-            - run: pnpm knip
+    build:
+        name: Build
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-            # Keep the saved cache from growing without bound.
-            - run: find .turbo/cache -type f -mtime +7 -delete
+            - uses: ./.github/actions/setup
+              with:
+                  task: build
+
+            - run: pnpm turbo run build
+
+    # The "Require CI" ruleset on main requires this check by its name, which
+    # is the name of the single job these four replaced. It passes only when
+    # all four pass, so a job added above goes into needs, not the ruleset.
+    # It runs even when one fails, because a skipped required check counts as
+    # passed.
+    ci:
+        name: Lint, typecheck, test and build
+        needs: [lint, typecheck, test, build]
+        if: always()
+        runs-on: ubuntu-latest
+        steps:
+            - name: Check every job passed
+              run: |
+                  for result in ${{ join(needs.*.result, ' ') }}; do
+                      [ "$result" = success ] || { echo "A job ended with: $result"; exit 1; }
+                  done
 
     # App Platform builds this same Dockerfile at deploy, so a broken image
     # fails here instead of after merge. Only on pull requests: on main the
