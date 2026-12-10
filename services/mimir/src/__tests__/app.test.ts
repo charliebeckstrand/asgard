@@ -804,6 +804,7 @@ describe('photo uploads', () => {
 
 		it('gives each user 300 upload URLs, apart from their other requests', async () => {
 			mockUploadUrl.mockResolvedValue('https://bucket.test/upload')
+			mockListPlaces.mockResolvedValue([])
 
 			const uploader = { ...member, id: '00000000-0000-4000-8000-000000000042' }
 
