@@ -3,7 +3,10 @@ version: 2
 # Renovate owns npm; see renovate.json.
 updates:
   - package-ecosystem: github-actions
-    directory: /
+    # The workflows, and the composite actions they share.
+    directories:
+      - /
+      - /.github/actions/*
     schedule:
       interval: weekly
       day: monday
