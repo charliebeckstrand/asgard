@@ -39,7 +39,7 @@ This file is the one record of how the two repos fit together. Midgard links her
 
 ## Client address
 
-App Platform overwrites `do-connecting-ip` on every hop, so requests from Midgard carry Midgard's address. Midgard's proxy sends the browser's address in `x-client-ip` together with `x-client-ip-secret`. Bifrost trusts `x-client-ip` only when the secret matches `CLIENT_IP_SECRET`. The same value is a repository secret in both repos and is required in production: bifrost won't start without it, and Midgard's proxy answers 500.
+App Platform overwrites `do-connecting-ip` on every hop, so requests from Midgard carry Midgard's address. Midgard sends the browser's address in `x-client-ip` together with `x-client-ip-secret`: its proxy does on rewritten `/auth/*` and `/api/*` requests, and its server-side gateway client (`createGatewayClient`, so `bifrost` and the Mimir clients) does on each call from a page or route handler. Bifrost trusts `x-client-ip` only when the secret matches `CLIENT_IP_SECRET`. The same value is a repository secret in both repos and is required in production: bifrost won't start without it, Midgard's proxy answers 500, and a server-side gateway call throws.
 
 ## Types
 
