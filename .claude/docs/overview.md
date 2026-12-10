@@ -37,7 +37,7 @@ A push to `main` runs CI, then applies `.do/app.yaml` to the `asgard` app on Dig
 
 Migrations run before the new code goes live, while the old code still serves, and a rollback doesn't undo them. So every migration must work with the code already running: drop or rename a column one deploy after the code stops using it. In the `places` database, Mimir's migration 0003 gives `places` the rows of each table that the admin user creates, because Midgard made that database and its first table, and so no default grant was in place.
 
-Renovate's minor and patch updates (`renovate.json`) merge themselves once CI passes, so they deploy like any other push.
+Renovate's minor and patch updates of development tools and Node (`renovate.json`) merge themselves once CI passes, so they deploy like any other push. Those of runtime dependencies wait for a review.
 
 ## Cloud sessions
 

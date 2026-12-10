@@ -31,6 +31,14 @@
 			"matchUpdateTypes": ["minor", "patch"],
 			"automerge": true,
 			"platformAutomerge": false
+		},
+		{
+			"description": "Runtime dependencies wait for a person, so a hijacked release can't reach production, with its secrets, on CI alone. Their minor and patch updates come as one weekly pull request. Development tools and Node keep merging themselves.",
+			"matchManagers": ["npm"],
+			"matchDepTypes": ["dependencies"],
+			"matchUpdateTypes": ["minor", "patch"],
+			"groupName": "runtime non-major",
+			"automerge": false
 		}
 	]
 }
