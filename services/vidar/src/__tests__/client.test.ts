@@ -169,6 +169,22 @@ describe('reportEvent', () => {
 		expect(fetchMock).not.toHaveBeenCalled()
 	})
 
+	it('reports an IPv6 address as its /64', async () => {
+		fetchMock.mockResolvedValueOnce(new Response(null, { status: 200 }))
+
+		reportEvent({ type: 'login_failed', ip: '2001:db8:1:2::77' })
+
+		const init = await vi.waitFor(() => {
+			const found = fetchMock.mock.calls.find(([url]) => String(url).includes('/vidar/events'))
+
+			expect(found).toBeDefined()
+
+			return (found as [unknown, RequestInit])[1]
+		})
+
+		expect(JSON.parse(init.body as string)).toMatchObject({ ip: '2001:db8:1:2::' })
+	})
+
 	it('posts the event payload to /vidar/events', async () => {
 		fetchMock.mockResolvedValueOnce(new Response(null, { status: 200 }))
 

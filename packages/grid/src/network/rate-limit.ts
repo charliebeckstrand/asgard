@@ -1,14 +1,17 @@
 import type { Context, MiddlewareHandler } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 
-import { getIpAddress } from './ip.js'
+import { getClientNetwork } from './ip.js'
 
 export interface RateLimitOptions {
 	/** Tokens refilled per second */
 	rate: number
 	/** Maximum bucket size / burst capacity */
 	burst: number
-	/** What each bucket belongs to. Defaults to the client address, which needs the clientIp middleware. */
+	/**
+	 * What each bucket belongs to. Defaults to the client's network (an IPv4
+	 * address, or an IPv6 /64), which needs the clientIp middleware.
+	 */
 	key?: (c: Context) => string
 	/** Called with the key each time a request is turned away */
 	onLimited?: (key: string) => void
@@ -26,6 +29,12 @@ interface BucketEntry {
 
 const EVICT_AFTER_MS = 3_600_000 // 1 hour
 const SWEEP_INTERVAL_MS = 300_000 // 5 minutes
+
+/**
+ * The most keys a bucket keeps. Past it, the key idle longest goes first, so a
+ * flood of new keys can't grow the process without bound.
+ */
+export const MAX_KEYS = 50_000
 
 export function createTokenBucket({ rate, burst }: { rate: number; burst: number }): TokenBucket {
 	const buckets = new Map<string, BucketEntry>()
@@ -48,11 +57,20 @@ export function createTokenBucket({ rate, burst }: { rate: number; burst: number
 
 			let entry = buckets.get(key)
 
-			if (!entry) {
+			if (entry) {
+				// Moves the key to the end, so the first key is always the one idle longest.
+				buckets.delete(key)
+			} else {
 				entry = { tokens: burst, lastRefill: now }
 
-				buckets.set(key, entry)
+				if (buckets.size >= MAX_KEYS) {
+					const idlest = buckets.keys().next().value
+
+					if (idlest !== undefined) buckets.delete(idlest)
+				}
 			}
+
+			buckets.set(key, entry)
 
 			const elapsed = (now - entry.lastRefill) / 1000
 
@@ -72,7 +90,7 @@ export function createTokenBucket({ rate, burst }: { rate: number; burst: number
 }
 
 /**
- * Hono middleware that limits requests per key, the client address unless
+ * Hono middleware that limits requests per key, the client's network unless
  * `key` says otherwise, with an in-memory token bucket, answering 429 once the
  * bucket is empty. Each call has its own bucket, so reuse one instance to share
  * a budget across routes.
@@ -80,7 +98,7 @@ export function createTokenBucket({ rate, burst }: { rate: number; burst: number
 export function rateLimit({
 	rate,
 	burst,
-	key = getIpAddress,
+	key = getClientNetwork,
 	onLimited,
 }: RateLimitOptions): MiddlewareHandler {
 	const bucket = createTokenBucket({ rate, burst })

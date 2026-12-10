@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { clientIp } from '../../network/ip.js'
-import { createTokenBucket, rateLimit } from '../../network/rate-limit.js'
+import { createTokenBucket, MAX_KEYS, rateLimit } from '../../network/rate-limit.js'
 
 describe('createTokenBucket', () => {
 	beforeEach(() => {
@@ -19,6 +19,18 @@ describe('createTokenBucket', () => {
 		expect(bucket.consume('key1')).toBe(true)
 
 		expect(bucket.consume('key1')).toBe(true)
+	})
+
+	it('forgets the key idle longest once it holds the most keys', () => {
+		const bucket = createTokenBucket({ rate: 0, burst: 1 })
+
+		bucket.consume('first')
+
+		for (let i = 0; i < MAX_KEYS; i++) bucket.consume(`key${i}`)
+
+		expect(bucket.consume('first')).toBe(true)
+
+		expect(bucket.consume(`key${MAX_KEYS - 1}`)).toBe(false)
 	})
 
 	it('refuses a request once the tokens run out', () => {
@@ -130,6 +142,18 @@ describe('rateLimit', () => {
 		await app.request('/x', from('203.0.113.7'))
 
 		expect((await app.request('/x', from('203.0.113.8'))).status).toBe(200)
+	})
+
+	it('shares one budget across the addresses of an IPv6 /64', async () => {
+		const onLimited = vi.fn()
+
+		const app = buildApp(onLimited)
+
+		await app.request('/x', from('2001:db8:1:2::1'))
+
+		expect((await app.request('/x', from('2001:db8:1:2::2'))).status).toBe(429)
+
+		expect(onLimited).toHaveBeenCalledWith('2001:db8:1:2::')
 	})
 
 	it('calls onLimited with the address it turned away', async () => {
