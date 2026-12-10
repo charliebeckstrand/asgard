@@ -90,13 +90,12 @@ jobs:
 
             - run: pnpm turbo run build
 
-    # The "Require CI" ruleset on main requires this check by its name, which
-    # is the name of the single job these four replaced. It passes only when
-    # all four pass, so a job added above goes into needs, not the ruleset.
-    # It runs even when one fails, because a skipped required check counts as
-    # passed.
-    ci:
-        name: Lint, typecheck, test and build
+    # The "Require CI" ruleset on main requires this check by its name, ci-ok
+    # (shown as "CI / ci-ok"). It passes only when all four pass, so a job
+    # added above goes into needs, not the ruleset. It runs even when one
+    # fails, because a skipped required check counts as passed.
+    ci-ok:
+        name: ci-ok
         needs: [lint, typecheck, test, build]
         if: always()
         runs-on: ubuntu-latest
