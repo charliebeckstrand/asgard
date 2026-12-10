@@ -33,6 +33,7 @@ import {
 } from '../lib/schemas.js'
 import {
 	clearSessionCookie,
+	getDeviceToken,
 	requireAnySession,
 	requireSession,
 	type SessionEnv,
@@ -317,7 +318,7 @@ export const authRoutes = createRouter<SessionEnv>()
 	.openapi(loginRoute, async (c) => {
 		const { email, password } = c.req.valid('json')
 
-		const userId = await authenticateUser(email, password, getIpAddress(c))
+		const userId = await authenticateUser(email, password, getIpAddress(c), getDeviceToken(c))
 
 		return c.json(await signIn(c, userId, 'password'), 200)
 	})

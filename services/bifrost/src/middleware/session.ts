@@ -5,7 +5,9 @@ import {
 	AuthError,
 	createSession,
 	findSession,
+	KNOWN_DEVICE_TTL_SECONDS,
 	type OAuthProvider,
+	rememberDevice,
 	SESSION_TTL_SECONDS,
 	secondFactorMethods,
 } from '../auth/index.js'
@@ -38,6 +40,15 @@ function setSessionCookie(c: Context, token: string): void {
 	})
 }
 
+// `__Host-device` marks a browser that signed in before, so a password sign-in
+// from it skips the wait that someone else's wrong guesses set off.
+const DEVICE_COOKIE_NAME = 'device'
+
+/** The token of the browser's `__Host-device` cookie, if it has one. */
+export function getDeviceToken(c: Context): string | undefined {
+	return getCookie(c, DEVICE_COOKIE_NAME, 'host')
+}
+
 export function clearSessionCookie(c: Context): void {
 	deleteCookie(c, COOKIE_NAME, { prefix: 'host', secure: true, path: '/' })
 }
@@ -58,6 +69,15 @@ export async function signIn(
 	})
 
 	setSessionCookie(c, token)
+
+	setCookie(c, DEVICE_COOKIE_NAME, await rememberDevice(userId, getDeviceToken(c)), {
+		prefix: 'host',
+		httpOnly: true,
+		secure: true,
+		sameSite: 'Lax',
+		path: '/',
+		maxAge: KNOWN_DEVICE_TTL_SECONDS,
+	})
 
 	await record(c, { userId, actorId: userId, action: 'signed_in', detail: method })
 

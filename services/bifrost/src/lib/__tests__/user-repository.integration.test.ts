@@ -229,6 +229,64 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 			expect(rows).toEqual([{ email: 'new@example.com' }])
 		})
 	})
+	describe('known devices', () => {
+		const inAYear = () => new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
+
+		it("knows a browser for its user's email only", async () => {
+			const alice = await testDb.insertUser({ email: 'alice@example.com' })
+
+			await testDb.insertUser({ email: 'bob@example.com' })
+
+			expect(await repo.rememberDevice('d1', alice, inAYear(), 20)).toBe(true)
+
+			expect(await repo.isKnownDevice('d1', 'alice@example.com')).toBe(true)
+
+			expect(await repo.isKnownDevice('d1', 'bob@example.com')).toBe(false)
+
+			expect(await repo.isKnownDevice('nope', 'alice@example.com')).toBe(false)
+		})
+
+		it("refreshes a user's own browser and won't take another user's", async () => {
+			const alice = await testDb.insertUser({ email: 'alice@example.com' })
+
+			const bob = await testDb.insertUser({ email: 'bob@example.com' })
+
+			await repo.rememberDevice('d1', alice, inAYear(), 20)
+
+			expect(await repo.rememberDevice('d1', alice, inAYear(), 20)).toBe(true)
+
+			expect(await repo.rememberDevice('d1', bob, inAYear(), 20)).toBe(false)
+
+			expect(await repo.isKnownDevice('d1', 'bob@example.com')).toBe(false)
+		})
+
+		it('keeps only the newest browsers of a user', async () => {
+			const alice = await testDb.insertUser({ email: 'alice@example.com' })
+
+			for (const id of ['d1', 'd2', 'd3']) {
+				await repo.rememberDevice(id, alice, inAYear(), 2)
+
+				await testDb.db.exec(
+					sql`UPDATE known_devices SET created_at = created_at - interval '1 minute'`,
+				)
+			}
+
+			expect(await repo.isKnownDevice('d1', 'alice@example.com')).toBe(false)
+
+			expect(await repo.isKnownDevice('d3', 'alice@example.com')).toBe(true)
+		})
+
+		it('forgets an expired browser, and sweeps it', async () => {
+			const alice = await testDb.insertUser({ email: 'alice@example.com' })
+
+			await repo.rememberDevice('d1', alice, new Date(Date.now() - 1000), 20)
+
+			expect(await repo.isKnownDevice('d1', 'alice@example.com')).toBe(false)
+
+			expect(await repo.deleteExpiredDevices()).toBe(1)
+		})
+	})
+
 	describe('countSignUp', () => {
 		it('counts sign-ups up to the limit, then refuses the next', async () => {
 			for (let i = 0; i < 3; i++) {
