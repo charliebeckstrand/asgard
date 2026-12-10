@@ -13,6 +13,15 @@ import { expiresIn, hashToken, randomToken } from './sessions.js'
 // preventing timing-based email enumeration.
 const dummyHashPromise = hash('dummy-timing-pad')
 
+/**
+ * How an email is named to Vidar: its SHA-256, so the security log can tell
+ * accounts apart, for its credential-stuffing rule, without keeping anyone's
+ * address.
+ */
+export function emailDigest(email: string): string {
+	return hashToken(normalizeEmail(email))
+}
+
 /** Wrong passwords an email gets before its tries are spaced out. */
 export const MAX_FAILED_LOGINS = 5
 
@@ -69,7 +78,7 @@ export async function authenticateUser(
 	// An account made with GitHub or Google has no password, and the dummy hash
 	// must never let one in.
 	if (!creds?.hashed_password || !passwordOk) {
-		reportEvent({ type: 'login_failed', ip, details: { email: normalizedEmail } })
+		reportEvent({ type: 'login_failed', ip, details: { email: emailDigest(normalizedEmail) } })
 
 		throw new AuthError('invalid_credentials', 'Incorrect email or password')
 	}
@@ -170,7 +179,9 @@ export async function registerUser(
 
 	const user = await userRepository.insertUser(normalizedEmail, hashedPassword, name)
 
-	if (user) reportEvent({ type: 'registration', ip, details: { email: normalizedEmail } })
+	if (user) {
+		reportEvent({ type: 'registration', ip, details: { email: emailDigest(normalizedEmail) } })
+	}
 
 	return user
 }

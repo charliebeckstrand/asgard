@@ -1,6 +1,10 @@
 import type { Logger } from 'grid/log'
-import { stubServiceEnv } from 'vali/env'
+import { stubServiceEnv, TEST_APP_ORIGINS } from 'vali/env'
 import { createTurnstileCheck } from '../turnstile.js'
+
+const HOST = new URL(TEST_APP_ORIGINS).hostname
+
+const check = (log = fakeLog()) => createTurnstileCheck('secret', log, [HOST])
 
 function fakeLog() {
 	return { error: vi.fn() } as unknown as Logger
@@ -20,9 +24,9 @@ afterEach(() => {
 
 describe('createTurnstileCheck', () => {
 	it('sends the secret, the token and the address to Cloudflare', async () => {
-		const fetchMock = answer({ success: true })
+		const fetchMock = answer({ success: true, hostname: HOST })
 
-		await createTurnstileCheck('secret', fakeLog())('token', '203.0.113.1')
+		await check()('token', '203.0.113.1')
 
 		const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
 
@@ -36,9 +40,18 @@ describe('createTurnstileCheck', () => {
 	})
 
 	it.each([true, false])('returns what Cloudflare answers (%s)', async (success) => {
-		answer({ success })
+		answer({ success, hostname: HOST })
 
-		expect(await createTurnstileCheck('secret', fakeLog())('token')).toBe(success)
+		expect(await check()('token')).toBe(success)
+	})
+
+	it.each([
+		['another site', 'evil.example'],
+		['no site', undefined],
+	])('fails a token solved on %s', async (_, hostname) => {
+		answer({ success: true, hostname })
+
+		expect(await check()('token')).toBe(false)
 	})
 
 	it('fails the token when Cloudflare does not answer', async () => {
@@ -46,7 +59,7 @@ describe('createTurnstileCheck', () => {
 
 		const log = fakeLog()
 
-		expect(await createTurnstileCheck('secret', log)('token')).toBe(false)
+		expect(await check(log)('token')).toBe(false)
 
 		expect(log.error).toHaveBeenCalled()
 	})
@@ -83,7 +96,7 @@ describe('turnstile', () => {
 	it('shows the site key and checks tokens with the secret once both are set', async () => {
 		stubServiceEnv({ TURNSTILE_SITE_KEY: 'site', TURNSTILE_SECRET_KEY: 'secret' })
 
-		const fetchMock = answer({ success: true })
+		const fetchMock = answer({ success: true, hostname: HOST })
 
 		const turnstile = await load()
 

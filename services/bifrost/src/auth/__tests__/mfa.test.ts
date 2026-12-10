@@ -350,7 +350,8 @@ describe('generateRecoveryCodes', () => {
 
 		expect(new Set(codes).size).toBe(RECOVERY_CODE_COUNT)
 
-		for (const code of codes) expect(code).toMatch(/^[a-z2-9]{5}-[a-z2-9]{5}$/)
+		for (const code of codes)
+			expect(code).toMatch(/^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$/)
 
 		const [userId, hashes] = mfaRepository.replaceRecoveryCodes.mock.calls[0] ?? []
 

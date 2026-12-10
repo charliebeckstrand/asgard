@@ -12,6 +12,7 @@ import type { Mock } from 'vitest'
 import { makeUser, USER_ID } from '../../__tests__/fixtures.js'
 import type { StoredOAuthState } from '../../lib/oauth-repository.js'
 import * as repositories from '../../lib/repositories.js'
+import { emailDigest } from '../credentials.js'
 import {
 	completeOAuth,
 	enabledProviders,
@@ -242,7 +243,7 @@ describe('completeOAuth', () => {
 		expect(reportEvent).toHaveBeenCalledWith({
 			type: 'registration',
 			ip: '203.0.113.1',
-			details: { email: 'Alice@Example.com', provider: 'google' },
+			details: { email: emailDigest('alice@example.com'), provider: 'google' },
 		})
 	})
 

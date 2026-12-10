@@ -15,6 +15,7 @@ import { turnstile } from '../../lib/turnstile.js'
 import {
 	authenticateUser,
 	checkTurnstile,
+	emailDigest,
 	FAILED_LOGIN_WAIT_SECONDS,
 	MAX_DAILY_SIGN_UPS,
 	MAX_FAILED_LOGINS,
@@ -169,7 +170,7 @@ describe('authenticateUser', () => {
 		expect(reportEvent).toHaveBeenCalledWith({
 			type: 'login_failed',
 			ip: '1.2.3.4',
-			details: { email: 'alice@example.com' },
+			details: { email: emailDigest('alice@example.com') },
 		})
 	})
 })
@@ -417,7 +418,7 @@ describe('registerUser', () => {
 		expect(reportEvent).toHaveBeenCalledWith({
 			type: 'registration',
 			ip: '1.2.3.4',
-			details: { email: 'new@example.com' },
+			details: { email: emailDigest('new@example.com') },
 		})
 	})
 })
