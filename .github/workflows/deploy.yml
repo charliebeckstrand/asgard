@@ -4,6 +4,11 @@ on:
     push:
         branches: [main]
 
+# The token can only read the code. Every job that needs more gets it from its
+# own secret, never from this token.
+permissions:
+    contents: read
+
 concurrency:
     group: deploy-production
     cancel-in-progress: false
@@ -22,11 +27,11 @@ jobs:
         runs-on: ubuntu-latest
         environment: production
         steps:
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
             # Creates the app from .do/app.yaml on the first run, then updates
             # it and waits for the deployment to go live.
-            - uses: digitalocean/app_action/deploy@v2
+            - uses: digitalocean/app_action/deploy@cc55bc9b848d25f9c1c9f831cf843fbab3fbfb15 # v2
               env:
                   CLIENT_IP_SECRET: ${{ secrets.CLIENT_IP_SECRET }}
                   LOGTAIL_TOKEN: ${{ secrets.LOGTAIL_TOKEN }}

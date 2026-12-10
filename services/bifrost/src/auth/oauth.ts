@@ -4,6 +4,7 @@ import { environment } from '../lib/env.js'
 import type { OAuthIdentity, OAuthProvider, StoredOAuthState } from '../lib/oauth-repository.js'
 import { oauthRepository, userRepository } from '../lib/repositories.js'
 import { normalizeEmail } from '../lib/schemas.js'
+import { emailDigest } from './credentials.js'
 import { AuthError } from './errors.js'
 import { expiresIn, hashToken, randomToken } from './sessions.js'
 
@@ -213,7 +214,11 @@ export async function completeOAuth(
 
 		userId = created.userId
 
-		reportEvent({ type: 'registration', ip, details: { email: identity.email, provider } })
+		reportEvent({
+			type: 'registration',
+			ip,
+			details: { email: emailDigest(identity.email), provider },
+		})
 	}
 
 	const user = await userRepository.getUserById(userId)

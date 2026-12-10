@@ -15,12 +15,16 @@ import { turnstile } from '../../lib/turnstile.js'
 import {
 	authenticateUser,
 	checkTurnstile,
+	emailDigest,
 	FAILED_LOGIN_WAIT_SECONDS,
 	MAX_DAILY_SIGN_UPS,
 	MAX_FAILED_LOGINS,
+	MAX_KNOWN_DEVICES,
 	registerUser,
+	rememberDevice,
 } from '../credentials.js'
 import { AuthError } from '../errors.js'
+import { hashToken } from '../sessions.js'
 
 const IP = '203.0.113.1'
 
@@ -166,7 +170,7 @@ describe('authenticateUser', () => {
 		expect(reportEvent).toHaveBeenCalledWith({
 			type: 'login_failed',
 			ip: '1.2.3.4',
-			details: { email: 'alice@example.com' },
+			details: { email: emailDigest('alice@example.com') },
 		})
 	})
 })
@@ -193,6 +197,28 @@ describe('failed login limit', () => {
 		})
 
 		expect(mockRepo.getCredentialsByEmail).not.toHaveBeenCalled()
+	})
+
+	it('lets a browser that signed in to the account before skip the wait', async () => {
+		mockRepo.countFailedLogin.mockResolvedValue(false)
+
+		mockRepo.isKnownDevice.mockResolvedValue(true)
+
+		expect(await authenticateUser('Alice@Example.com', 'correct-password', IP, 'dev-token')).toBe(
+			TEST_USER.id,
+		)
+
+		expect(mockRepo.isKnownDevice).toHaveBeenCalledWith(hashToken('dev-token'), 'alice@example.com')
+	})
+
+	it('makes a browser that is not known for the email wait', async () => {
+		mockRepo.countFailedLogin.mockResolvedValue(false)
+
+		mockRepo.isKnownDevice.mockResolvedValue(false)
+
+		await expect(
+			authenticateUser('alice@example.com', 'correct-password', IP, 'dev-token'),
+		).rejects.toMatchObject({ code: 'too_many_logins' })
 	})
 
 	it('limits an unknown email the same way', async () => {
@@ -228,6 +254,36 @@ describe('failed login limit', () => {
 		await authenticateUser('alice@example.com', 'wrong-password', IP).catch(() => {})
 
 		expect(mockRepo.clearFailedLogins).not.toHaveBeenCalled()
+	})
+})
+
+describe('rememberDevice', () => {
+	it("keeps the browser's token when it is the user's", async () => {
+		mockRepo.rememberDevice.mockResolvedValue(true)
+
+		expect(await rememberDevice(TEST_USER.id, 'dev-token')).toBe('dev-token')
+
+		expect(mockRepo.rememberDevice).toHaveBeenCalledWith(
+			hashToken('dev-token'),
+			TEST_USER.id,
+			expect.any(Date),
+			MAX_KNOWN_DEVICES,
+		)
+	})
+
+	it("gives a new token when the browser's names another user", async () => {
+		mockRepo.rememberDevice.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+
+		const token = await rememberDevice(TEST_USER.id, 'theirs')
+
+		expect(token).not.toBe('theirs')
+
+		expect(mockRepo.rememberDevice).toHaveBeenLastCalledWith(
+			hashToken(token),
+			TEST_USER.id,
+			expect.any(Date),
+			MAX_KNOWN_DEVICES,
+		)
 	})
 })
 
@@ -362,7 +418,7 @@ describe('registerUser', () => {
 		expect(reportEvent).toHaveBeenCalledWith({
 			type: 'registration',
 			ip: '1.2.3.4',
-			details: { email: 'new@example.com' },
+			details: { email: emailDigest('new@example.com') },
 		})
 	})
 })

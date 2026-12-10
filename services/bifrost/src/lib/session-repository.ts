@@ -7,6 +7,7 @@ interface SessionRow {
 	created_at: string
 	expires_at: string
 	two_step: boolean
+	second_step_required: boolean
 	user_id: string
 	email: string
 	name: string | null
@@ -19,6 +20,10 @@ interface SessionRow {
 
 const selectSession = sql`
 	SELECT s.id, s.created_at, s.expires_at, s.two_step,
+		NOT s.two_step AND (
+			EXISTS (SELECT 1 FROM passkeys p WHERE p.user_id = u.id)
+			OR EXISTS (SELECT 1 FROM totp_secrets t WHERE t.user_id = u.id AND t.confirmed_at IS NOT NULL)
+		) AS second_step_required,
 		u.id AS user_id, u.email, u.name, u.is_active, u.is_verified, u.roles,
 		u.created_at AS user_created_at, u.updated_at AS user_updated_at
 	FROM sessions s
@@ -31,6 +36,7 @@ function toSession(row: SessionRow): Session {
 		created_at: row.created_at,
 		expires_at: row.expires_at,
 		two_step: row.two_step,
+		second_step_required: row.second_step_required,
 		user: {
 			id: row.user_id,
 			email: row.email,

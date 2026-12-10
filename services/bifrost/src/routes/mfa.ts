@@ -11,7 +11,7 @@ import { recordChange } from '../lib/activity.js'
 import { mfaRepository, sessionRepository } from '../lib/repositories.js'
 import {
 	authorizeSignInChange,
-	requireSession,
+	requireAnySession,
 	type SessionEnv,
 	sessionRequired,
 } from '../middleware/session.js'
@@ -124,7 +124,7 @@ const mfaRoutes = createRouter<SessionEnv>()
 mfaRoutes.use('*', sessionRequired)
 
 mfaRoutes.openapi(getFactorsRoute, async (c) => {
-	const { user } = requireSession(c)
+	const { user } = requireAnySession(c)
 
 	const factors = await mfaRepository.getFactors(user.id)
 

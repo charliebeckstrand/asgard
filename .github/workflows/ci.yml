@@ -11,16 +11,21 @@ on:
             CODECOV_TOKEN:
                 required: false
 
+# The token can only read the code. Every job that needs more gets it from its
+# own secret, never from this token.
+permissions:
+    contents: read
+
 jobs:
     ci:
         name: Lint, typecheck, test and build
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-            - uses: pnpm/action-setup@v6
+            - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
 
-            - uses: actions/setup-node@v7
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
               with:
                   node-version-file: .nvmrc
                   cache: pnpm
@@ -28,7 +33,7 @@ jobs:
 
             # Turbo hashes every task against its inputs and dependencies, so
             # unchanged packages replay from this cache instead of rerunning.
-            - uses: actions/cache@v6
+            - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
               with:
                   path: .turbo/cache
                   key: turbo-${{ runner.os }}-${{ github.sha }}
@@ -47,7 +52,7 @@ jobs:
                   files=({packages,services}/*/coverage/cobertura-coverage.xml)
                   echo "files=$(IFS=,; echo "${files[*]}")" >> "$GITHUB_OUTPUT"
 
-            - uses: codecov/codecov-action@v7
+            - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
               with:
                   token: ${{ secrets.CODECOV_TOKEN }}
                   files: ${{ steps.coverage.outputs.files }}
@@ -73,11 +78,11 @@ jobs:
             matrix:
                 service: [bifrost, vidar, mimir]
         steps:
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-            - uses: docker/setup-buildx-action@v4
+            - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
-            - uses: docker/build-push-action@v7
+            - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
               with:
                   context: .
                   build-args: SERVICE=${{ matrix.service }}

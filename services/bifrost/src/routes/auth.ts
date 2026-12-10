@@ -33,6 +33,8 @@ import {
 } from '../lib/schemas.js'
 import {
 	clearSessionCookie,
+	getDeviceToken,
+	requireAnySession,
 	requireSession,
 	type SessionEnv,
 	signIn,
@@ -74,7 +76,14 @@ const VerifyEmailRequestSchema = z.object({ token: TokenSchema }).openapi('Verif
 const ResetPasswordRequestSchema = z.object({ email: EmailSchema }).openapi('ResetPasswordRequest')
 
 const NewPasswordRequestSchema = z
-	.object({ token: TokenSchema, password: PasswordSchema })
+	.object({
+		token: TokenSchema,
+		password: PasswordSchema,
+		remove_sign_ins: z.boolean().optional().openapi({
+			description:
+				'Also remove every passkey, authenticator app, recovery code and connected account, for an owner who thinks someone else got in',
+		}),
+	})
 	.openapi('NewPasswordRequest')
 
 const SecondFactorRequestSchema = z
@@ -295,7 +304,7 @@ const resetPasswordRoute = createRoute({
 	tags: ['Auth'],
 	summary: 'Set a new password',
 	description:
-		'Uses the token of a reset link to set a new password, marks the email verified, and ends every session of the user.',
+		'Uses the token of a reset link to set a new password, marks the email verified, and ends every session of the user. With `remove_sign_ins`, also removes every other way to sign in.',
 	request: {
 		body: jsonRequest(NewPasswordRequestSchema),
 	},
@@ -309,7 +318,7 @@ export const authRoutes = createRouter<SessionEnv>()
 	.openapi(loginRoute, async (c) => {
 		const { email, password } = c.req.valid('json')
 
-		const userId = await authenticateUser(email, password, getIpAddress(c))
+		const userId = await authenticateUser(email, password, getIpAddress(c), getDeviceToken(c))
 
 		return c.json(await signIn(c, userId, 'password'), 200)
 	})
@@ -335,7 +344,7 @@ export const authRoutes = createRouter<SessionEnv>()
 		return c.json({ message: 'Logged out' }, 200)
 	})
 	.openapi(sessionRoute, async (c) => {
-		const current = requireSession(c)
+		const current = requireAnySession(c)
 
 		return c.json(current, 200)
 	})
@@ -358,12 +367,12 @@ export const authRoutes = createRouter<SessionEnv>()
 		return c.body(null, 204)
 	})
 	.openapi(verifyOptionsRoute, async (c) => {
-		const current = requireSession(c)
+		const current = requireAnySession(c)
 
 		return c.json(await createSecondFactorOptions(current.user.id), 200)
 	})
 	.openapi(verifyRoute, async (c) => {
-		const current = requireSession(c)
+		const current = requireAnySession(c)
 
 		const proof = c.req.valid('json') as SecondFactorProof
 
@@ -375,7 +384,7 @@ export const authRoutes = createRouter<SessionEnv>()
 			throw err
 		}
 
-		return c.json({ ...current, two_step: true }, 200)
+		return c.json({ ...current, two_step: true, second_step_required: false }, 200)
 	})
 	.openapi(registerOptionsRoute, (c) => c.json({ turnstile_site_key: turnstileSiteKey() }, 200))
 	.openapi(registerRoute, async (c) => {
@@ -432,11 +441,15 @@ export const authRoutes = createRouter<SessionEnv>()
 		return c.json({ message: 'If an account has that email, a link is on its way' }, 202)
 	})
 	.openapi(resetPasswordRoute, async (c) => {
-		const { token, password } = c.req.valid('json')
+		const { token, password, remove_sign_ins } = c.req.valid('json')
 
-		const userId = await resetPassword(token, password)
+		const userId = await resetPassword(token, password, { removeSignIns: remove_sign_ins })
 
 		await record(c, { userId, actorId: userId, action: 'password_reset' })
+
+		if (remove_sign_ins) {
+			await record(c, { userId, actorId: userId, action: 'second_factors_reset' })
+		}
 
 		return c.body(null, 204)
 	})

@@ -1,4 +1,4 @@
-import { isIP } from 'node:net'
+import { isIP, isIPv6 } from 'node:net'
 import { getConnInfo } from '@hono/node-server/conninfo'
 import type { Context, MiddlewareHandler } from 'hono'
 import { safeEqual } from '../auth/safe-equal.js'
@@ -70,4 +70,57 @@ export function getIpAddress(c: Context): string {
 	if (!ip) throw new Error('getIpAddress needs the clientIp middleware')
 
 	return ip
+}
+
+/** The eight groups of an IPv6 address, each a number, with `::` and a dotted IPv4 tail expanded. */
+function ipv6Groups(ip: string): number[] {
+	let text = ip
+
+	const dotted = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text)
+
+	if (dotted) {
+		const [a, b, c, d] = dotted.slice(1).map(Number) as [number, number, number, number]
+
+		text = `${text.slice(0, dotted.index)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`
+	}
+
+	const [head = '', tail] = text.split('::')
+
+	const parse = (part: string) =>
+		part ? part.split(':').map((group) => Number.parseInt(group, 16)) : []
+
+	const front = parse(head)
+
+	const back = tail === undefined ? [] : parse(tail)
+
+	return [...front, ...Array<number>(8 - front.length - back.length).fill(0), ...back]
+}
+
+/**
+ * The network an address belongs to, as an address: an IPv4 address itself, and
+ * for IPv6 the first address of its /64, which is what one subscriber or one
+ * server gets. Rate limits and bans count by it, so stepping through the 2^64
+ * addresses of one network buys no more tries. An IPv4-mapped address is its
+ * IPv4 address. Anything else comes back as it is.
+ */
+export function networkAddress(ip: string): string {
+	if (!isIPv6(ip)) return ip
+
+	const groups = ipv6Groups(ip)
+
+	if (groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff) {
+		const [high = 0, low = 0] = groups.slice(6)
+
+		return [high >> 8, high & 0xff, low >> 8, low & 0xff].join('.')
+	}
+
+	return `${groups
+		.slice(0, 4)
+		.map((group) => group.toString(16))
+		.join(':')}::`
+}
+
+/** The network of the client address, by {@link networkAddress}. Needs {@link clientIp}. */
+export function getClientNetwork(c: Context): string {
+	return networkAddress(getIpAddress(c))
 }

@@ -12,7 +12,8 @@ import { type Email, sendEmail as send } from '../../lib/mailer.js'
 import * as repositories from '../../lib/repositories.js'
 import {
 	EMAIL_INTERVAL_SECONDS,
-	EMAIL_LIMITS,
+	LINK_LIMITS,
+	NOTICE_LIMITS,
 	RESET_PASSWORD_TTL_SECONDS,
 	requestPasswordReset,
 	resetPassword,
@@ -114,7 +115,7 @@ describe('sendVerificationEmail', () => {
 			{
 				interval: EMAIL_INTERVAL_SECONDS,
 				email: { to: 'alice@example.com', verified: false },
-				limits: EMAIL_LIMITS,
+				limits: LINK_LIMITS,
 			},
 		)
 
@@ -277,6 +278,12 @@ describe('sendAccountExistsEmail', () => {
 	})
 })
 
+describe('the daily email limits', () => {
+	it('keep room for notices that links can never spend', () => {
+		expect(NOTICE_LIMITS.total).toBeGreaterThan(LINK_LIMITS.total)
+	})
+})
+
 describe('sendSecurityNotice', () => {
 	it('tells the user what changed and where to reset the password', async () => {
 		await sendSecurityNotice(USER_ID, 'A passkey was added to your account', ORIGIN)
@@ -292,7 +299,7 @@ describe('sendSecurityNotice', () => {
 		expect(emailTokenRepository.countSentEmail).toHaveBeenCalledWith(
 			'alice@example.com',
 			true,
-			EMAIL_LIMITS,
+			NOTICE_LIMITS,
 		)
 	})
 
@@ -318,7 +325,7 @@ describe('sendAccountDeletedEmail', () => {
 		expect(emailTokenRepository.countSentEmail).toHaveBeenCalledWith(
 			'alice@example.com',
 			false,
-			EMAIL_LIMITS,
+			NOTICE_LIMITS,
 		)
 	})
 
@@ -345,6 +352,17 @@ describe('resetPassword', () => {
 		expect(id).toBe(hashToken('token'))
 
 		expect(await verify(hashedPassword, 'new password')).toBe(true)
+	})
+
+	it('keeps the other ways to sign in unless asked to remove them', async () => {
+		await resetPassword('token', 'new password')
+
+		await resetPassword('token', 'new password', { removeSignIns: true })
+
+		expect(emailTokenRepository.resetPassword.mock.calls.map((call) => call[2])).toEqual([
+			{ removeSignIns: false },
+			{ removeSignIns: true },
+		])
 	})
 
 	it('refuses a password known from a data breach before using the link', async () => {

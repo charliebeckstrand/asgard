@@ -200,7 +200,9 @@ function hashRecoveryCode(code: string): string {
 
 /**
  * Replaces the user's recovery codes with new ones, which are shown this once.
- * Each is ten characters (about 49 bits), written as two groups of five.
+ * Each is sixteen characters (about 79 bits), written as four groups of four,
+ * so even a leaked table of their hashes can't be worked back to codes.
+ * Codes made before 2026-12-10 have ten characters and still work.
  */
 export async function generateRecoveryCodes(userId: string): Promise<string[]> {
 	if (secondFactorMethods(await mfaRepository.getFactors(userId)).length === 0) {
@@ -209,11 +211,11 @@ export async function generateRecoveryCodes(userId: string): Promise<string[]> {
 
 	const codes = Array.from({ length: RECOVERY_CODE_COUNT }, () => {
 		const chars = Array.from(
-			{ length: 10 },
+			{ length: 16 },
 			() => RECOVERY_ALPHABET[randomInt(RECOVERY_ALPHABET.length)],
 		).join('')
 
-		return `${chars.slice(0, 5)}-${chars.slice(5)}`
+		return chars.match(/.{4}/g)?.join('-') ?? chars
 	})
 
 	await mfaRepository.replaceRecoveryCodes(userId, codes.map(hashRecoveryCode))

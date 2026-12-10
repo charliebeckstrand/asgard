@@ -5,6 +5,7 @@ import { createBifrostApp } from './app.js'
 import {
 	checkMfaKey,
 	deleteExpiredChallenges,
+	deleteExpiredDevices,
 	deleteExpiredEmailTokens,
 	deleteExpiredOAuthStates,
 	deleteExpiredSessions,
@@ -54,6 +55,7 @@ const sweeps = {
 	challenges: deleteExpiredChallenges,
 	'OAuth states': deleteExpiredOAuthStates,
 	'failed logins': deleteStaleFailedLogins,
+	'known browsers': deleteExpiredDevices,
 	'sign-up counts': deleteOldSignUps,
 	'failed second steps': deleteStaleFailedSteps,
 	'email links': deleteExpiredEmailTokens,

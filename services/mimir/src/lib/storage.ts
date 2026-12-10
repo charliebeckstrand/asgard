@@ -47,6 +47,20 @@ const VIEW_SIZE = 2048
 /** The quality of a view, from 1 to 100. */
 const VIEW_QUALITY = 80
 
+/**
+ * The most pixels a photo may have for its view, 50 megapixels, well above any
+ * phone camera's. A file that decodes to more, such as a small image made to
+ * unpack into gigabytes, gets no view of its own.
+ */
+const MAX_INPUT_PIXELS = 50_000_000
+
+/**
+ * The photos kept at once across the process. Each holds its original and its
+ * decoded pixels in memory, so this, not the rate limit, bounds the memory
+ * that saves use.
+ */
+const KEEPS_AT_ONCE = 2
+
 /** The deletes in flight at once, so removing a place with many photos isn't thousands of requests together. */
 const DELETES_AT_ONCE = 10
 
@@ -180,7 +194,7 @@ export function photoUrl(key: string): Promise<string> {
  */
 async function view(body: Uint8Array, contentType: string | undefined, key: string) {
 	try {
-		const data = await sharp(body)
+		const data = await sharp(body, { limitInputPixels: MAX_INPUT_PIXELS })
 			.rotate()
 			.resize({ width: VIEW_SIZE, height: VIEW_SIZE, fit: 'inside', withoutEnlargement: true })
 			.keepIccProfile()
@@ -202,6 +216,45 @@ async function view(body: Uint8Array, contentType: string | undefined, key: stri
 export async function keepPhoto(key: string): Promise<boolean> {
 	const { client, name } = bucket()
 
+	await keeping.acquire()
+
+	try {
+		return await copyWithView(client, name, key)
+	} finally {
+		keeping.release()
+	}
+}
+
+/** Lets `limit` callers in at once, and the rest wait their turn. */
+function createSemaphore(limit: number) {
+	let active = 0
+
+	const waiting: Array<() => void> = []
+
+	return {
+		async acquire() {
+			if (active < limit) {
+				active++
+
+				return
+			}
+
+			// The releasing caller hands its place straight over.
+			await new Promise<void>((resolve) => waiting.push(resolve))
+		},
+
+		release() {
+			const next = waiting.shift()
+
+			if (next) next()
+			else active--
+		},
+	}
+}
+
+const keeping = createSemaphore(KEEPS_AT_ONCE)
+
+async function copyWithView(client: S3Client, name: string, key: string): Promise<boolean> {
 	let original: Uint8Array
 
 	let contentType: string | undefined

@@ -153,4 +153,45 @@ describe('Session routes', () => {
 			expect(auth.getActivity).not.toHaveBeenCalled()
 		})
 	})
+
+	describe('a session waiting on its second step', () => {
+		const pending = makeSession({ second_step_required: true })
+
+		beforeEach(() => {
+			vi.mocked(auth.findSession).mockResolvedValue(pending)
+		})
+
+		it('reads the session, so the app can ask for the second step', async () => {
+			const res = await app.request('/auth/session', { headers: cookie })
+
+			expect(res.status).toBe(200)
+
+			expect(await res.json()).toMatchObject({ second_step_required: true })
+		})
+
+		it.each([
+			['GET', '/auth/activity'],
+			['GET', '/auth/account/export'],
+			['GET', '/auth/passkeys'],
+			['GET', '/auth/oauth/identities'],
+			['DELETE', '/auth/sessions'],
+		])('answers %s %s with second_step_required', async (method, path) => {
+			const res = await app.request(path, { method, headers: { ...cookie, Origin: ORIGIN } })
+
+			expect(res.status).toBe(403)
+
+			expect(await res.json()).toMatchObject({ code: 'second_step_required' })
+		})
+
+		it('signs out', async () => {
+			const res = await app.request('/auth/logout', {
+				method: 'POST',
+				headers: { ...cookie, Origin: ORIGIN },
+			})
+
+			expect(res.status).toBe(200)
+
+			expect(sessionRepository.deleteSession).toHaveBeenCalledWith(pending.id)
+		})
+	})
 })

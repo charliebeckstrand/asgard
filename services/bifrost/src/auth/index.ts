@@ -3,9 +3,12 @@ export { deleteOldActivity, getActivity, recordActivity } from './activity.js'
 export {
 	authenticateUser,
 	checkTurnstile,
+	deleteExpiredDevices,
 	deleteOldSignUps,
 	deleteStaleFailedLogins,
+	KNOWN_DEVICE_TTL_SECONDS,
 	registerUser,
+	rememberDevice,
 	turnstileSiteKey,
 } from './credentials.js'
 export {

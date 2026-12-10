@@ -1,5 +1,5 @@
 import type { Logger } from 'grid/log'
-import { getIpAddress } from 'grid/middleware'
+import { getIpAddress, networkAddress } from 'grid/middleware'
 import type { MiddlewareHandler } from 'hono'
 import { hc } from 'hono/client'
 import { HTTPException } from 'hono/http-exception'
@@ -94,7 +94,7 @@ async function askVidar<T>(fn: (vidar: Vidar) => Promise<T>): Promise<T> {
 async function checkIpBan(ip: string): Promise<CheckIpResponse | null> {
 	return callVidar(async ({ client }) => {
 		const res = await client.vidar['check-ip'].$get(
-			{ query: { ip } },
+			{ query: { ip: networkAddress(ip) } },
 			timeout(BAN_CHECK_TIMEOUT_MS),
 		)
 
@@ -108,8 +108,9 @@ async function checkIpBan(ip: string): Promise<CheckIpResponse | null> {
 }
 
 /**
- * Reports a security event to Vidar. Fire-and-forget: it never throws, and a
- * Vidar outage only loses the event.
+ * Reports a security event to Vidar, by the network of its address (an IPv6
+ * address counts as its /64), so rules and bans hold a whole network.
+ * Fire-and-forget: it never throws, and a Vidar outage only loses the event.
  */
 export function reportEvent(event: {
 	type: string
@@ -119,7 +120,12 @@ export function reportEvent(event: {
 	callVidar(async ({ client, service }) => {
 		const res = await client.vidar.events.$post(
 			{
-				json: { ip: event.ip, event_type: event.type, details: event.details ?? {}, service },
+				json: {
+					ip: networkAddress(event.ip),
+					event_type: event.type,
+					details: event.details ?? {},
+					service,
+				},
 			},
 			timeout(),
 		)

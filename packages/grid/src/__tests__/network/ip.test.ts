@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { type ClientIpOptions, clientIp, getIpAddress } from '../../network/ip.js'
+import { type ClientIpOptions, clientIp, getIpAddress, networkAddress } from '../../network/ip.js'
 
 const SECRET = 'a-client-ip-secret-of-at-least-32-chars'
 
@@ -90,5 +90,24 @@ describe('getIpAddress', () => {
 		const res = await buildApp().request('/ip')
 
 		expect(res.status).toBe(500)
+	})
+})
+
+describe('networkAddress', () => {
+	it.each([
+		['203.0.113.9', '203.0.113.9'],
+		['2001:db8:1:2:3:4:5:6', '2001:db8:1:2::'],
+		['2001:db8:1:2::9', '2001:db8:1:2::'],
+		['2001:DB8::1', '2001:db8:0:0::'],
+		['::1', '0:0:0:0::'],
+		['::ffff:203.0.113.9', '203.0.113.9'],
+		['64:ff9b::203.0.113.9', '64:ff9b:0:0::'],
+		['unknown', 'unknown'],
+	])('reads %s as the network %s', (ip, network) => {
+		expect(networkAddress(ip)).toBe(network)
+	})
+
+	it('puts every address of one /64 in one network', () => {
+		expect(networkAddress('2001:db8:aa:bb:1::')).toBe(networkAddress('2001:db8:aa:bb:ffff::1'))
 	})
 })

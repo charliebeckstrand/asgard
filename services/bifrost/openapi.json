@@ -30,6 +30,10 @@
 						"type": "boolean",
 						"description": "Whether the session passed a second step: a passkey sign-in, or a passkey, app code or recovery code checked on it"
 					},
+					"second_step_required": {
+						"type": "boolean",
+						"description": "Whether the session waits on its second step: its user has a passkey or an authenticator app, and it has not passed one. Until it does, only `GET /auth/session`, `GET /auth/mfa`, the `/auth/session/verify` routes and `/auth/logout` accept it; the rest answer 403 with `second_step_required`."
+					},
 					"user": {
 						"$ref": "#/components/schemas/User"
 					}
@@ -39,6 +43,7 @@
 					"created_at",
 					"expires_at",
 					"two_step",
+					"second_step_required",
 					"user"
 				]
 			},
@@ -372,6 +377,10 @@
 						"minLength": 8,
 						"maxLength": 128,
 						"description": "Password (8 to 128 characters)"
+					},
+					"remove_sign_ins": {
+						"type": "boolean",
+						"description": "Also remove every passkey, authenticator app, recovery code and connected account, for an owner who thinks someone else got in"
 					}
 				},
 				"required": [
@@ -1408,7 +1417,7 @@
 					"Auth"
 				],
 				"summary": "Set a new password",
-				"description": "Uses the token of a reset link to set a new password, marks the email verified, and ends every session of the user.",
+				"description": "Uses the token of a reset link to set a new password, marks the email verified, and ends every session of the user. With `remove_sign_ins`, also removes every other way to sign in.",
 				"requestBody": {
 					"required": true,
 					"content": {

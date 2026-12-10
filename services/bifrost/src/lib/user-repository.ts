@@ -135,6 +135,55 @@ export function createUserRepository(db: Db) {
 			})
 		},
 
+		/** Whether `id` is a live known browser of the user with `email`. */
+		async isKnownDevice(id: string, email: string) {
+			const row = await db.first(
+				sql`
+					SELECT 1 FROM known_devices d
+					JOIN users u ON u.id = d.user_id
+					WHERE d.id = ${id} AND u.email = ${email} AND d.expires_at > now()
+				`,
+			)
+
+			return row !== null
+		},
+
+		/**
+		 * Remembers a browser of the user until `expiresAt`, and keeps only their
+		 * `limit` newest. Returns false, and changes nothing, when `id` is another
+		 * user's browser.
+		 */
+		async rememberDevice(id: string, userId: string, expiresAt: Date, limit: number) {
+			return db.tx(async (tx) => {
+				const stored = await tx.exec(
+					sql`
+						INSERT INTO known_devices (id, user_id, expires_at)
+						VALUES (${id}, ${userId}, ${expiresAt})
+						ON CONFLICT (id) DO UPDATE SET expires_at = EXCLUDED.expires_at
+						WHERE known_devices.user_id = EXCLUDED.user_id
+					`,
+				)
+
+				await tx.exec(
+					sql`
+						DELETE FROM known_devices
+						WHERE user_id = ${userId} AND id NOT IN (
+							SELECT id FROM known_devices
+							WHERE user_id = ${userId}
+							ORDER BY created_at DESC, id
+							LIMIT ${limit}
+						)
+					`,
+				)
+
+				return stored > 0
+			})
+		},
+
+		async deleteExpiredDevices() {
+			return db.exec(sql`DELETE FROM known_devices WHERE expires_at <= now()`)
+		},
+
 		/** Deletes the counts of sign-ups made more than a day ago. */
 		async deleteOldSignUps() {
 			return db.exec(sql`DELETE FROM sign_ups WHERE created_at <= now() - interval '1 day'`)

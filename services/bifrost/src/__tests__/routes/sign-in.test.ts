@@ -124,6 +124,29 @@ describe('Sign-in routes', () => {
 				'test@example.com',
 				'password123',
 				'203.0.113.7',
+				undefined,
+			)
+		})
+
+		it("passes the browser's known-device token to authenticateUser", async () => {
+			await login({ Cookie: '__Host-device=dev-token' })
+
+			expect(vi.mocked(auth.authenticateUser).mock.calls[0]?.[3]).toBe('dev-token')
+		})
+
+		it('marks the browser as known with a __Host- cookie, keeping its token', async () => {
+			vi.mocked(auth.rememberDevice).mockResolvedValueOnce('dev-token')
+
+			const res = await login({ Cookie: '__Host-device=dev-token' })
+
+			expect(auth.rememberDevice).toHaveBeenCalledWith(USER_ID, 'dev-token')
+
+			const setCookie = res.headers.get('set-cookie') ?? ''
+
+			expect(setCookie).toContain('__Host-device=dev-token')
+
+			expect(setCookie).toMatch(
+				/__Host-device=dev-token; Max-Age=31536000; Path=\/; HttpOnly; Secure; SameSite=Lax/,
 			)
 		})
 

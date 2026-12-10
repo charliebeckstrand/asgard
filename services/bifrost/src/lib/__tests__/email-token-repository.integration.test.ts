@@ -204,6 +204,51 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 			expect(failed).toHaveLength(0)
 		})
 
+		it('keeps the other ways to sign in, or removes them all when asked', async () => {
+			const kept = await insertUser()
+
+			const removed = await insertUser()
+
+			for (const userId of [kept, removed]) {
+				await testDb.db.exec(sql`
+					INSERT INTO passkeys (id, user_id, public_key, counter, transports)
+					VALUES (${`pk-${userId}`}, ${userId}, ${Buffer.from([1])}, 0, '{}')
+				`)
+
+				await testDb.db.exec(
+					sql`INSERT INTO totp_secrets (user_id, secret, confirmed_at) VALUES (${userId}, ${Buffer.from([1])}, now())`,
+				)
+
+				await testDb.db.exec(
+					sql`INSERT INTO recovery_codes (user_id, code_hash) VALUES (${userId}, 'c')`,
+				)
+
+				await testDb.db.exec(
+					sql`INSERT INTO identities (user_id, provider, subject) VALUES (${userId}, 'github', ${userId})`,
+				)
+			}
+
+			await tokens.createToken('t1', kept, 'reset_password', inAnHour(), link)
+
+			await tokens.createToken('t2', removed, 'reset_password', inAnHour(), link)
+
+			await tokens.resetPassword('t1', 'new-hash')
+
+			await tokens.resetPassword('t2', 'new-hash', { removeSignIns: true })
+
+			const count = (userId: string) =>
+				testDb.db.val<number>(sql`
+					SELECT (SELECT count(*) FROM passkeys WHERE user_id = ${userId})
+						+ (SELECT count(*) FROM totp_secrets WHERE user_id = ${userId})
+						+ (SELECT count(*) FROM recovery_codes WHERE user_id = ${userId})
+						+ (SELECT count(*) FROM identities WHERE user_id = ${userId})
+				`)
+
+			expect(Number(await count(kept))).toBe(4)
+
+			expect(Number(await count(removed))).toBe(0)
+		})
+
 		it('changes nothing with an unknown or expired link', async () => {
 			const userId = await insertUser()
 

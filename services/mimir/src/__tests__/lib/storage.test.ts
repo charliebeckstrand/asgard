@@ -166,6 +166,33 @@ describe('storage', () => {
 		])
 	})
 
+	it('keeps at most two photos at once', async () => {
+		let inFlight = 0
+
+		let most = 0
+
+		vi.spyOn(S3Client.prototype, 'send').mockImplementation(async (command: unknown) => {
+			if (!(command instanceof GetObjectCommand)) return {}
+
+			inFlight++
+
+			most = Math.max(most, inFlight)
+
+			await new Promise((resolve) => setImmediate(resolve))
+
+			inFlight--
+
+			return {
+				Body: { transformToByteArray: async () => new Uint8Array([1]) },
+				ContentType: 'image/png',
+			}
+		})
+
+		await Promise.all(Array.from({ length: 6 }, (_, index) => keepPhoto(`uploads/u1/${index}.png`)))
+
+		expect(most).toBe(2)
+	})
+
 	it('keeps nothing of a photo that is not there', async () => {
 		const send = stubBucket()
 

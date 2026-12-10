@@ -121,6 +121,24 @@ describe('createApp', () => {
 		expect(res.headers.has('Access-Control-Allow-Origin')).toBe(false)
 	})
 
+	it('serves Swagger UI outside production only', async () => {
+		const dev = createApp({ basePath: '/test', title: 'Test', logger })
+
+		expect((await dev.request('/test/docs')).status).toBe(200)
+
+		vi.stubEnv('NODE_ENV', 'production')
+
+		onTestFinished(() => {
+			vi.unstubAllEnvs()
+		})
+
+		const production = createApp({ basePath: '/test', title: 'Test', logger })
+
+		expect((await production.request('/test/docs')).status).toBe(404)
+
+		expect((await production.request('/test/openapi.json')).status).toBe(200)
+	})
+
 	it('echoes a request ID', async () => {
 		const app = createApp({ basePath: '/test', title: 'Test', logger })
 

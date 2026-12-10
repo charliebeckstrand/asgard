@@ -12,6 +12,10 @@ const mimirApiKey = z.string().min(32, 'MIMIR_API_KEY must be at least 32 charac
 
 const clientIpSecret = z.string().min(32, 'CLIENT_IP_SECRET must be at least 32 characters')
 
+/** Required in production, so a lost secret fails the deploy instead of turning a check off. */
+const productionValue = (name: string) =>
+	requiredInProduction(z.string().min(1, `${name} is required in production`))
+
 export const environment = createEnvironment({
 	DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
 	// PEM of the database server's CA. Unset encrypts without verifying the server,
@@ -44,12 +48,14 @@ export const environment = createEnvironment({
 	OAUTH_GOOGLE_CLIENT_ID: optionalValue,
 	OAUTH_GOOGLE_CLIENT_SECRET: optionalValue,
 	// Sends email, such as verification and password reset links, through Resend.
-	// Unset logs each email instead.
-	RESEND_API_KEY: optionalValue,
+	// Unset logs each email instead, so production requires it: without it no one
+	// could reset a password or hear that their sign-in changed.
+	RESEND_API_KEY: productionValue('RESEND_API_KEY'),
 	// Cloudflare Turnstile on sign-up, so scripts can't make accounts or spend the
-	// day's emails. Without both values, sign-up has no check.
-	TURNSTILE_SITE_KEY: optionalValue,
-	TURNSTILE_SECRET_KEY: optionalValue,
+	// day's emails. Without both values, sign-up has no check, so production
+	// requires both.
+	TURNSTILE_SITE_KEY: productionValue('TURNSTILE_SITE_KEY'),
+	TURNSTILE_SECRET_KEY: productionValue('TURNSTILE_SECRET_KEY'),
 	// The sender of every email. Its domain must be verified in Resend.
 	EMAIL_FROM: z.string().default('Bifrost <no-reply@localhost>'),
 	// Comma-separated origins of the apps that use Bifrost. They set CORS, CSRF,

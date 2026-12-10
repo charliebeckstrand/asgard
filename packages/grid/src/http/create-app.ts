@@ -62,15 +62,21 @@ export function createApp<E extends Env = BlankEnv>(
 
 	app.use('*', compress())
 
+	// Swagger UI loads its script from a CDN, so production leaves it out rather
+	// than run a third party's code on a service's own origin. The spec stays.
+	const docs = process.env.NODE_ENV !== 'production'
+
 	app.get(options.basePath, (c) =>
 		c.json({
 			service: options.title.toLowerCase(),
 			openApi: `${options.basePath}/openapi.json`,
-			docs: `${options.basePath}/docs`,
+			...(docs ? { docs: `${options.basePath}/docs` } : {}),
 		}),
 	)
 
-	app.get(`${options.basePath}/docs`, swaggerUI({ url: `${options.basePath}/openapi.json` }))
+	if (docs) {
+		app.get(`${options.basePath}/docs`, swaggerUI({ url: `${options.basePath}/openapi.json` }))
+	}
 
 	app.doc(`${options.basePath}/openapi.json`, {
 		openapi: '3.0.0',

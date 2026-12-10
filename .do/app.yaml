@@ -123,9 +123,11 @@ services:
       - key: DATABASE_CA_CERT
         scope: RUN_TIME
         value: ${bifrost-db.CA_CERT}
+      # Only apps that deploy: each origin is trusted for credentialed CORS,
+      # CSRF, passkeys and emailed links. Add picks when Midgard deploys it.
       - key: APP_ORIGINS
         scope: RUN_TIME
-        value: https://admin.ivoryimage.dev,https://places.ivoryimage.dev,https://picks.ivoryimage.dev,https://numbers.ivoryimage.dev
+        value: https://admin.ivoryimage.dev,https://places.ivoryimage.dev,https://numbers.ivoryimage.dev
       # Passkeys belong to the parent domain, so one works on every app under it.
       - key: PASSKEY_DOMAIN
         scope: RUN_TIME
@@ -161,8 +163,8 @@ services:
         scope: RUN_TIME
         type: SECRET
         value: ${OAUTH_GOOGLE_CLIENT_SECRET}
-      # Sends verification and password reset emails through Resend. Unset logs
-      # each email instead of sending it.
+      # Sends verification and password reset emails through Resend. Bifrost
+      # won't start without it.
       - key: RESEND_API_KEY
         scope: RUN_TIME
         type: SECRET
@@ -170,7 +172,7 @@ services:
       - key: EMAIL_FROM
         scope: RUN_TIME
         value: Ivory Image <no-reply@ivoryimage.dev>
-      # Cloudflare Turnstile on sign-up. Without both values, sign-up has no check.
+      # Cloudflare Turnstile on sign-up. Bifrost won't start without both.
       - key: TURNSTILE_SITE_KEY
         scope: RUN_TIME
         value: ${TURNSTILE_SITE_KEY}

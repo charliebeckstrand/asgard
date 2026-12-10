@@ -5,7 +5,9 @@ import {
 	AuthError,
 	createSession,
 	findSession,
+	KNOWN_DEVICE_TTL_SECONDS,
 	type OAuthProvider,
+	rememberDevice,
 	SESSION_TTL_SECONDS,
 	secondFactorMethods,
 } from '../auth/index.js'
@@ -38,6 +40,15 @@ function setSessionCookie(c: Context, token: string): void {
 	})
 }
 
+// `__Host-device` marks a browser that signed in before, so a password sign-in
+// from it skips the wait that someone else's wrong guesses set off.
+const DEVICE_COOKIE_NAME = 'device'
+
+/** The token of the browser's `__Host-device` cookie, if it has one. */
+export function getDeviceToken(c: Context): string | undefined {
+	return getCookie(c, DEVICE_COOKIE_NAME, 'host')
+}
+
 export function clearSessionCookie(c: Context): void {
 	deleteCookie(c, COOKIE_NAME, { prefix: 'host', secure: true, path: '/' })
 }
@@ -58,6 +69,15 @@ export async function signIn(
 	})
 
 	setSessionCookie(c, token)
+
+	setCookie(c, DEVICE_COOKIE_NAME, await rememberDevice(userId, getDeviceToken(c)), {
+		prefix: 'host',
+		httpOnly: true,
+		secure: true,
+		sameSite: 'Lax',
+		path: '/',
+		maxAge: KNOWN_DEVICE_TTL_SECONDS,
+	})
 
 	await record(c, { userId, actorId: userId, action: 'signed_in', detail: method })
 
@@ -85,8 +105,12 @@ export function session(): MiddlewareHandler<SessionEnv> {
 	}
 }
 
-/** The current session, or a 401. */
-export function requireSession(c: Context<SessionEnv>): Session {
+/**
+ * The current session, or a 401, even one still waiting on its second step.
+ * Only the routes that finish or end a sign-in take it: reading the session,
+ * the second step itself, and signing out.
+ */
+export function requireAnySession(c: Context<SessionEnv>): Session {
 	const current = c.get('session')
 
 	if (!current) {
@@ -96,9 +120,27 @@ export function requireSession(c: Context<SessionEnv>): Session {
 	return current
 }
 
-/** Answers 401 without a session, before a route validates its body. */
+/**
+ * The current session, or a 401, or a 403 while it waits on its second step.
+ * A user with a passkey or an authenticator app gets nothing from a password
+ * or a provider alone, so a stolen password can't read or change their data.
+ */
+export function requireSession(c: Context<SessionEnv>): Session {
+	const current = requireAnySession(c)
+
+	if (current.second_step_required) {
+		throw new AuthError('second_step_required', 'Confirm that it is you with a second step')
+	}
+
+	return current
+}
+
+/**
+ * Answers 401 without a session, before a route validates its body. A session
+ * waiting on its second step passes; each route then asks for what it needs.
+ */
 export const sessionRequired: MiddlewareHandler<SessionEnv> = async (c, next) => {
-	requireSession(c)
+	requireAnySession(c)
 
 	return next()
 }

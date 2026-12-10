@@ -16,11 +16,19 @@ export const EMAIL_INTERVAL_SECONDS = 60
 
 /**
  * The most emails in a day. The total is the quota of Resend's free plan.
- * Anyone can sign up with made-up addresses, so unverified ones get only half,
- * which keeps the rest for accounts that proved their email. No one address
- * gets more than ten, so no one can spend the rest on a single account.
+ * Links (verification, reset, the account-exists notice) may spend only 80 of
+ * it, so no one who asks for links again and again can leave nothing for the
+ * notices that tell an owner their sign-in changed. Anyone can sign up with
+ * made-up addresses, so unverified ones get only half. No one address gets
+ * more than five links, so no one can spend the rest on a few accounts.
  */
-export const EMAIL_LIMITS: EmailLimits = { total: 100, unverified: 50, recipient: 10 }
+export const LINK_LIMITS: EmailLimits = { total: 80, unverified: 50, recipient: 5 }
+
+/**
+ * The limits of notices about an account (a sign-in change, a deletion),
+ * which only its signed-in owner can set off. They may use the whole quota.
+ */
+export const NOTICE_LIMITS: EmailLimits = { total: 100, unverified: 100, recipient: 10 }
 
 function tooManyEmails(): AuthError {
 	return new AuthError(
@@ -29,9 +37,9 @@ function tooManyEmails(): AuthError {
 	)
 }
 
-/** Sends `email` when the last day's limits leave room for it. */
+/** Sends a notice when the last day's limits leave room for it. */
 async function send(email: Email, verified: boolean): Promise<void> {
-	if (!(await emailTokenRepository.countSentEmail(email.to, verified, EMAIL_LIMITS))) {
+	if (!(await emailTokenRepository.countSentEmail(email.to, verified, NOTICE_LIMITS))) {
 		throw tooManyEmails()
 	}
 
@@ -69,7 +77,7 @@ async function sendLink(
 		{
 			interval: EMAIL_INTERVAL_SECONDS,
 			email: { to: user.to, verified: user.verified },
-			limits: EMAIL_LIMITS,
+			limits: LINK_LIMITS,
 		},
 	)
 
@@ -178,13 +186,20 @@ export async function sendAccountExistsEmail(email: string, origin: string): Pro
 
 /**
  * Sets a new password with a reset link, and signs the user out everywhere. The
- * link reached their inbox, so their email counts as verified. Returns the
- * user's id.
+ * link reached their inbox, so their email counts as verified. With
+ * `removeSignIns`, it also removes every other way to sign in, for an owner who
+ * thinks someone else got in. Returns the user's id.
  */
-export async function resetPassword(token: string, password: string): Promise<string> {
+export async function resetPassword(
+	token: string,
+	password: string,
+	{ removeSignIns = false }: { removeSignIns?: boolean } = {},
+): Promise<string> {
 	const hashedPassword = await hashNewPassword(password)
 
-	const userId = await emailTokenRepository.resetPassword(hashToken(token), hashedPassword)
+	const userId = await emailTokenRepository.resetPassword(hashToken(token), hashedPassword, {
+		removeSignIns,
+	})
 
 	if (!userId) {
 		throw new AuthError('link_expired', 'This link has expired or was already used')
