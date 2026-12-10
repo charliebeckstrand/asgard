@@ -792,4 +792,43 @@ describe('photo uploads', () => {
 
 		expect(mockUploadUrl).not.toHaveBeenCalled()
 	})
+
+	describe('a day of uploads', () => {
+		beforeEach(() => {
+			vi.useFakeTimers({ toFake: ['Date'] })
+		})
+
+		afterEach(() => {
+			vi.useRealTimers()
+		})
+
+		it('gives each user 300 upload URLs, apart from their other requests', async () => {
+			mockUploadUrl.mockResolvedValue('https://bucket.test/upload')
+
+			const uploader = { ...member, id: '00000000-0000-4000-8000-000000000042' }
+
+			const statuses: number[] = []
+
+			for (let i = 0; i < 301; i++) {
+				// Half a second apart, so the limit on all requests never runs dry.
+				vi.setSystemTime(Date.now() + 500)
+
+				const res = await app.request('/api/photos/uploads', {
+					method: 'POST',
+					headers: headers(uploader),
+					body: JSON.stringify({ contentType: 'image/webp', size: 1000 }),
+				})
+
+				statuses.push(res.status)
+			}
+
+			expect(statuses.slice(0, 300).every((status) => status === 200)).toBe(true)
+
+			expect(statuses[300]).toBe(429)
+
+			const other = await app.request('/api/places', { headers: headers(uploader) })
+
+			expect(other.status).toBe(200)
+		})
+	})
 })

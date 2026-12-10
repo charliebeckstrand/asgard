@@ -21,6 +21,8 @@ import { visitsRoutes } from './routes/visits.js'
 const BASE_PATH = '/api'
 const HEALTH_PATH = `${BASE_PATH}/health`
 
+const UPLOADS_A_DAY = 300
+
 export function createMimirApp() {
 	const app = createApp<UserEnv>({
 		basePath: BASE_PATH,
@@ -39,6 +41,13 @@ export function createMimirApp() {
 		c.get('user') ? limit(c, next) : next()
 
 	app.use(`${BASE_PATH}/*`, except(HEALTH_PATH, apiKeyAuth(), forwardedUser(), limitUser))
+
+	// Each upload URL lets the browser store 15 MB until the bucket's lifecycle
+	// rule clears it a day later, so a user gets 300 a day, refilled evenly.
+	app.use(
+		`${BASE_PATH}/photos/uploads`,
+		rateLimit({ rate: UPLOADS_A_DAY / 86_400, burst: UPLOADS_A_DAY, key: userKey }),
+	)
 
 	return app
 		.route(BASE_PATH, health)
