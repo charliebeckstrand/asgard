@@ -75,14 +75,9 @@ function forward(c: Context<SessionEnv>): Promise<Response> {
 	return forwardAs(c, requireSession(c).user)
 }
 
-/**
- * Forwards the request with the user of the session, or with no user. A
- * session waiting on its second step reads as no user.
- */
+/** Forwards the request with the user of the session, or with no user. */
 function forwardOpen(c: Context<SessionEnv>): Promise<Response> {
-	const current = c.get('session')
-
-	return forwardAs(c, current && !current.second_step_required ? current.user : null)
+	return forwardAs(c, c.get('session')?.user ?? null)
 }
 
 async function forwardAs(c: Context<SessionEnv>, user: MimirUser | null): Promise<Response> {
