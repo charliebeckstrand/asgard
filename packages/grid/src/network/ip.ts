@@ -7,7 +7,7 @@ import { safeEqual } from '../auth/safe-equal.js'
 export interface ClientIpEnv {
 	Variables: {
 		clientIp: string
-		/** Whether a trusted app sent the request: a valid `x-app-signature`, or the legacy secret. */
+		/** Whether a trusted app sent the request, with a valid `x-app-signature`. */
 		fromApp: boolean
 	}
 }
@@ -25,17 +25,9 @@ export interface ClientIpOptions {
 	 * valid signature.
 	 */
 	signingKey?: string
-	/**
-	 * Legacy secret that a trusted app sends in `x-client-ip-secret`. Its
-	 * `x-client-ip` is trusted on a request that carries it. Remove it when each
-	 * app signs its requests.
-	 */
-	secret?: string
 }
 
 const CLIENT_IP_HEADER = 'x-client-ip'
-
-const CLIENT_IP_SECRET_HEADER = 'x-client-ip-secret'
 
 const APP_SIGNATURE_HEADER = 'x-app-signature'
 
@@ -105,15 +97,9 @@ function validIp(value: string | undefined): string | undefined {
  * edge's `header`, then the socket address. A header that is missing or not an
  * IP falls through to the next source.
  */
-export function clientIp({
-	header,
-	signingKey,
-	secret,
-}: ClientIpOptions): MiddlewareHandler<ClientIpEnv> {
+export function clientIp({ header, signingKey }: ClientIpOptions): MiddlewareHandler<ClientIpEnv> {
 	return async (c, next) => {
-		const fromApp =
-			(!!signingKey && signedByApp(c, signingKey)) ||
-			(!!secret && safeEqual(c.req.header(CLIENT_IP_SECRET_HEADER) ?? '', secret))
+		const fromApp = !!signingKey && signedByApp(c, signingKey)
 
 		const proxied = fromApp ? validIp(c.req.header(CLIENT_IP_HEADER)) : undefined
 

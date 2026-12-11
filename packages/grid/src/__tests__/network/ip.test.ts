@@ -8,8 +8,6 @@ import {
 	networkAddress,
 } from '../../network/ip.js'
 
-const SECRET = 'a-client-ip-secret-of-at-least-32-chars'
-
 const KEY = 'an-app-signing-key-of-at-least-32-chars'
 
 const NOW = 1_800_000_000
@@ -73,53 +71,18 @@ describe('clientIp', () => {
 		await expect(ipFor(app, { 'do-connecting-ip': 'not-an-ip' })).resolves.toBe('unknown')
 	})
 
-	it("trusts the proxy's x-client-ip when the secret matches", async () => {
-		const app = buildApp({ header: 'do-connecting-ip', secret: SECRET })
-
-		const ip = ipFor(app, {
-			'do-connecting-ip': '198.51.100.1',
-			'x-client-ip': '2001:db8::1',
-			'x-client-ip-secret': SECRET,
-		})
-
-		await expect(ip).resolves.toBe('2001:db8::1')
-	})
-
-	it('ignores x-client-ip with a wrong or missing secret', async () => {
-		const app = buildApp({ header: 'do-connecting-ip', secret: SECRET })
-
-		const wrong = ipFor(app, {
-			'do-connecting-ip': '198.51.100.1',
-			'x-client-ip': '203.0.113.7',
-			'x-client-ip-secret': 'wrong',
-		})
-
-		await expect(wrong).resolves.toBe('198.51.100.1')
-
-		const missing = ipFor(app, { 'do-connecting-ip': '198.51.100.1', 'x-client-ip': '203.0.113.7' })
-
-		await expect(missing).resolves.toBe('198.51.100.1')
-	})
-
-	it('ignores x-client-ip when no secret is configured', async () => {
+	it('ignores x-client-ip when no signing key is configured', async () => {
 		const app = buildApp({ header: 'do-connecting-ip' })
 
 		const ip = ipFor(app, {
 			'do-connecting-ip': '198.51.100.1',
 			'x-client-ip': '203.0.113.7',
-			'x-client-ip-secret': '',
-		})
-
-		await expect(ip).resolves.toBe('198.51.100.1')
-	})
-
-	it('falls back to the edge header when the proxy sends no valid IP', async () => {
-		const app = buildApp({ header: 'do-connecting-ip', secret: SECRET })
-
-		const ip = ipFor(app, {
-			'do-connecting-ip': '198.51.100.1',
-			'x-client-ip': 'garbage',
-			'x-client-ip-secret': SECRET,
+			'x-app-signature': appSignature(KEY, {
+				method: 'GET',
+				path: '/ip',
+				ip: '203.0.113.7',
+				time: NOW,
+			}),
 		})
 
 		await expect(ip).resolves.toBe('198.51.100.1')
@@ -184,36 +147,30 @@ describe('clientIp with a signing key', () => {
 		await expect(resolve(app, signed({ time: NOW + 60 }))).resolves.toMatchObject({ fromApp: true })
 	})
 
-	it('ignores the legacy secret when only a key is set', async () => {
+	it('ignores the old x-client-ip-secret', async () => {
 		const headers = {
 			'do-connecting-ip': '198.51.100.1',
 			'x-client-ip': '203.0.113.7',
-			'x-client-ip-secret': SECRET,
+			'x-client-ip-secret': 'a-client-ip-secret-of-at-least-32-chars',
 		}
 
 		await expect(resolve(app, headers)).resolves.toEqual({ ip: '198.51.100.1', fromApp: false })
 	})
 
-	it('accepts a signature or the legacy secret when both are set', async () => {
-		const both = buildApp({ header: 'do-connecting-ip', signingKey: KEY, secret: SECRET })
-
-		const legacy = {
-			'do-connecting-ip': '198.51.100.1',
-			'x-client-ip': '203.0.113.7',
-			'x-client-ip-secret': SECRET,
-		}
-
-		await expect(resolve(both, signed())).resolves.toEqual({ ip: '203.0.113.7', fromApp: true })
-
-		await expect(resolve(both, legacy)).resolves.toEqual({ ip: '203.0.113.7', fromApp: true })
+	it('falls back to the edge header when the signed address is not an IP', async () => {
+		await expect(resolve(app, signed({ ip: 'garbage' }))).resolves.toEqual({
+			ip: '198.51.100.1',
+			fromApp: true,
+		})
 	})
 
-	it('trusts nothing with an empty key or secret', async () => {
-		const empty = buildApp({ header: 'do-connecting-ip', signingKey: '', secret: '' })
+	it('trusts nothing with an empty key', async () => {
+		const empty = buildApp({ header: 'do-connecting-ip', signingKey: '' })
 
-		const headers = { ...signed({ key: '' }), 'x-client-ip-secret': '' }
-
-		await expect(resolve(empty, headers)).resolves.toEqual({ ip: '198.51.100.1', fromApp: false })
+		await expect(resolve(empty, signed({ key: '' }))).resolves.toEqual({
+			ip: '198.51.100.1',
+			fromApp: false,
+		})
 	})
 })
 

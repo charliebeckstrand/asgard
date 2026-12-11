@@ -132,12 +132,6 @@ services:
       - key: PASSKEY_DOMAIN
         scope: RUN_TIME
         value: ivoryimage.dev
-      # Shared with Midgard, whose server forwards the browser address. Bifrost
-      # won't start without it.
-      - key: CLIENT_IP_SECRET
-        scope: RUN_TIME
-        type: SECRET
-        value: ${CLIENT_IP_SECRET}
       # Shared with Midgard, which signs each request with it. Bifrost won't
       # start without it, and refuses a request that no app signed.
       - key: APP_SIGNING_KEY
