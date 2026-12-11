@@ -87,7 +87,6 @@ export function createBifrostApp() {
 		clientIp({
 			header: 'do-connecting-ip',
 			signingKey: env.APP_SIGNING_KEY,
-			secret: env.CLIENT_IP_SECRET,
 		}),
 	)
 	app.use('*', requireApp(env.NODE_ENV === 'production'))

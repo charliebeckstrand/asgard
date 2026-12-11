@@ -8,7 +8,6 @@ stubServiceEnv({
 	DATABASE_CA_CERT: 'ca',
 	MIMIR_URL: 'http://mimir.test',
 	MIMIR_API_KEY: 'a-mimir-api-key-of-at-least-32-chars',
-	CLIENT_IP_SECRET: 'a-client-ip-secret-of-at-least-32-chars',
 	APP_SIGNING_KEY: KEY,
 	RESEND_API_KEY: 'resend',
 	TURNSTILE_SITE_KEY: 'site',
@@ -60,12 +59,12 @@ describe('requireApp in production', () => {
 		await expect(res.json()).resolves.toMatchObject({ code: 'not_authenticated' })
 	})
 
-	it('lets a request with the legacy secret reach its route', async () => {
+	it('refuses a request with only the old x-client-ip-secret', async () => {
 		const res = await app.request('/auth/session', {
 			headers: { 'x-client-ip-secret': 'a-client-ip-secret-of-at-least-32-chars' },
 		})
 
-		expect(res.status).toBe(401)
+		expect(res.status).toBe(403)
 	})
 
 	it.each(['/api/health', '/auth/oauth/providers', '/auth/register/options'])(

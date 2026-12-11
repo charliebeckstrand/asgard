@@ -45,7 +45,6 @@ App Platform overwrites `do-connecting-ip` on every hop, so requests from Midgar
 - Bifrost accepts a signature whose `t` is at most 60 seconds from its own clock, and trusts `x-client-ip` only on a request with a valid one.
 - In production, bifrost answers 403 with `code: "app_signature_required"` to a request that no app signed. Only the routes that answer the same to every caller are open: `GET /api/health` (App Platform's health check), `GET /auth/oauth/providers` and `GET /auth/register/options` (`publicBifrost`, which Midgard calls at build time with no key). So no browser calls auth.ivoryimage.dev directly: OAuth callbacks, passkeys and emailed links all go through an app's origin.
 - The body is not signed, and a signature can be used again within its 60 seconds. It travels only from an app's server to bifrost.
-- During the switch, bifrost also accepts the old `x-client-ip-secret` while `CLIENT_IP_SECRET` is set, and counts it as an app. Both go once Midgard signs.
 
 ## Types
 

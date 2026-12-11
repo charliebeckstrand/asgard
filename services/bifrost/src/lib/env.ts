@@ -10,8 +10,6 @@ const mimirUrl = z.string().min(1, 'MIMIR_URL is required in production')
 
 const mimirApiKey = z.string().min(32, 'MIMIR_API_KEY must be at least 32 characters')
 
-const clientIpSecret = z.string().min(32, 'CLIENT_IP_SECRET must be at least 32 characters')
-
 const appSigningKey = z.string().min(32, 'APP_SIGNING_KEY must be at least 32 characters')
 
 /** Required in production, so a lost secret fails the deploy instead of turning a check off. */
@@ -31,10 +29,6 @@ export const environment = createEnvironment({
 	// requires it: a lost setting fails the deploy instead of every app's data.
 	MIMIR_URL: requiredInProduction(mimirUrl),
 	MIMIR_API_KEY: requiredInProduction(mimirApiKey),
-	// Shared with Midgard, whose proxy sends the browser address in `x-client-ip`.
-	// Required in production, so a lost secret fails the deploy instead of putting
-	// every browser in one rate-limit bucket.
-	CLIENT_IP_SECRET: requiredInProduction(clientIpSecret),
 	// Shared with Midgard, which signs each request that it sends here with it
 	// (`x-app-signature`). Required in production, because there bifrost refuses
 	// a request that no app signed.

@@ -34,7 +34,6 @@ jobs:
             - uses: digitalocean/app_action/deploy@cc55bc9b848d25f9c1c9f831cf843fbab3fbfb15 # v2
               env:
                   APP_SIGNING_KEY: ${{ secrets.APP_SIGNING_KEY }}
-                  CLIENT_IP_SECRET: ${{ secrets.CLIENT_IP_SECRET }}
                   LOGTAIL_TOKEN: ${{ secrets.LOGTAIL_TOKEN }}
                   MIMIR_API_KEY: ${{ secrets.MIMIR_API_KEY }}
                   MFA_ENCRYPTION_KEY: ${{ secrets.MFA_ENCRYPTION_KEY }}
