@@ -47,7 +47,8 @@ const SIGNATURE_FORMAT = /^t=(\d{1,12}),v1=([0-9a-f]{64})$/
 /**
  * The `x-app-signature` value for a request: `t=<unix seconds>,v1=<hex>`, where
  * `v1` is the HMAC-SHA256, under `key`, of five lines: `v1`, the method, the path
- * with its query, the browser address that the request sends in `x-client-ip`
+ * with its query as `URLSearchParams` writes it (so `?q=a%20b` and `?q=a+b` both
+ * sign `?q=a+b`, and an empty query signs nothing), the browser address that the request sends in `x-client-ip`
  * (empty when there is none), and `t`.
  */
 export function appSignature(
@@ -71,11 +72,11 @@ function signedByApp(c: Context, key: string): boolean {
 
 	if (Math.abs(Date.now() / 1000 - time) > SIGNATURE_WINDOW) return false
 
-	const { pathname, search } = new URL(c.req.url)
+	const { pathname, searchParams } = new URL(c.req.url)
 
 	const expected = appSignature(key, {
 		method: c.req.method,
-		path: `${pathname}${search}`,
+		path: `${pathname}${searchParams.size ? `?${searchParams}` : ''}`,
 		ip: c.req.header(CLIENT_IP_HEADER) ?? '',
 		time,
 	})
