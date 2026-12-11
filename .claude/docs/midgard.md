@@ -11,7 +11,7 @@ This file is the one record of how the two repos fit together. Midgard links her
 - Bifrost emails each link on the origin of the app that asked for it: `/verify-email?token=…` and `/reset-password?token=…`. Each Midgard app with sign-in serves both paths, takes `token` out of the address before the page hydrates (`shared/link-secrets`), and sends it only in the body of the confirm call. A new secret param of a link goes in that list too. The reset page should offer `remove_sign_ins: true` on `POST /auth/reset-password/confirm` (for example a "Someone else may have signed in" checkbox): it also removes every passkey, authenticator app, recovery code and connected account, so one an intruder added doesn't outlive the reset.
 - Each app keeps its own `__Host-session` cookie, since `__Host-` cookies have no Domain. Bifrost's `APP_ORIGINS` lists the apps allowed to call it.
 - Midgard reads `GET /auth/oauth/providers` and `GET /auth/register/options` with no cookies and caches each answer for hours, so the sign-in and register pages can prerender. Both routes must answer the same to every caller, so they are the only `/auth/*` answers without `cache-control: private, no-store`. Every other answer of `/auth/*`, `/api/users/*` and `/api/security/*` has it.
-- Every 4xx of bifrost's own routes has a `code` to match on, beside `message`. A request without a session answers 401 with `not_authenticated`, a missing role 403 with `role_required`, and a request through a host not in `APP_ORIGINS` 400 with `unknown_origin`, sign-up included: `POST /auth/register` makes no account then.
+- Every 4xx of bifrost's own routes has a `code` to match on, beside `message`. A request without a session answers 401 with `not_authenticated`, a missing role 403 with `role_required`, a request that no app signed 403 with `app_signature_required` (see [Client address and app signature](#client-address-and-app-signature)), and a request through a host not in `APP_ORIGINS` 400 with `unknown_origin`, sign-up included: `POST /auth/register` makes no account then.
 
 ## Trips
 
@@ -37,9 +37,15 @@ This file is the one record of how the two repos fit together. Midgard links her
 - The bucket's CORS allows PUT and GET from https://places.ivoryimage.dev and http://localhost:3001, with the `content-type` header. It is set in the Spaces dashboard, not in this repo.
 - A lifecycle rule deletes objects under `uploads/` a day after they are written. Spaces sets lifecycle rules only through the S3 API, once per bucket: `aws s3api put-bucket-lifecycle-configuration --endpoint-url "$SPACES_ENDPOINT" --bucket "$SPACES_BUCKET" --lifecycle-configuration '{"Rules":[{"ID":"expire-uploads","Status":"Enabled","Filter":{"Prefix":"uploads/"},"Expiration":{"Days":1}}]}'`.
 
-## Client address
+## Client address and app signature
 
-App Platform overwrites `do-connecting-ip` on every hop, so requests from Midgard carry Midgard's address. Midgard sends the browser's address in `x-client-ip` together with `x-client-ip-secret`: its proxy does on rewritten `/auth/*` and `/api/*` requests, and its server-side gateway client (`createGatewayClient`, so `bifrost` and the Mimir clients) does on each call from a page or route handler. Bifrost trusts `x-client-ip` only when the secret matches `CLIENT_IP_SECRET`. The same value is a repository secret in both repos and is required in production: bifrost won't start without it, Midgard's proxy answers 500, and a server-side gateway call throws.
+App Platform overwrites `do-connecting-ip` on every hop, so requests from Midgard carry Midgard's address. Midgard sends the browser's address in `x-client-ip` and signs each request with `APP_SIGNING_KEY` in `x-app-signature`: its proxy does on rewritten `/auth/*` and `/api/*` requests, and its server-side gateway client (`createGatewayClient`, so `bifrost` and the Mimir clients) does on each call from a page or route handler. The same key is a repository secret in both repos and is required in production.
+
+- The header is `t=<unix seconds>,v1=<hex>`. `v1` is the HMAC-SHA256, under the key, of five lines joined by `\n`: `v1`, the method in capitals, the path with its query exactly as bifrost receives it, the value of `x-client-ip` (empty when the request sends none), and `t`. grid's `appSignature` makes it, and its tests are the reference.
+- Bifrost accepts a signature whose `t` is at most 60 seconds from its own clock, and trusts `x-client-ip` only on a request with a valid one.
+- In production, bifrost answers 403 with `code: "app_signature_required"` to a request that no app signed. Only the routes that answer the same to every caller are open: `GET /api/health` (App Platform's health check), `GET /auth/oauth/providers` and `GET /auth/register/options` (`publicBifrost`, which Midgard calls at build time with no key). So no browser calls auth.ivoryimage.dev directly: OAuth callbacks, passkeys and emailed links all go through an app's origin.
+- The body is not signed, and a signature can be used again within its 60 seconds. It travels only from an app's server to bifrost.
+- During the switch, bifrost also accepts the old `x-client-ip-secret` while `CLIENT_IP_SECRET` is set, and counts it as an app. Both go once Midgard signs.
 
 ## Types
 

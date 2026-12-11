@@ -11,6 +11,7 @@ const AUTH_STATUS = {
 	not_authenticated: 401,
 	account_inactive: 403,
 	role_required: 403,
+	app_signature_required: 403,
 	sign_in_again: 403,
 	email_unverified: 403,
 	second_step_required: 403,

@@ -1,10 +1,11 @@
 import { createApp } from 'grid'
-import { clientIp, rateLimit } from 'grid/middleware'
+import { clientIp, isFromApp, rateLimit } from 'grid/middleware'
 import type { MiddlewareHandler } from 'hono'
 import { every } from 'hono/combine'
 import { csrf } from 'hono/csrf'
 import { banCheck, reportEvent } from 'vidar/client'
 
+import { AuthError } from './auth/errors.js'
 import { environment } from './lib/env.js'
 import { logger } from './lib/log.js'
 import { session } from './middleware/session.js'
@@ -37,6 +38,24 @@ function limit(route: string, { rate, burst }: { rate: number; burst: number }):
 // Midgard caches these two for hours, so they keep the default caching.
 const CACHEABLE = new Set(['/auth/oauth/providers', '/auth/register/options'])
 
+// Routes that answer the same to every caller: the health check of App Platform,
+// and the two reads that Midgard prerenders at build time, with no key.
+const OPEN_TO_ALL = new Set(['/api/health', ...CACHEABLE])
+
+/**
+ * Refuses a request that no Midgard app sent, so each caller goes through the
+ * rules of an app. Only in production, and not on the routes in OPEN_TO_ALL.
+ */
+function requireApp(production: boolean): MiddlewareHandler {
+	return async (c, next) => {
+		if (production && !OPEN_TO_ALL.has(c.req.path) && !isFromApp(c)) {
+			throw new AuthError('app_signature_required', 'Send the request through an app')
+		}
+
+		await next()
+	}
+}
+
 /**
  * Marks every answer private and uncacheable unless its handler set its own
  * caching, so no answer about an account lands in a shared cache.
@@ -63,7 +82,15 @@ export function createBifrostApp() {
 	})
 
 	// App Platform overwrites `do-connecting-ip` with the client address on every request.
-	app.use('*', clientIp({ header: 'do-connecting-ip', secret: env.CLIENT_IP_SECRET }))
+	app.use(
+		'*',
+		clientIp({
+			header: 'do-connecting-ip',
+			signingKey: env.APP_SIGNING_KEY,
+			secret: env.CLIENT_IP_SECRET,
+		}),
+	)
+	app.use('*', requireApp(env.NODE_ENV === 'production'))
 	// Before the session, so a cross-site write is refused without a database read.
 	app.use('*', csrf({ origin: env.APP_ORIGINS }))
 	app.use('*', session())
