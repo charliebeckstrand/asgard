@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto'
 import { isIP, isIPv6 } from 'node:net'
 import { getConnInfo } from '@hono/node-server/conninfo'
 import type { Context, MiddlewareHandler } from 'hono'
@@ -6,6 +7,8 @@ import { safeEqual } from '../auth/safe-equal.js'
 export interface ClientIpEnv {
 	Variables: {
 		clientIp: string
+		/** Whether a trusted app sent the request: a valid `x-app-signature`, or the legacy secret. */
+		fromApp: boolean
 	}
 }
 
@@ -17,8 +20,15 @@ export interface ClientIpOptions {
 	 */
 	header: string
 	/**
-	 * Secret a trusted proxy in front of the app sends in `x-client-ip-secret`.
-	 * Its `x-client-ip` is trusted only on requests carrying it.
+	 * Key that a trusted app signs each request with, in `x-app-signature` (see
+	 * {@link appSignature}). Its `x-client-ip` is trusted only on a request with a
+	 * valid signature.
+	 */
+	signingKey?: string
+	/**
+	 * Legacy secret that a trusted app sends in `x-client-ip-secret`. Its
+	 * `x-client-ip` is trusted on a request that carries it. Remove it when each
+	 * app signs its requests.
 	 */
 	secret?: string
 }
@@ -26,6 +36,52 @@ export interface ClientIpOptions {
 const CLIENT_IP_HEADER = 'x-client-ip'
 
 const CLIENT_IP_SECRET_HEADER = 'x-client-ip-secret'
+
+const APP_SIGNATURE_HEADER = 'x-app-signature'
+
+/** How far the time of a signature can be from the time of the server, in seconds. */
+const SIGNATURE_WINDOW = 60
+
+const SIGNATURE_FORMAT = /^t=(\d{1,12}),v1=([0-9a-f]{64})$/
+
+/**
+ * The `x-app-signature` value for a request: `t=<unix seconds>,v1=<hex>`, where
+ * `v1` is the HMAC-SHA256, under `key`, of five lines: `v1`, the method, the path
+ * with its query, the browser address that the request sends in `x-client-ip`
+ * (empty when there is none), and `t`.
+ */
+export function appSignature(
+	key: string,
+	request: { method: string; path: string; ip: string; time: number },
+): string {
+	const lines = ['v1', request.method.toUpperCase(), request.path, request.ip, String(request.time)]
+
+	const mac = createHmac('sha256', key).update(lines.join('\n')).digest('hex')
+
+	return `t=${request.time},v1=${mac}`
+}
+
+/** Whether `x-app-signature` signs this request under `key`, within the window. */
+function signedByApp(c: Context, key: string): boolean {
+	const match = SIGNATURE_FORMAT.exec(c.req.header(APP_SIGNATURE_HEADER) ?? '')
+
+	if (!match) return false
+
+	const time = Number(match[1])
+
+	if (Math.abs(Date.now() / 1000 - time) > SIGNATURE_WINDOW) return false
+
+	const { pathname, search } = new URL(c.req.url)
+
+	const expected = appSignature(key, {
+		method: c.req.method,
+		path: `${pathname}${search}`,
+		ip: c.req.header(CLIENT_IP_HEADER) ?? '',
+		time,
+	})
+
+	return safeEqual(match[0], expected)
+}
 
 function socketAddress(c: Context): string | undefined {
 	try {
@@ -43,17 +99,24 @@ function validIp(value: string | undefined): string | undefined {
 
 /**
  * Hono middleware that resolves the client address once per request, for
- * {@link getIpAddress}. In order of trust: a trusted proxy's `x-client-ip`, the
+ * {@link getIpAddress}, and whether a trusted app sent the request, for
+ * {@link isFromApp}. In order of trust: a trusted app's `x-client-ip`, the
  * edge's `header`, then the socket address. A header that is missing or not an
  * IP falls through to the next source.
  */
-export function clientIp({ header, secret }: ClientIpOptions): MiddlewareHandler<ClientIpEnv> {
+export function clientIp({
+	header,
+	signingKey,
+	secret,
+}: ClientIpOptions): MiddlewareHandler<ClientIpEnv> {
 	return async (c, next) => {
-		const proxied =
-			secret && safeEqual(c.req.header(CLIENT_IP_SECRET_HEADER) ?? '', secret)
-				? validIp(c.req.header(CLIENT_IP_HEADER))
-				: undefined
+		const fromApp =
+			(!!signingKey && signedByApp(c, signingKey)) ||
+			(!!secret && safeEqual(c.req.header(CLIENT_IP_SECRET_HEADER) ?? '', secret))
 
+		const proxied = fromApp ? validIp(c.req.header(CLIENT_IP_HEADER)) : undefined
+
+		c.set('fromApp', fromApp)
 		c.set('clientIp', proxied ?? validIp(c.req.header(header)) ?? socketAddress(c) ?? 'unknown')
 
 		await next()
@@ -70,6 +133,18 @@ export function getIpAddress(c: Context): string {
 	if (!ip) throw new Error('getIpAddress needs the clientIp middleware')
 
 	return ip
+}
+
+/**
+ * Whether a trusted app sent the request, as {@link clientIp} resolved it.
+ * Throws when the middleware is not installed.
+ */
+export function isFromApp(c: Context): boolean {
+	const fromApp: boolean | undefined = c.get('fromApp')
+
+	if (fromApp === undefined) throw new Error('isFromApp needs the clientIp middleware')
+
+	return fromApp
 }
 
 /** The eight groups of an IPv6 address, each a number, with `::` and a dotted IPv4 tail expanded. */
