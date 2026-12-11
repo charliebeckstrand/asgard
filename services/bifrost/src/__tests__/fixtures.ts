@@ -31,7 +31,6 @@ export function makeSession(overrides: Partial<Session> = {}): Session {
 		created_at: '2026-09-26T00:00:00.000Z',
 		expires_at: '2026-10-26T00:00:00.000Z',
 		two_step: false,
-		second_step_required: false,
 		user: makeUser(),
 		...overrides,
 	}

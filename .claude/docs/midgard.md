@@ -50,7 +50,7 @@ Bifrost's OpenAPI spec is committed at `services/bifrost/openapi.json`, and Mimi
 
 ## Second step
 
-When bifrost answers `second_step_required`, Midgard shows its one shared Confirm dialog and retries. Recovery codes made from 2026-12-10 are four groups of four characters (`abcd-efgh-jkmn-pqrs`); older ones are two groups of five, and both work, so an input for them takes at least 19 characters. A user with a passkey or an authenticator app who signs in with a password or a provider gets a session with `second_step_required: true`, and every route but `GET /auth/session`, `GET /auth/mfa`, `/auth/session/verify*` and `/auth/logout` answers `second_step_required` until the step passes, so the app can show the step right after sign-in, as the admin app does. The whole admin app needs a two-step session, verified once on `/login` right after sign-in. The page shows the second step in place of the sign-in form and starts the passkey check at once.
+When bifrost answers `second_step_required`, Midgard shows its one shared Confirm dialog and retries. Recovery codes made from 2026-12-10 are four groups of four characters (`abcd-efgh-jkmn-pqrs`); older ones are two groups of five, and both work, so an input for them takes at least 19 characters. A password or provider sign-in alone reads and changes the user's data in every app; only admin routes, and changes to how a user signs in, ask for the second step. The whole admin app needs a two-step session, verified once on `/login` right after sign-in. The page shows the second step in place of the sign-in form and starts the passkey check at once.
 
 ## Deploy order
 
