@@ -149,6 +149,15 @@ describe('clientIp with a signing key', () => {
 		await expect(result).resolves.toEqual({ ip: '203.0.113.7', fromApp: true })
 	})
 
+	it.each([
+		['/from-app?q=a%20b', '/from-app?q=a+b'],
+		['/from-app?q=a+b', '/from-app?q=a+b'],
+		['/from-app?flag', '/from-app?flag='],
+		['/from-app?', '/from-app'],
+	])('reads the query of %s as URLSearchParams writes it', async (url, path) => {
+		await expect(resolve(app, signed({ path }), {}, url)).resolves.toMatchObject({ fromApp: true })
+	})
+
 	it('accepts a signature with no browser address and uses the edge header', async () => {
 		const headers = signed({ ip: '' })
 
