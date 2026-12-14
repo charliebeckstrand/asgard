@@ -1,17 +1,17 @@
 {
 	"name": "asgard",
 	"private": true,
-	"packageManager": "pnpm@12.26.0",
+	"packageManager": "pnpm@12.29.0",
 	"engines": {
-		"node": ">=26.14.0"
+		"node": ">=26.15.0"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.6.10",
 		"@vitest/coverage-v8": "^5.1.2",
-		"knip": "^6.51.1",
-		"lefthook": "^2.3.1",
+		"knip": "^6.55.0",
+		"lefthook": "^2.3.2",
 		"tsup": "^9.0.0",
-		"turbo": "^2.11.13",
+		"turbo": "^2.11.14",
 		"typescript": "^7.0.2"
 	},
 	"scripts": {
