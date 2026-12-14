@@ -24,7 +24,7 @@
 		"test:watch": "vitest",
 		"test:coverage": "vitest run --coverage"
 	},
-	"packageManager": "pnpm@12.26.0",
+	"packageManager": "pnpm@12.29.0",
 	"dependencies": {
 		"@hono/node-server": "^2.1.11",
 		"@hono/zod-openapi": "^1.6.4",
@@ -36,7 +36,7 @@
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.6.10",
-		"@types/node": "^26.6.11",
+		"@types/node": "^26.6.12",
 		"tsup": "^9.0.0",
 		"tsx": "^4.23.15",
 		"typescript": "^7.0.2",
