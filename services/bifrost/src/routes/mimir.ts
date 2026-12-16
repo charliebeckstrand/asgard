@@ -8,9 +8,7 @@ import { requireSession, type SessionEnv } from '../middleware/session.js'
 // Apps' data lives in Mimir, which stays off the internet. Bifrost checks the
 // session and forwards the request unchanged, with its user and Mimir's API
 // key. Mimir declares which routes need which role, and its own spec
-// (services/mimir/openapi.json) describes these paths. The one route that a
-// reader with no session can read is a leaderboard of a day of the numbers
-// app: bifrost forwards it with the user when there is one.
+// (services/mimir/openapi.json) describes these paths.
 
 export const unavailable = () => new HTTPException(503, { message: 'App data is unavailable' })
 
@@ -71,16 +69,9 @@ export async function requestMimir(
 }
 
 /** Forwards the request with the user of the session, or a 401 without one. */
-function forward(c: Context<SessionEnv>): Promise<Response> {
-	return forwardAs(c, requireSession(c).user)
-}
+async function forward(c: Context<SessionEnv>): Promise<Response> {
+	const { user } = requireSession(c)
 
-/** Forwards the request with the user of the session, or with no user. */
-function forwardOpen(c: Context<SessionEnv>): Promise<Response> {
-	return forwardAs(c, c.get('session')?.user ?? null)
-}
-
-async function forwardAs(c: Context<SessionEnv>, user: MimirUser | null): Promise<Response> {
 	const { pathname, search } = new URL(c.req.url)
 
 	const method = c.req.method
@@ -111,8 +102,6 @@ mimirRoutes.all('/visits/*', forward)
 mimirRoutes.all('/trips/*', forward)
 mimirRoutes.all('/photos/*', forward)
 mimirRoutes.all('/predictions/*', forward)
-// A board lists the same players for each reader, so a reader with no session sees it too.
-mimirRoutes.get('/games/numbers/daily', forwardOpen)
 mimirRoutes.all('/games/*', forward)
 
 export { mimirRoutes }

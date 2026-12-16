@@ -828,74 +828,17 @@
 						],
 						"description": "The mode of the run"
 					},
-					"today": {
-						"type": "string",
-						"pattern": "^\\d{8}$",
-						"description": "The reader's date, as YYYYMMDD",
-						"example": "20261116"
-					},
 					"beatCpu": {
 						"type": "boolean",
-						"description": "Whether a vs CPU run ended with more slots filled than the CPU. Only such a run counts on the vs CPU leaderboard. A solo run ignores it."
+						"description": "Whether a vs CPU run ended with more slots filled than the CPU, for the share of wins. A solo run ignores it."
 					}
 				},
 				"required": [
 					"seed",
 					"score",
-					"mode",
-					"today"
+					"mode"
 				],
 				"description": "One finished run: a bust, a win, or a reset after the first placement"
-			},
-			"NumbersBoard": {
-				"type": "object",
-				"properties": {
-					"players": {
-						"type": "integer",
-						"description": "The players on the board"
-					},
-					"entries": {
-						"type": "array",
-						"items": {
-							"$ref": "#/components/schemas/NumbersBoardEntry"
-						},
-						"description": "The top 10 by score, then the reader when they are below them"
-					}
-				},
-				"required": [
-					"players",
-					"entries"
-				],
-				"description": "The best run of each player on one board of one day, by score"
-			},
-			"NumbersBoardEntry": {
-				"type": "object",
-				"properties": {
-					"rank": {
-						"type": "integer",
-						"description": "The place, shared by equal scores"
-					},
-					"name": {
-						"type": "string",
-						"nullable": true,
-						"description": "The name of the account of the player, or null when it has none"
-					},
-					"score": {
-						"type": "integer",
-						"minimum": 0,
-						"maximum": 20
-					},
-					"you": {
-						"type": "boolean",
-						"description": "Whether the row is the reader"
-					}
-				},
-				"required": [
-					"rank",
-					"name",
-					"score",
-					"you"
-				]
 			}
 		},
 		"parameters": {}
@@ -1924,7 +1867,7 @@
 					"Numbers"
 				],
 				"summary": "Count a finished run",
-				"description": "Only the first run of each seed counts in each mode. A replay, a later run of a seed, changes no stat and no leaderboard, and the answer is the stats as they were. Each counted run also counts on the leaderboard of the reader's date: a solo run on `solo`, and a run that beat the CPU (`beatCpu`) on `vsCpu`. A vs CPU run that tied or lost counts on no board. A board keeps the best score of each player. Each counted run keeps the name of the account, which the leaderboards show.",
+				"description": "Only the first run of each seed counts in each mode. A replay, a later run of a seed, changes no stat, and the answer is the stats as they were.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -1947,7 +1890,7 @@
 						}
 					},
 					"400": {
-						"description": "Invalid result or date",
+						"description": "Invalid result",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1968,65 +1911,6 @@
 					},
 					"403": {
 						"description": "No user role, or email not verified",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/Error"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
-		"/api/games/numbers/daily": {
-			"get": {
-				"tags": [
-					"Numbers"
-				],
-				"summary": "Get a leaderboard of a day",
-				"description": "The best score of each player on the board `mode` of the day `date`: the top 10 by score, then the reader when they are below them. Equal scores share a rank and list in the order that the players got them. A date more than one day ahead of the server's date is refused. A reader with no session gets the top 10, with no entry of their own.",
-				"parameters": [
-					{
-						"schema": {
-							"type": "string",
-							"pattern": "^\\d{8}$",
-							"description": "The day of the board, as YYYYMMDD",
-							"example": "20261116"
-						},
-						"required": true,
-						"description": "The day of the board, as YYYYMMDD",
-						"name": "date",
-						"in": "query"
-					},
-					{
-						"schema": {
-							"type": "string",
-							"enum": [
-								"solo",
-								"vsCpu"
-							],
-							"description": "The board: `solo` for the solo runs, and `vsCpu` for the runs that beat the CPU"
-						},
-						"required": true,
-						"description": "The board: `solo` for the solo runs, and `vsCpu` for the runs that beat the CPU",
-						"name": "mode",
-						"in": "query"
-					}
-				],
-				"responses": {
-					"200": {
-						"description": "The leaderboard",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/NumbersBoard"
-								}
-							}
-						}
-					},
-					"400": {
-						"description": "Invalid date or mode",
 						"content": {
 							"application/json": {
 								"schema": {

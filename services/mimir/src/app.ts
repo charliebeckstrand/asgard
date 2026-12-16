@@ -1,6 +1,5 @@
 import { createApp } from 'grid'
 import { rateLimit } from 'grid/middleware'
-import type { MiddlewareHandler } from 'hono'
 import { except } from 'hono/combine'
 
 import { logger } from './lib/log.js'
@@ -33,14 +32,10 @@ export function createMimirApp() {
 
 	// Per user, not per address: Midgard's server reads for its pages, so many
 	// users share its address. A page load reads a few lists, and each change is
-	// one request. Sixty, then two a second. A read of a public board can come with
-	// no user, and has none to count by, so it isn't limited here.
+	// one request. Sixty, then two a second.
 	const limit = rateLimit({ rate: 2, burst: 60, key: userKey })
 
-	const limitUser: MiddlewareHandler<UserEnv> = (c, next) =>
-		c.get('user') ? limit(c, next) : next()
-
-	app.use(`${BASE_PATH}/*`, except(HEALTH_PATH, apiKeyAuth(), forwardedUser(), limitUser))
+	app.use(`${BASE_PATH}/*`, except(HEALTH_PATH, apiKeyAuth(), forwardedUser(), limit))
 
 	// Each upload URL lets the browser store 15 MB until the bucket's lifecycle
 	// rule clears it a day later, so a user gets 300 a day, refilled evenly.

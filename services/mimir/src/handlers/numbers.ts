@@ -1,8 +1,5 @@
-import { HTTPException } from 'grid'
 import {
 	MAX_SCORE,
-	type NumbersBoard,
-	type NumbersBoardMode,
 	type NumbersMode,
 	type NumbersModeStats,
 	type NumbersResult,
@@ -12,18 +9,13 @@ import {
 	StoredNumbersModeSchema,
 } from '../lib/schemas.js'
 import { changeDocument, readDocument } from './documents.js'
-import { readBoard, recordBestScore, recordPlayerName } from './games.js'
 
 /**
  * The results of the numbers app of each user, in one document. For each mode,
  * the count of runs that ended on each score, and the seed of each counted
  * run. Vs CPU also counts the runs that came with an outcome and the runs of
- * those that beat the CPU. Every other stat comes from these on read. Each
- * counted run also goes to `game_results`, in the same transaction, which keeps
- * the best score of the user on each leaderboard of each day.
+ * those that beat the CPU. Every other stat comes from these on read.
  */
-
-const DAY = 86_400_000
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -45,34 +37,6 @@ function stored(document: unknown): StoredNumbers {
 	}
 
 	return { solo: read('solo'), vsCpu: read('vsCpu') }
-}
-
-/** The day number of a `YYYYMMDD` date, counted from the epoch. */
-function dayOf(date: string): number {
-	return (
-		Date.UTC(Number(date.slice(0, 4)), Number(date.slice(4, 6)) - 1, Number(date.slice(6))) / DAY
-	)
-}
-
-/**
- * Checks that the reader's date is within one day of the server's date, so a
- * reader can't count a run on the board of another day. A reader in any time
- * zone is at most one day from UTC.
- */
-function checkToday(today: string): void {
-	if (Math.abs(dayOf(today) - Math.floor(Date.now() / DAY)) > 1) {
-		throw new HTTPException(400, { message: "`today` must be within one day of the server's date" })
-	}
-}
-
-/**
- * Checks that the date of a leaderboard is not ahead of the latest date that a
- * reader can have, one day ahead of the server's date.
- */
-function checkNotAhead(date: string): void {
-	if (dayOf(date) - Math.floor(Date.now() / DAY) > 1) {
-		throw new HTTPException(400, { message: '`date` must not be ahead of the latest date' })
-	}
 }
 
 function modeStats(mode: StoredNumbersMode): NumbersModeStats {
@@ -107,53 +71,23 @@ export async function listNumbers(userId: string): Promise<StoredNumbers> {
 }
 
 /**
- * The leaderboard that a run counts on: `solo` for a solo run, and `vsCpu` for
- * a run that beat the CPU. A vs CPU run that tied or lost counts on no
- * leaderboard, and the answer is `null`.
- */
-function boardOf(result: NumbersResult): NumbersBoardMode | null {
-	if (result.mode === 'vsCpu') return result.beatCpu ? 'vsCpu' : null
-
-	return 'solo'
-}
-
-/**
  * Counts one finished run, and answers with the new stats. Only the first run
- * of each seed counts in each mode: a replay changes no stat and no
- * leaderboard, and the answer is the stats as they were. Mimir does not know
- * the seeds of the runs from before `seeds`. A run counts on its leaderboard
- * of the reader's date, if it has one (see {@link boardOf}). `name` is the name
- * of the account, which the leaderboards show.
+ * of each seed counts in each mode: a replay changes no stat, and the answer
+ * is the stats as they were. Mimir does not know the seeds of the runs from
+ * before `seeds`.
  */
 export async function recordNumbersResult(
 	userId: string,
-	name: string | null,
 	result: NumbersResult,
 ): Promise<NumbersStats> {
-	checkToday(result.today)
-
-	return changeDocument(userId, 'numbers', async (document, tx) => {
+	return changeDocument(userId, 'numbers', (document) => {
 		const numbers = stored(document)
 
 		const mode = numbers[result.mode]
 
 		if (mode.seeds?.includes(result.seed)) return { result: stats(numbers) }
 
-		await recordPlayerName(tx, userId, name)
-
 		const scores = mode.scores.map((count, score) => (score === result.score ? count + 1 : count))
-
-		const board = boardOf(result)
-
-		if (board) {
-			await recordBestScore(tx, {
-				game: 'numbers',
-				mode: board,
-				date: result.today,
-				userId,
-				score: result.score,
-			})
-		}
 
 		const seeds = [...(mode.seeds ?? []), result.seed]
 
@@ -171,19 +105,4 @@ export async function recordNumbersResult(
 
 		return { result: stats(next), value: next }
 	})
-}
-
-/**
- * The leaderboard `mode` of the day `date`, as the reader
- * `userId` sees it, or as a reader with no session with `null`. A date ahead of
- * the date of every reader is refused, and an earlier date has its board.
- */
-export function readNumbersBoard(
-	userId: string | null,
-	date: string,
-	mode: NumbersBoardMode,
-): Promise<NumbersBoard> {
-	checkNotAhead(date)
-
-	return readBoard('numbers', mode, date, userId)
 }

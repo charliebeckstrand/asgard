@@ -16,25 +16,13 @@ vi.mock('../../lib/db.js', () => ({
 }))
 
 import { createDb, migrate, sql } from 'saga'
-import { deleteGames, readBoard, recordBestScore, recordPlayerName } from '../../handlers/games.js'
+import { deleteGames } from '../../handlers/games.js'
 import { recordNumbersResult } from '../../handlers/numbers.js'
-import type { NumbersBoardMode } from '../../lib/schemas.js'
 
 const migrationsDir = resolve(dirname(fileURLToPath(import.meta.url)), '../../../migrations')
 
-const DATE = '20261116'
-
 /** The id of user `n`. */
 const user = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
-
-/** A solo run of user `n` on the board of `date`. */
-const result = (n: number, score: number, date = DATE) => ({
-	game: 'numbers' as const,
-	mode: 'solo' as NumbersBoardMode,
-	date,
-	userId: user(n),
-	score,
-})
 
 /** The database, once the suite has started it. */
 function database() {
@@ -43,19 +31,25 @@ function database() {
 	return holder.db
 }
 
-/** Keeps a run outside any other write. */
-const record = (score: ReturnType<typeof result>) => recordBestScore(database(), score)
+/** A row of the old leaderboards, with the name of the account, for user `n`. */
+async function keepRow(n: number, name: string) {
+	await database().exec(sql`
+		INSERT INTO game_results (game, mode, day, user_id, score)
+		VALUES ('numbers', 'solo', '2026-11-16', ${user(n)}, 10)
+	`)
 
-/** Keeps the account name of user `n` outside any other write. */
-const name = (n: number, value: string | null) => recordPlayerName(database(), user(n), value)
+	await database().exec(sql`INSERT INTO game_players (user_id, name) VALUES (${user(n)}, ${name})`)
+}
 
-/** The name that the boards show for user `n`, or null. */
-const nameOf = async (n: number) =>
-	(
-		await database().first<{ name: string }>(
-			sql`SELECT name FROM game_players WHERE user_id = ${user(n)}`,
-		)
-	)?.name ?? null
+/** The users with a row in `game_results`, and in `game_players`. */
+async function usersWithRows() {
+	const ids = (rows: { user_id: string }[]) => rows.map((row) => row.user_id)
+
+	return {
+		results: ids(await database().many(sql`SELECT user_id FROM game_results ORDER BY user_id`)),
+		players: ids(await database().many(sql`SELECT user_id FROM game_players ORDER BY user_id`)),
+	}
+}
 
 describe.skipIf(!dockerAvailable)('games', () => {
 	let stop: () => Promise<unknown>
@@ -98,12 +92,6 @@ describe.skipIf(!dockerAvailable)('games', () => {
 		await stop?.()
 	})
 
-	beforeEach(async () => {
-		await holder.db?.exec(sql`DELETE FROM game_results WHERE day = to_date(${DATE}, 'YYYYMMDD')`)
-
-		await holder.db?.exec(sql`DELETE FROM game_players`)
-	})
-
 	// Migration 0002 copies the daily scores to the boards, 0005 clears the vs
 	// CPU board, and 0006 deletes the daily board and the daily scores.
 	it('deletes the daily scores of the boards and of the numbers documents', async () => {
@@ -122,150 +110,21 @@ describe.skipIf(!dockerAvailable)('games', () => {
 		])
 	})
 
-	it('ranks the players of one date by score, with equal scores sharing a rank', async () => {
-		await record(result(1, 12))
+	it('counts a run in the stats and writes no row of a leaderboard', async () => {
+		await recordNumbersResult(user(7), { mode: 'solo', seed: 'k3x9q1', score: 6 })
 
-		await record(result(2, 15))
-
-		await record(result(3, 12))
-
-		await record(result(4, 20, '20261117'))
-
-		await record({ ...result(5, 19), mode: 'vsCpu' })
-
-		await name(2, 'Ada')
-
-		expect(await readBoard('numbers', 'solo', DATE, user(3))).toEqual({
-			players: 3,
-			entries: [
-				{ rank: 1, name: 'Ada', score: 15, you: false },
-				{ rank: 2, name: null, score: 12, you: false },
-				{ rank: 2, name: null, score: 12, you: true },
-			],
-		})
+		expect(await usersWithRows()).toEqual({ results: [], players: [] })
 	})
 
-	it('keeps the best score of a player, and orders a tie by when each player got it', async () => {
-		await record(result(1, 4))
+	it("deletes the rows of the user and no one else's", async () => {
+		await keepRow(1, 'Ada')
 
-		await record(result(2, 12))
+		await keepRow(2, 'Grace')
 
-		await record(result(1, 18))
-
-		await record(result(1, 11))
-
-		await record(result(3, 10))
-
-		await record(result(3, 18))
-
-		await record(result(1, 18))
-
-		expect(await readBoard('numbers', 'solo', DATE, user(3))).toEqual({
-			players: 3,
-			entries: [
-				{ rank: 1, name: null, score: 18, you: false },
-				{ rank: 1, name: null, score: 18, you: true },
-				{ rank: 3, name: null, score: 12, you: false },
-			],
-		})
-	})
-
-	it('shows the top 10, then the reader when they are below them', async () => {
-		for (let n = 1; n <= 12; n++) await record(result(n, 21 - n))
-
-		const below = await readBoard('numbers', 'solo', DATE, user(12))
-
-		expect(below.players).toBe(12)
-
-		expect(below.entries.map((entry) => entry.rank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12])
-
-		expect(below.entries.at(-1)).toEqual({ rank: 12, name: null, score: 9, you: true })
-
-		const inside = await readBoard('numbers', 'solo', DATE, user(3))
-
-		expect(inside.entries).toHaveLength(10)
-
-		expect(inside.entries.filter((entry) => entry.you)).toEqual([
-			{ rank: 3, name: null, score: 18, you: true },
-		])
-	})
-
-	it('shows a reader with no session only the top 10, with no entry of their own', async () => {
-		for (let n = 1; n <= 12; n++) await record(result(n, 21 - n))
-
-		const board = await readBoard('numbers', 'solo', DATE, null)
-
-		expect(board.players).toBe(12)
-
-		expect(board.entries.map((entry) => entry.rank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
-
-		expect(board.entries.some((entry) => entry.you)).toBe(false)
-	})
-
-	it('reads a date with no players as an empty board', async () => {
-		expect(await readBoard('numbers', 'solo', '20260101', user(1))).toEqual({
-			players: 0,
-			entries: [],
-		})
-	})
-
-	it('keeps, changes and removes the name of an account', async () => {
-		expect(await nameOf(1)).toBeNull()
-
-		await name(1, 'Ada')
-
-		await name(1, 'Grace')
-
-		expect(await nameOf(1)).toBe('Grace')
-
-		await name(1, null)
-
-		expect(await nameOf(1)).toBeNull()
-	})
-
-	it('keeps the best run of each board and the account name with the runs that count it', async () => {
-		vi.useFakeTimers({ toFake: ['Date'] })
-
-		vi.setSystemTime(new Date('2026-11-16T12:00:00Z'))
-
-		const run = { mode: 'solo' as const, today: DATE }
-
-		try {
-			await recordNumbersResult(user(7), 'Lin', { ...run, seed: 'k3x9q1', score: 6 })
-
-			await recordNumbersResult(user(7), 'Lin', { ...run, seed: 'k3x9q2', score: 17 })
-
-			await recordNumbersResult(user(7), 'Lin', { ...run, seed: 'k3x9q3', score: 9 })
-
-			await recordNumbersResult(user(7), 'Lin', { ...run, seed: DATE, score: 5 })
-		} finally {
-			vi.useRealTimers()
-		}
-
-		expect(await readBoard('numbers', 'solo', DATE, user(7))).toEqual({
-			players: 1,
-			entries: [{ rank: 1, name: 'Lin', score: 17, you: true }],
-		})
-	})
-
-	it("deletes the results and the name of the user and no one else's", async () => {
-		await record(result(1, 10))
-
-		await record(result(2, 11))
-
-		await name(1, 'Ada')
-
-		await name(2, 'Grace')
+		onTestFinished(() => deleteGames(user(2)))
 
 		await deleteGames(user(1))
 
-		expect(await nameOf(1)).toBeNull()
-
-		expect(await nameOf(2)).toBe('Grace')
-
-		expect(await readBoard('numbers', 'solo', DATE, user(1))).toEqual({
-			players: 1,
-			entries: [{ rank: 1, name: 'Grace', score: 11, you: false }],
-		})
+		expect(await usersWithRows()).toEqual({ results: [user(2)], players: [user(2)] })
 	})
 })
