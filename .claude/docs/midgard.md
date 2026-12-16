@@ -25,7 +25,6 @@ This file is the one record of how the two repos fit together. Midgard links her
 - `GET /api/games/numbers/stats` answers `NumbersStats`: for `solo` and `vsCpu`, the runs played, the wins, the best and the mean score (`null` with no runs), and the count of runs that ended on each score from 0 to 20. `winRate` is, for `vsCpu`, the share from 0 to 1 of the runs that beat the CPU, of the runs that came with `beatCpu`, or `null` before the first one; it is always `null` for `solo`. The app shows it as Win % on the Vs CPU tab of Stats.
 - `POST /api/games/numbers/results` takes `{ seed, score, mode, beatCpu }` for each finished run (a bust, a win, or a reset after the first placement) and answers the new `NumbersStats`. Only the first run of each seed counts in each mode (Charlie, 2026-11-18). A replay, a later run of a seed that the mode already counted, changes no stat, and the answer is the stats as they were. Mimir keeps the seeds from 2026-11-18, so a seed played only before then counts once more. `beatCpu: true` means the run ended with more slots filled than the CPU. Solo runs leave out `beatCpu`. It needs the user role and a verified email, so the app sends it only for a verified user.
 - Mimir trusts the score: it can't replay a run, because the app makes the deck from the seed.
-- Charlie removed the leaderboards (2026-12-16). Mimir drops a `today` that an app from before then sends. Bifrost still sends the name of the account in `x-mimir-user`, which no route reads now.
 
 ## Photos
 

@@ -10,11 +10,8 @@ import { type Role, UserSchema } from 'skuld'
  */
 const USER_HEADER = 'x-mimir-user'
 
-// Bifrost also sends the name of the account, which no route reads since the
-// leaderboards went (2026-12-16).
 const ForwardedUserSchema = UserSchema.pick({
 	id: true,
-	name: true,
 	roles: true,
 	is_verified: true,
 })

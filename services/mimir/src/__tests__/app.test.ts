@@ -20,7 +20,6 @@ const {
 	mockListNumbers,
 	mockReadNumbersStats,
 	mockRecordNumbersResult,
-	mockDeleteGames,
 	mockListTrips,
 	mockCreateTrip,
 	mockUpdateTrip,
@@ -43,7 +42,6 @@ const {
 	mockListNumbers: vi.fn(),
 	mockReadNumbersStats: vi.fn(),
 	mockRecordNumbersResult: vi.fn(),
-	mockDeleteGames: vi.fn(),
 	mockListTrips: vi.fn(),
 	mockCreateTrip: vi.fn(),
 	mockUpdateTrip: vi.fn(),
@@ -83,10 +81,6 @@ vi.mock('../handlers/numbers.js', () => ({
 	recordNumbersResult: (...args: unknown[]) => mockRecordNumbersResult(...args),
 }))
 
-vi.mock('../handlers/games.js', () => ({
-	deleteGames: (...args: unknown[]) => mockDeleteGames(...args),
-}))
-
 vi.mock('../handlers/trips.js', () => ({
 	MAX_TRIPS: 1000,
 	listTrips: (...args: unknown[]) => mockListTrips(...args),
@@ -113,7 +107,7 @@ let app = createMimirApp()
 
 const USER_ID = '00000000-0000-4000-8000-000000000001'
 
-const member = { id: USER_ID, name: 'Ada', roles: ['user'], is_verified: true }
+const member = { id: USER_ID, roles: ['user'], is_verified: true }
 
 function headers(user: object | null = member) {
 	return {
@@ -260,8 +254,6 @@ describe('account', () => {
 		expect(res.status).toBe(204)
 
 		expect(mockDeleteDocuments).toHaveBeenCalledWith(USER_ID)
-
-		expect(mockDeleteGames).toHaveBeenCalledWith(USER_ID)
 
 		expect(mockDeleteUserPhotos).toHaveBeenCalledWith(USER_ID)
 	})
