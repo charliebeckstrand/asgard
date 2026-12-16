@@ -10,10 +10,8 @@ import { type Role, UserSchema } from 'skuld'
  */
 const USER_HEADER = 'x-mimir-user'
 
-// The name is the name of the account, which the leaderboards show.
 const ForwardedUserSchema = UserSchema.pick({
 	id: true,
-	name: true,
 	roles: true,
 	is_verified: true,
 })
@@ -52,7 +50,10 @@ export function forwardedUser(): MiddlewareHandler<UserEnv> {
 	}
 }
 
-/** The id of the signed-in user, which rate limits count by. Empty without one. */
+/**
+ * The id of the signed-in user, which rate limits count by. Empty without one:
+ * every route but health needs a user, so such a request gets a 401.
+ */
 export function userKey(c: Context<UserEnv>): string {
 	return c.get('user')?.id ?? ''
 }

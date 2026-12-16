@@ -410,36 +410,6 @@ const NumbersModeSchema = z
 
 export type NumbersMode = z.infer<typeof NumbersModeSchema>
 
-const NumbersBoardModeSchema = z
-	.enum(['solo', 'vsCpu'], '`mode` must be `solo` or `vsCpu`.')
-	.openapi({
-		description: 'The board: `solo` for the solo runs, and `vsCpu` for the runs that beat the CPU',
-	})
-
-/** The board of a day that a run counts on. */
-export type NumbersBoardMode = z.infer<typeof NumbersBoardModeSchema>
-
-/** A date as `YYYYMMDD`, in the field `field`. */
-function numbersDate(field: string) {
-	const message = `\`${field}\` must be a date as YYYYMMDD.`
-
-	return z
-		.string(message)
-		.regex(/^\d{8}$/, message)
-		.refine(
-			(value) =>
-				z.iso.date().safeParse(`${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6)}`)
-					.success,
-			message,
-		)
-}
-
-/** A reader's date as `YYYYMMDD`. */
-const NumbersDateSchema = numbersDate('today').openapi({
-	description: "The reader's date, as YYYYMMDD",
-	example: '20261116',
-})
-
 const SCORE_MESSAGE = `\`score\` must be a whole number from 0 to ${MAX_SCORE}.`
 
 const ScoreSchema = z
@@ -455,10 +425,9 @@ export const NumbersResultSchema = z
 			.regex(/^[a-z0-9]{1,32}$/, '`seed` must be 1 to 32 lower-case letters and digits.'),
 		score: ScoreSchema,
 		mode: NumbersModeSchema,
-		today: NumbersDateSchema,
 		beatCpu: z.boolean('`beatCpu` must be true or false.').optional().openapi({
 			description:
-				'Whether a vs CPU run ended with more slots filled than the CPU. Only such a run counts on the vs CPU leaderboard. A solo run ignores it.',
+				'Whether a vs CPU run ended with more slots filled than the CPU, for the share of wins. A solo run ignores it.',
 		}),
 	})
 	.openapi('NumbersResult', {
@@ -517,39 +486,6 @@ export const NumbersStatsSchema = z
 	.openapi('NumbersStats', { description: 'The stats of each mode' })
 
 export type NumbersStats = z.infer<typeof NumbersStatsSchema>
-
-export const NumbersBoardQuerySchema = z.object({
-	date: numbersDate('date').openapi({
-		description: 'The day of the board, as YYYYMMDD',
-		example: '20261116',
-	}),
-	mode: NumbersBoardModeSchema,
-})
-
-const NumbersBoardEntrySchema = z
-	.object({
-		rank: z.number().int().openapi({ description: 'The place, shared by equal scores' }),
-		name: z
-			.string()
-			.nullable()
-			.openapi({ description: 'The name of the account of the player, or null when it has none' }),
-		score: ScoreSchema,
-		you: z.boolean().openapi({ description: 'Whether the row is the reader' }),
-	})
-	.openapi('NumbersBoardEntry')
-
-export const NumbersBoardSchema = z
-	.object({
-		players: z.number().int().openapi({ description: 'The players on the board' }),
-		entries: z.array(NumbersBoardEntrySchema).openapi({
-			description: 'The top 10 by score, then the reader when they are below them',
-		}),
-	})
-	.openapi('NumbersBoard', {
-		description: 'The best run of each player on one board of one day, by score',
-	})
-
-export type NumbersBoard = z.infer<typeof NumbersBoardSchema>
 
 export const AccountDataSchema = z
 	.object({

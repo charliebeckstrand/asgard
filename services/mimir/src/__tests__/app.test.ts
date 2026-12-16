@@ -20,8 +20,6 @@ const {
 	mockListNumbers,
 	mockReadNumbersStats,
 	mockRecordNumbersResult,
-	mockReadNumbersBoard,
-	mockDeleteGames,
 	mockListTrips,
 	mockCreateTrip,
 	mockUpdateTrip,
@@ -44,8 +42,6 @@ const {
 	mockListNumbers: vi.fn(),
 	mockReadNumbersStats: vi.fn(),
 	mockRecordNumbersResult: vi.fn(),
-	mockReadNumbersBoard: vi.fn(),
-	mockDeleteGames: vi.fn(),
 	mockListTrips: vi.fn(),
 	mockCreateTrip: vi.fn(),
 	mockUpdateTrip: vi.fn(),
@@ -83,11 +79,6 @@ vi.mock('../handlers/numbers.js', () => ({
 	listNumbers: (...args: unknown[]) => mockListNumbers(...args),
 	readNumbersStats: (...args: unknown[]) => mockReadNumbersStats(...args),
 	recordNumbersResult: (...args: unknown[]) => mockRecordNumbersResult(...args),
-	readNumbersBoard: (...args: unknown[]) => mockReadNumbersBoard(...args),
-}))
-
-vi.mock('../handlers/games.js', () => ({
-	deleteGames: (...args: unknown[]) => mockDeleteGames(...args),
 }))
 
 vi.mock('../handlers/trips.js', () => ({
@@ -116,7 +107,7 @@ let app = createMimirApp()
 
 const USER_ID = '00000000-0000-4000-8000-000000000001'
 
-const member = { id: USER_ID, name: 'Ada', roles: ['user'], is_verified: true }
+const member = { id: USER_ID, roles: ['user'], is_verified: true }
 
 function headers(user: object | null = member) {
 	return {
@@ -263,8 +254,6 @@ describe('account', () => {
 		expect(res.status).toBe(204)
 
 		expect(mockDeleteDocuments).toHaveBeenCalledWith(USER_ID)
-
-		expect(mockDeleteGames).toHaveBeenCalledWith(USER_ID)
 
 		expect(mockDeleteUserPhotos).toHaveBeenCalledWith(USER_ID)
 	})
@@ -448,22 +437,6 @@ describe('rate limit', () => {
 
 		expect((await app.request('/api/places', { headers: headers() })).status).toBe(200)
 	})
-
-	it('does not limit readers with no user as one', async () => {
-		mockReadNumbersBoard.mockResolvedValue({ players: 0, entries: [] })
-
-		const statuses: number[] = []
-
-		for (let i = 0; i < 61; i++) {
-			const res = await app.request('/api/games/numbers/daily?date=20261116&mode=solo', {
-				headers: headers(null),
-			})
-
-			statuses.push(res.status)
-		}
-
-		expect(statuses.every((status) => status === 200)).toBe(true)
-	})
 })
 
 describe('OpenAPI', () => {
@@ -551,7 +524,7 @@ describe('numbers', () => {
 
 	const stats = { solo: { ...noStats, played: 1, best: 12, average: 12 }, vsCpu: noStats }
 
-	const result = { seed: 'k3x9q2', score: 12, mode: 'solo', today: '20261116' }
+	const result = { seed: 'k3x9q2', score: 12, mode: 'solo' }
 
 	// An app from before the stats dropped the daily streaks sends `today`.
 	it.each(['', '?today=20261116'])('reads your stats with %j', async (query) => {
@@ -579,7 +552,22 @@ describe('numbers', () => {
 
 		expect(await res.json()).toEqual(stats)
 
-		expect(mockRecordNumbersResult).toHaveBeenCalledWith(USER_ID, 'Ada', result)
+		expect(mockRecordNumbersResult).toHaveBeenCalledWith(USER_ID, result)
+	})
+
+	// An app from before the leaderboards went sends the reader's date, which Mimir drops.
+	it('counts a run that comes with `today`, and leaves it out', async () => {
+		mockRecordNumbersResult.mockResolvedValue(stats)
+
+		const res = await app.request('/api/games/numbers/results', {
+			method: 'POST',
+			headers: headers(),
+			body: JSON.stringify({ ...result, today: '20261116' }),
+		})
+
+		expect(res.status).toBe(200)
+
+		expect(mockRecordNumbersResult).toHaveBeenCalledWith(USER_ID, result)
 	})
 
 	it.each([
@@ -587,7 +575,6 @@ describe('numbers', () => {
 		{ score: 4.5 },
 		{ mode: 'group' },
 		{ seed: 'K3X9Q2' },
-		{ today: '2026111' },
 		{ beatCpu: 'yes' },
 	])('refuses a result with %j', async (change) => {
 		const res = await app.request('/api/games/numbers/results', {
@@ -599,52 +586,6 @@ describe('numbers', () => {
 		expect(res.status).toBe(400)
 
 		expect(mockRecordNumbersResult).not.toHaveBeenCalled()
-	})
-
-	it('reads a leaderboard of a day', async () => {
-		const board = { players: 1, entries: [{ rank: 1, name: null, score: 12, you: true }] }
-
-		mockReadNumbersBoard.mockResolvedValue(board)
-
-		const res = await app.request('/api/games/numbers/daily?date=20261116&mode=vsCpu', {
-			headers: headers(),
-		})
-
-		expect(res.status).toBe(200)
-
-		expect(await res.json()).toEqual(board)
-
-		expect(mockReadNumbersBoard).toHaveBeenCalledWith(USER_ID, '20261116', 'vsCpu')
-	})
-
-	it.each([
-		'?mode=solo',
-		'?date=20261116',
-		'?date=20261116&mode=group',
-		'?date=2026-11-16&mode=solo',
-		'?date=20261116&mode=daily',
-	])('refuses the leaderboard with %j', async (query) => {
-		const res = await app.request(`/api/games/numbers/daily${query}`, { headers: headers() })
-
-		expect(res.status).toBe(400)
-
-		expect(mockReadNumbersBoard).not.toHaveBeenCalled()
-	})
-
-	it('reads the leaderboard for a reader with no user, who has no row of their own', async () => {
-		const board = { players: 1, entries: [{ rank: 1, name: 'Ada', score: 12, you: false }] }
-
-		mockReadNumbersBoard.mockResolvedValue(board)
-
-		const res = await app.request('/api/games/numbers/daily?date=20261116&mode=solo', {
-			headers: headers(null),
-		})
-
-		expect(res.status).toBe(200)
-
-		expect(await res.json()).toEqual(board)
-
-		expect(mockReadNumbersBoard).toHaveBeenCalledWith(null, '20261116', 'solo')
 	})
 })
 
