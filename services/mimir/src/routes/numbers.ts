@@ -27,7 +27,7 @@ const recordResultRoute = createRoute({
 	tags: ['Numbers'],
 	summary: 'Count a finished run',
 	description:
-		"Only the first run of each seed counts in each mode. A replay, a later run of a seed, changes no stat and no leaderboard, and the answer is the stats as they were. Each counted run also counts on the leaderboard of the reader's date: a solo run on `solo`, and a run that beat the CPU (`beatCpu`) on `vsCpu`. A vs CPU run that tied or lost counts on no board. A board keeps the best score of each player. Each counted run keeps the name of the account, which the leaderboards show.",
+		"Only the first run of each seed counts in each mode. A replay, a later run of a seed, changes no stat and no leaderboard, and the answer is the stats as they were. Each counted run also counts on the leaderboard of the reader's date: a solo run on `solo`, and a run that beat the CPU (`beatCpu`) on the `vsCpu` board of its level (`difficulty`). A vs CPU run that tied or lost, or that has no level, counts on no board. A board keeps the best score of each player. Each counted run keeps the name of the account, which the leaderboards show.",
 	middleware: [requireRole('user')] as const,
 	request: {
 		body: jsonRequest(NumbersResultSchema),
@@ -46,7 +46,7 @@ const getBoardRoute = createRoute({
 	tags: ['Numbers'],
 	summary: 'Get a leaderboard of a day',
 	description:
-		"The best score of each player on the board `mode` of the day `date`: the top 10 by score, then the reader when they are below them. Equal scores share a rank and list in the order that the players got them. A date more than one day ahead of the server's date is refused. A reader with no session gets the top 10, with no entry of their own.",
+		"The best score of each player on the board `mode` of the day `date`, at the level `difficulty` for `vsCpu`: the top 10 by score, then the reader when they are below them. Equal scores share a rank and list in the order that the players got them. A date more than one day ahead of the server's date is refused. A reader with no session gets the top 10, with no entry of their own.",
 	request: {
 		query: NumbersBoardQuerySchema,
 	},
@@ -69,9 +69,9 @@ numbersRoutes.openapi(recordResultRoute, async (c) => {
 })
 
 numbersRoutes.openapi(getBoardRoute, async (c) => {
-	const { date, mode } = c.req.valid('query')
+	const { date, mode, difficulty } = c.req.valid('query')
 
-	return c.json(await readNumbersBoard(c.get('user')?.id ?? null, date, mode), 200)
+	return c.json(await readNumbersBoard(c.get('user')?.id ?? null, date, mode, difficulty), 200)
 })
 
 export { numbersRoutes }
