@@ -1,6 +1,6 @@
 import { type Queryable, sql } from 'saga'
 import { db } from '../lib/db.js'
-import type { NumbersBoard } from '../lib/schemas.js'
+import type { NumbersBoard, NumbersBoardMode } from '../lib/schemas.js'
 
 /**
  * What every game keeps outside the documents of its users, for the reads
@@ -15,13 +15,10 @@ type Game = 'numbers'
 /** The rows that a leaderboard shows above the row of the reader. */
 const BOARD_SIZE = 10
 
-/**
- * The score of one run on the board `mode` of the day `date` (`YYYYMMDD`). The
- * game names its boards.
- */
+/** The score of one run on the board `mode` of the day `date` (`YYYYMMDD`). */
 type BoardScore = {
 	game: Game
-	mode: string
+	mode: NumbersBoardMode
 	date: string
 	userId: string
 	score: number
@@ -56,7 +53,7 @@ type BoardRow = { rank: number; name: string | null; score: number; you: boolean
  */
 export async function readBoard(
 	game: Game,
-	mode: string,
+	mode: NumbersBoardMode,
 	date: string,
 	userId: string | null,
 ): Promise<NumbersBoard> {

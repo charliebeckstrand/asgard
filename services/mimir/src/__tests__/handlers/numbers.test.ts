@@ -126,9 +126,7 @@ describe('numbers', () => {
 
 		await recordNumbersResult(USER, null, { ...run(4), seed: TODAY })
 
-		await recordNumbersResult(USER, null, { ...run(7, 'vsCpu'), beatCpu: true, difficulty: 'hard' })
-
-		await recordNumbersResult(USER, null, { ...run(9, 'vsCpu'), beatCpu: true, difficulty: 'easy' })
+		await recordNumbersResult(USER, null, { ...run(7, 'vsCpu'), beatCpu: true })
 
 		const result = (mode: string, score: number) => ({
 			game: 'numbers',
@@ -141,17 +139,8 @@ describe('numbers', () => {
 		expect(mockRecordBestScore.mock.calls).toEqual([
 			[transaction, result('solo', 20)],
 			[transaction, result('solo', 4)],
-			[transaction, result('vsCpu:hard', 7)],
-			[transaction, result('vsCpu:easy', 9)],
+			[transaction, result('vsCpu', 7)],
 		])
-	})
-
-	it('counts a win with no level in the stats, and on no leaderboard', async () => {
-		const stats = await recordNumbersResult(USER, null, { ...run(12, 'vsCpu'), beatCpu: true })
-
-		expect(stats.vsCpu).toMatchObject({ played: 1, winRate: 1 })
-
-		expect(mockRecordBestScore).not.toHaveBeenCalled()
 	})
 
 	it('keeps a vs CPU run that tied or lost off the leaderboard, and counts it in the stats', async () => {
@@ -231,25 +220,9 @@ describe('numbers', () => {
 
 		mockReadBoard.mockResolvedValue(board)
 
-		expect(await readNumbersBoard(USER, date, 'vsCpu', 'normal')).toBe(board)
+		expect(await readNumbersBoard(USER, date, 'vsCpu')).toBe(board)
 
-		expect(mockReadBoard).toHaveBeenCalledWith('numbers', 'vsCpu:normal', date, USER)
-	})
-
-	it('reads the vs CPU leaderboard with no level for an earlier app', async () => {
-		mockReadBoard.mockResolvedValue({ players: 0, entries: [] })
-
-		await readNumbersBoard(USER, TODAY, 'vsCpu')
-
-		expect(mockReadBoard).toHaveBeenCalledWith('numbers', 'vsCpu', TODAY, USER)
-	})
-
-	it('reads the solo leaderboard whatever the level', async () => {
-		mockReadBoard.mockResolvedValue({ players: 0, entries: [] })
-
-		await readNumbersBoard(USER, TODAY, 'solo', 'hard')
-
-		expect(mockReadBoard).toHaveBeenCalledWith('numbers', 'solo', TODAY, USER)
+		expect(mockReadBoard).toHaveBeenCalledWith('numbers', 'vsCpu', date, USER)
 	})
 
 	it('reads the leaderboard for a reader with no session', async () => {

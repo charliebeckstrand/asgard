@@ -589,7 +589,6 @@ describe('numbers', () => {
 		{ seed: 'K3X9Q2' },
 		{ today: '2026111' },
 		{ beatCpu: 'yes' },
-		{ difficulty: 'expert' },
 	])('refuses a result with %j', async (change) => {
 		const res = await app.request('/api/games/numbers/results', {
 			method: 'POST',
@@ -607,16 +606,15 @@ describe('numbers', () => {
 
 		mockReadNumbersBoard.mockResolvedValue(board)
 
-		const res = await app.request(
-			'/api/games/numbers/daily?date=20261116&mode=vsCpu&difficulty=hard',
-			{ headers: headers() },
-		)
+		const res = await app.request('/api/games/numbers/daily?date=20261116&mode=vsCpu', {
+			headers: headers(),
+		})
 
 		expect(res.status).toBe(200)
 
 		expect(await res.json()).toEqual(board)
 
-		expect(mockReadNumbersBoard).toHaveBeenCalledWith(USER_ID, '20261116', 'vsCpu', 'hard')
+		expect(mockReadNumbersBoard).toHaveBeenCalledWith(USER_ID, '20261116', 'vsCpu')
 	})
 
 	it.each([
@@ -625,7 +623,6 @@ describe('numbers', () => {
 		'?date=20261116&mode=group',
 		'?date=2026-11-16&mode=solo',
 		'?date=20261116&mode=daily',
-		'?date=20261116&mode=vsCpu&difficulty=expert',
 	])('refuses the leaderboard with %j', async (query) => {
 		const res = await app.request(`/api/games/numbers/daily${query}`, { headers: headers() })
 
@@ -647,7 +644,7 @@ describe('numbers', () => {
 
 		expect(await res.json()).toEqual(board)
 
-		expect(mockReadNumbersBoard).toHaveBeenCalledWith(null, '20261116', 'solo', undefined)
+		expect(mockReadNumbersBoard).toHaveBeenCalledWith(null, '20261116', 'solo')
 	})
 })
 

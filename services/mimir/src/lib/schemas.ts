@@ -419,13 +419,6 @@ const NumbersBoardModeSchema = z
 /** The board of a day that a run counts on. */
 export type NumbersBoardMode = z.infer<typeof NumbersBoardModeSchema>
 
-const NumbersDifficultySchema = z
-	.enum(['easy', 'normal', 'hard'], '`difficulty` must be `easy`, `normal`, or `hard`.')
-	.openapi({ description: 'The level of the CPU' })
-
-/** The level of the CPU of a vs CPU run. */
-export type NumbersDifficulty = z.infer<typeof NumbersDifficultySchema>
-
 /** A date as `YYYYMMDD`, in the field `field`. */
 function numbersDate(field: string) {
 	const message = `\`${field}\` must be a date as YYYYMMDD.`
@@ -465,11 +458,7 @@ export const NumbersResultSchema = z
 		today: NumbersDateSchema,
 		beatCpu: z.boolean('`beatCpu` must be true or false.').optional().openapi({
 			description:
-				'Whether a vs CPU run ended with more slots filled than the CPU. Only such a run counts on a vs CPU leaderboard. A solo run ignores it.',
-		}),
-		difficulty: NumbersDifficultySchema.optional().openapi({
-			description:
-				'Vs CPU only: the level of the CPU from the first placement of the run to its end. The app leaves it out when the level changed during the run. A run that beat the CPU counts on the vs CPU board of its level, and with no level on no board. A solo run ignores it.',
+				'Whether a vs CPU run ended with more slots filled than the CPU. Only such a run counts on the vs CPU leaderboard. A solo run ignores it.',
 		}),
 	})
 	.openapi('NumbersResult', {
@@ -535,10 +524,6 @@ export const NumbersBoardQuerySchema = z.object({
 		example: '20261116',
 	}),
 	mode: NumbersBoardModeSchema,
-	difficulty: NumbersDifficultySchema.optional().openapi({
-		description:
-			'Vs CPU only: the level of the board. A `vsCpu` board with no level is empty: it is for the apps from before the levels, until each app sends one. A `solo` board ignores it.',
-	}),
 })
 
 const NumbersBoardEntrySchema = z

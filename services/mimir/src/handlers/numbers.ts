@@ -3,7 +3,6 @@ import {
 	MAX_SCORE,
 	type NumbersBoard,
 	type NumbersBoardMode,
-	type NumbersDifficulty,
 	type NumbersMode,
 	type NumbersModeStats,
 	type NumbersResult,
@@ -108,26 +107,14 @@ export async function listNumbers(userId: string): Promise<StoredNumbers> {
 }
 
 /**
- * The key of a board in `game_results`: `solo`, or `vsCpu:` and the level for a
- * vs CPU board. A `vsCpu` board with no level has the key `vsCpu`, which no run
- * fills now.
+ * The leaderboard that a run counts on: `solo` for a solo run, and `vsCpu` for
+ * a run that beat the CPU. A vs CPU run that tied or lost counts on no
+ * leaderboard, and the answer is `null`.
  */
-function boardKey(mode: NumbersBoardMode, difficulty?: NumbersDifficulty): string {
-	return mode === 'vsCpu' && difficulty ? `vsCpu:${difficulty}` : mode
-}
+function boardOf(result: NumbersResult): NumbersBoardMode | null {
+	if (result.mode === 'vsCpu') return result.beatCpu ? 'vsCpu' : null
 
-/**
- * The key of the leaderboard that a run counts on: `solo` for a solo run, and
- * the vs CPU board of its level for a run that beat the CPU. A vs CPU run that
- * tied or lost, or that has no level, counts on no leaderboard, and the answer
- * is `null`.
- */
-function boardOf(result: NumbersResult): string | null {
-	if (result.mode === 'vsCpu') {
-		return result.beatCpu && result.difficulty ? boardKey('vsCpu', result.difficulty) : null
-	}
-
-	return boardKey('solo')
+	return 'solo'
 }
 
 /**
@@ -187,18 +174,16 @@ export async function recordNumbersResult(
 }
 
 /**
- * The leaderboard `mode` of the day `date`, at the level `difficulty` for a vs
- * CPU board, as the reader `userId` sees it, or as a reader with no session
- * with `null`. A date ahead of the date of every reader is refused, and an
- * earlier date has its board.
+ * The leaderboard `mode` of the day `date`, as the reader
+ * `userId` sees it, or as a reader with no session with `null`. A date ahead of
+ * the date of every reader is refused, and an earlier date has its board.
  */
 export function readNumbersBoard(
 	userId: string | null,
 	date: string,
 	mode: NumbersBoardMode,
-	difficulty?: NumbersDifficulty,
 ): Promise<NumbersBoard> {
 	checkNotAhead(date)
 
-	return readBoard('numbers', boardKey(mode, difficulty), date, userId)
+	return readBoard('numbers', mode, date, userId)
 }
