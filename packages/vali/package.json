@@ -34,7 +34,7 @@
 	},
 	"packageManager": "pnpm@12.29.0",
 	"dependencies": {
-		"@testcontainers/postgresql": "^12.2.2",
+		"@testcontainers/postgresql": "^12.2.3",
 		"vitest": "^5.1.2"
 	},
 	"devDependencies": {

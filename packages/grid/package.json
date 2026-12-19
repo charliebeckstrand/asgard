@@ -48,10 +48,10 @@
 	},
 	"packageManager": "pnpm@12.29.0",
 	"dependencies": {
-		"@hono/node-server": "^2.1.11",
+		"@hono/node-server": "^2.1.13",
 		"@hono/swagger-ui": "^0.6.3",
 		"@hono/zod-openapi": "^1.6.4",
-		"hono": "^5.0.0",
+		"hono": "^5.0.3",
 		"pino": "^10.4.0",
 		"skuld": "workspace:*",
 		"zod": "^4.6.7"
