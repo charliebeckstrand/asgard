@@ -13,4 +13,4 @@ allowBuilds:
 # testcontainers, through archiver and glob, pins an old cross-spawn with
 # Windows command-injection advisories. Test-only, but kept off the audit.
 overrides:
-  cross-spawn: ^7.1.2
+  cross-spawn: ^8.0.0
