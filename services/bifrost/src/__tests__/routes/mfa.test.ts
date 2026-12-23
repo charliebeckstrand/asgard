@@ -104,7 +104,7 @@ describe('MFA routes', () => {
 	] as const)('asks for the second step on %s %s', async (method, path, body) => {
 		mockFindSession.mockResolvedValue({ ...session, two_step: false })
 
-		mockGetFactors.mockResolvedValue({ passkeys: 1, totp: false, recovery_codes: 0 })
+		mockGetFactors.mockResolvedValue({ email: false, passkeys: 1, totp: false, recovery_codes: 0 })
 
 		const res = await app.request(path, {
 			method,
@@ -128,19 +128,35 @@ describe('MFA routes', () => {
 	it('shows your second factors and whether two-step sign-in is on', async () => {
 		mockFindSession.mockResolvedValue({ ...session, created_at: '2026-01-01T00:00:00.000Z' })
 
-		mockGetFactors.mockResolvedValueOnce({ passkeys: 0, totp: true, recovery_codes: 8 })
+		mockGetFactors.mockResolvedValueOnce({
+			email: false,
+			passkeys: 0,
+			totp: true,
+			recovery_codes: 8,
+		})
 
 		const res = await app.request('/auth/mfa', { headers })
 
 		expect(res.status).toBe(200)
 
-		expect(await res.json()).toEqual({ enabled: true, passkeys: 0, totp: true, recovery_codes: 8 })
+		expect(await res.json()).toEqual({
+			enabled: true,
+			email: false,
+			passkeys: 0,
+			totp: true,
+			recovery_codes: 8,
+		})
 
 		expect(res.headers.get('cache-control')).toBe('private, no-store')
 	})
 
 	it('reports two-step sign-in off when only recovery codes are left', async () => {
-		mockGetFactors.mockResolvedValueOnce({ passkeys: 0, totp: false, recovery_codes: 2 })
+		mockGetFactors.mockResolvedValueOnce({
+			email: false,
+			passkeys: 0,
+			totp: false,
+			recovery_codes: 2,
+		})
 
 		const res = await app.request('/auth/mfa', { headers })
 
@@ -186,7 +202,7 @@ describe('MFA routes', () => {
 	it('lets a user without a second factor turn on their first authenticator app', async () => {
 		mockFindSession.mockResolvedValue({ ...session, two_step: false })
 
-		mockGetFactors.mockResolvedValue({ passkeys: 0, totp: false, recovery_codes: 0 })
+		mockGetFactors.mockResolvedValue({ email: false, passkeys: 0, totp: false, recovery_codes: 0 })
 
 		const res = await app.request('/auth/mfa/totp', {
 			method: 'POST',

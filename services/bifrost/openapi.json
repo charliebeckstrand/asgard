@@ -28,7 +28,7 @@
 					},
 					"two_step": {
 						"type": "boolean",
-						"description": "Whether the session passed a second step: a passkey sign-in, or a passkey, app code or recovery code checked on it"
+						"description": "Whether the session passed a second step: a passkey sign-in, or an emailed code, passkey, app code or recovery code checked on it"
 					},
 					"user": {
 						"$ref": "#/components/schemas/User"
@@ -251,6 +251,19 @@
 			},
 			"SecondFactorRequest": {
 				"anyOf": [
+					{
+						"type": "object",
+						"properties": {
+							"email_code": {
+								"type": "string",
+								"maxLength": 16,
+								"description": "Code from the email"
+							}
+						},
+						"required": [
+							"email_code"
+						]
+					},
 					{
 						"type": "object",
 						"properties": {
@@ -505,6 +518,10 @@
 						"type": "boolean",
 						"description": "Whether sign-in takes a second step"
 					},
+					"email": {
+						"type": "boolean",
+						"description": "Whether a code emailed to the user is a second step. Always on for an admin"
+					},
 					"passkeys": {
 						"type": "integer"
 					},
@@ -519,6 +536,7 @@
 				},
 				"required": [
 					"enabled",
+					"email",
 					"passkeys",
 					"totp",
 					"recovery_codes"
@@ -1135,13 +1153,57 @@
 				}
 			}
 		},
+		"/auth/session/verify/email": {
+			"post": {
+				"tags": [
+					"Auth"
+				],
+				"summary": "Email a second-step code",
+				"description": "Emails the signed-in user a code for `/session/verify`. It works once, for ten minutes, on this session. A new code replaces the last one, at most once a minute.",
+				"responses": {
+					"204": {
+						"description": "Code sent"
+					},
+					"401": {
+						"description": "Not authenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Email codes are not on",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "A code was sent less than a minute ago, or too many emails today",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/auth/session/verify": {
 			"post": {
 				"tags": [
 					"Auth"
 				],
 				"summary": "Pass the second step",
-				"description": "Checks a passkey, authenticator code or recovery code of the signed-in user and marks the session as past its second step. The fifth wrong try ends the session. Past five wrong tries across all their sessions, a user gets one try every fifteen minutes.",
+				"description": "Checks an emailed code, passkey, authenticator code or recovery code of the signed-in user and marks the session as past its second step. The fifth wrong try ends the session. Past five wrong tries across all their sessions, a user gets one try every fifteen minutes.",
 				"requestBody": {
 					"required": true,
 					"content": {

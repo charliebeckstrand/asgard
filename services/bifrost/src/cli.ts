@@ -10,7 +10,7 @@ const messages = {
 	promoted: 'is now an admin. They sign in with two steps.',
 	demoted: 'is no longer an admin.',
 	reset:
-		'has no second factors now and is signed out. An admin gets the admin pages back after adding one.',
+		'has no passkeys, authenticator app or recovery codes now and is signed out. An admin signs in with an emailed code.',
 	not_found: 'has no account.',
 	unverified: 'has not verified their email. They must verify it before they can be an admin.',
 	no_second_factor:

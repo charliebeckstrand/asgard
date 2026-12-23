@@ -1,15 +1,19 @@
+import { randomInt } from 'node:crypto'
 import type { User } from 'skuld'
 import type { EmailLimits, EmailPurpose } from '../lib/email-token-repository.js'
 import { type Email, sendEmail } from '../lib/mailer.js'
-import { emailTokenRepository, userRepository } from '../lib/repositories.js'
-import { normalizeEmail } from '../lib/schemas.js'
+import { emailTokenRepository, mfaRepository, userRepository } from '../lib/repositories.js'
+import { normalizeEmail, type Session } from '../lib/schemas.js'
 import { hashNewPassword } from './credentials.js'
 import { AuthError } from './errors.js'
+import { secondFactorMethods } from './mfa.js'
 import { expiresIn, hashToken, randomToken } from './sessions.js'
 
 export const VERIFY_EMAIL_TTL_SECONDS = 24 * 60 * 60
 
 export const RESET_PASSWORD_TTL_SECONDS = 60 * 60
+
+export const EMAIL_CODE_TTL_SECONDS = 10 * 60
 
 /** The least time between two emails of one purpose to one user. */
 export const EMAIL_INTERVAL_SECONDS = 60
@@ -22,13 +26,30 @@ export const EMAIL_INTERVAL_SECONDS = 60
  * made-up addresses, so unverified ones get only half. No one address gets
  * more than five links, so no one can spend the rest on a few accounts.
  */
-export const LINK_LIMITS: EmailLimits = { total: 80, unverified: 50, recipient: 5 }
+export const LINK_LIMITS: EmailLimits = { kind: 'link', total: 80, unverified: 50, recipient: 5 }
 
 /**
  * The limits of notices about an account (a sign-in change, a deletion),
  * which only its signed-in owner can set off. They may use the whole quota.
  */
-export const NOTICE_LIMITS: EmailLimits = { total: 100, unverified: 100, recipient: 10 }
+export const NOTICE_LIMITS: EmailLimits = {
+	kind: 'notice',
+	total: 100,
+	unverified: 100,
+	recipient: 10,
+}
+
+/**
+ * The limits of second-step codes. Only someone who signed in to the account can
+ * ask for one, and an admin may have no other second step, so codes may use the
+ * whole quota. Twenty to one address is more than anyone signs in.
+ */
+export const CODE_LIMITS: EmailLimits = {
+	kind: 'code',
+	total: 100,
+	unverified: 100,
+	recipient: 20,
+}
 
 function tooManyEmails(): AuthError {
 	return new AuthError(
@@ -253,6 +274,56 @@ export async function sendAccountDeletedEmail(user: User): Promise<void> {
 		},
 		user.is_verified,
 	)
+}
+
+/**
+ * Emails the session's user a code that passes its second step. It works once,
+ * for ten minutes, on this session alone, and a new one replaces it.
+ */
+export async function sendEmailCode(session: Session): Promise<void> {
+	const { id, user } = session
+
+	if (!secondFactorMethods(await mfaRepository.getFactors(user.id)).includes('email')) {
+		throw new AuthError('no_second_factor', 'Email codes are not on for your account')
+	}
+
+	const code = randomInt(1_000_000).toString().padStart(6, '0')
+
+	const created = await emailTokenRepository.createCode(
+		id,
+		hashToken(code),
+		expiresIn(EMAIL_CODE_TTL_SECONDS),
+		{
+			interval: EMAIL_INTERVAL_SECONDS,
+			email: { to: user.email, verified: user.is_verified },
+			limits: CODE_LIMITS,
+		},
+	)
+
+	if (created === 'recently_sent') {
+		throw new AuthError('email_recently_sent', 'We just sent you an email. Try again in a minute.')
+	}
+
+	if (created === 'over_budget') throw tooManyEmails()
+
+	try {
+		await sendEmail({
+			to: user.email,
+			subject: 'Your sign-in code',
+			text: [
+				`Your sign-in code is ${code}.`,
+				'The code works for 10 minutes. If you did not try to sign in, someone else may have your password, so reset it.',
+			].join('\n\n'),
+		})
+	} catch (err) {
+		await emailTokenRepository.deleteCode(id)
+
+		throw err
+	}
+}
+
+export function deleteExpiredEmailCodes(): Promise<number> {
+	return emailTokenRepository.deleteExpiredCodes()
 }
 
 export function deleteExpiredEmailTokens(): Promise<number> {

@@ -78,7 +78,7 @@ export const SessionSchema = z
 		expires_at: TimestampSchema,
 		two_step: z.boolean().openapi({
 			description:
-				'Whether the session passed a second step: a passkey sign-in, or a passkey, app code or recovery code checked on it',
+				'Whether the session passed a second step: a passkey sign-in, or an emailed code, passkey, app code or recovery code checked on it',
 		}),
 		user: UserSchema,
 	})

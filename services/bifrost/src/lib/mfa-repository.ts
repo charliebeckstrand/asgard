@@ -2,6 +2,8 @@ import { type Db, type Queryable, type SqlFragment, sql } from 'saga'
 
 /** The second factors of a user. Recovery codes only count while another factor is on. */
 export interface Factors {
+	/** Whether a code can go to the user's email. Always on for an admin. */
+	email: boolean
 	passkeys: number
 	totp: boolean
 	recovery_codes: number
@@ -61,6 +63,9 @@ export function createMfaRepository(db: Db) {
 			return db.one<Factors>(
 				sql`
 					SELECT
+						EXISTS (
+							SELECT 1 FROM users WHERE id = ${userId} AND 'admin' = ANY(roles)
+						) AS email,
 						(SELECT count(*) FROM passkeys WHERE user_id = ${userId})::int AS passkeys,
 						EXISTS (
 							SELECT 1 FROM totp_secrets WHERE user_id = ${userId} AND confirmed_at IS NOT NULL

@@ -47,6 +47,16 @@ describe.skipIf(!dockerAvailable)('createMfaRepository (integration)', () => {
 		await testDb.reset()
 	})
 
+	it('gives an admin email codes, and no one else', async () => {
+		const userId = await insertUser()
+
+		expect(await mfa.getFactors(userId)).toMatchObject({ email: false })
+
+		await testDb.db.exec(sql`UPDATE users SET roles = '{user,admin}' WHERE id = ${userId}`)
+
+		expect(await mfa.getFactors(userId)).toMatchObject({ email: true })
+	})
+
 	describe('authenticator app', () => {
 		it('stays off until confirmed', async () => {
 			const userId = await insertUser()
@@ -55,7 +65,12 @@ describe.skipIf(!dockerAvailable)('createMfaRepository (integration)', () => {
 
 			expect(await mfa.getTotp(userId)).toEqual({ secret, last_step: 0, confirmed: false })
 
-			expect(await mfa.getFactors(userId)).toEqual({ passkeys: 0, totp: false, recovery_codes: 0 })
+			expect(await mfa.getFactors(userId)).toEqual({
+				email: false,
+				passkeys: 0,
+				totp: false,
+				recovery_codes: 0,
+			})
 
 			expect(await mfa.confirmTotp(userId, 100)).toBe(true)
 
@@ -133,7 +148,12 @@ describe.skipIf(!dockerAvailable)('createMfaRepository (integration)', () => {
 
 			expect(await mfa.deleteTotp(userId)).toBe('deleted')
 
-			expect(await mfa.getFactors(userId)).toEqual({ passkeys: 0, totp: false, recovery_codes: 0 })
+			expect(await mfa.getFactors(userId)).toEqual({
+				email: false,
+				passkeys: 0,
+				totp: false,
+				recovery_codes: 0,
+			})
 		})
 
 		it('keeps the recovery codes while a passkey is left', async () => {
@@ -152,7 +172,12 @@ describe.skipIf(!dockerAvailable)('createMfaRepository (integration)', () => {
 
 			expect(await mfa.deleteTotp(userId)).toBe('deleted')
 
-			expect(await mfa.getFactors(userId)).toEqual({ passkeys: 1, totp: false, recovery_codes: 1 })
+			expect(await mfa.getFactors(userId)).toEqual({
+				email: false,
+				passkeys: 1,
+				totp: false,
+				recovery_codes: 1,
+			})
 		})
 
 		it('reports not_found without a confirmed app', async () => {
@@ -322,7 +347,12 @@ describe.skipIf(!dockerAvailable)('createMfaRepository (integration)', () => {
 
 			expect(await resetSecondFactors(testDb.db, 'Dave@x.dev')).toBe('reset')
 
-			expect(await mfa.getFactors(adminId)).toEqual({ passkeys: 0, totp: false, recovery_codes: 0 })
+			expect(await mfa.getFactors(adminId)).toEqual({
+				email: true,
+				passkeys: 0,
+				totp: false,
+				recovery_codes: 0,
+			})
 
 			expect(await testDb.db.exec(sql`SELECT 1 FROM sessions WHERE user_id = ${adminId}`)).toBe(0)
 

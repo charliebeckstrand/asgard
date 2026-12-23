@@ -52,7 +52,7 @@ const headers = {
 	Origin: ORIGIN,
 }
 
-const noFactors = { passkeys: 0, totp: false, recovery_codes: 0 }
+const noFactors = { email: false, passkeys: 0, totp: false, recovery_codes: 0 }
 
 const appData = { places: [], visits: { states: ['Ohio'], countries: [] } }
 

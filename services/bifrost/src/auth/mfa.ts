@@ -4,10 +4,11 @@ import type { User } from 'skuld'
 import { reportEvent } from 'vidar/client'
 import { environment } from '../lib/env.js'
 import type { Factors } from '../lib/mfa-repository.js'
-import { mfaRepository, sessionRepository } from '../lib/repositories.js'
+import { emailTokenRepository, mfaRepository, sessionRepository } from '../lib/repositories.js'
 import type { Session } from '../lib/schemas.js'
 import { AuthError } from './errors.js'
 import { verifyPasskey } from './passkeys.js'
+import { hashToken } from './sessions.js'
 import {
 	base32Encode,
 	decryptSecret,
@@ -27,9 +28,10 @@ const FAILED_STEP_TTL_SECONDS = 24 * 60 * 60
 
 export const RECOVERY_CODE_COUNT = 10
 
-export type SecondFactorMethod = 'passkey' | 'totp' | 'recovery_code'
+export type SecondFactorMethod = 'email' | 'passkey' | 'totp' | 'recovery_code'
 
 export type SecondFactorProof =
+	| { email_code: string }
 	| { passkey: AuthenticationResponseJSON }
 	| { totp: string }
 	| { recovery_code: string }
@@ -37,6 +39,8 @@ export type SecondFactorProof =
 /** The methods that can finish a sign-in, or none when two-step sign-in is off. */
 export function secondFactorMethods(factors: Factors): SecondFactorMethod[] {
 	const methods: SecondFactorMethod[] = []
+
+	if (factors.email) methods.push('email')
 
 	if (factors.passkeys > 0) methods.push('passkey')
 
@@ -69,7 +73,7 @@ export async function verifySession(
 		throw new AuthError('too_many_steps', 'Too many wrong tries. Try again in 15 minutes')
 	}
 
-	if (await checkProof(userId, proof)) {
+	if (await checkProof(session, proof)) {
 		await mfaRepository.clearFailedSteps(userId)
 
 		await sessionRepository.passSecondStep(session.id)
@@ -90,7 +94,13 @@ export async function verifySession(
 	throw new AuthError('code_rejected', 'That code or passkey was not accepted')
 }
 
-async function checkProof(userId: string, proof: SecondFactorProof): Promise<boolean> {
+async function checkProof(session: Session, proof: SecondFactorProof): Promise<boolean> {
+	const userId = session.user.id
+
+	if ('email_code' in proof) {
+		return emailTokenRepository.useCode(session.id, hashToken(proof.email_code))
+	}
+
 	if ('passkey' in proof) {
 		return (await verifyPasskey(proof.passkey)) === userId
 	}

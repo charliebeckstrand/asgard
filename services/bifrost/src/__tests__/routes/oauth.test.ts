@@ -92,7 +92,7 @@ describe('OAuth routes', () => {
 
 		mockCompleteOAuth.mockResolvedValue({ kind: 'sign_in', userId: USER_ID, returnTo: '/users' })
 
-		mockGetFactors.mockResolvedValue({ passkeys: 0, totp: false, recovery_codes: 0 })
+		mockGetFactors.mockResolvedValue({ email: false, passkeys: 0, totp: false, recovery_codes: 0 })
 
 		mockCreateSession.mockResolvedValue({ token: 'session-token', session: {} as Session })
 	})
@@ -220,7 +220,12 @@ describe('OAuth routes', () => {
 			it('asks for the second step', async () => {
 				signedIn({ two_step: false })
 
-				mockGetFactors.mockResolvedValue({ passkeys: 1, totp: false, recovery_codes: 0 })
+				mockGetFactors.mockResolvedValue({
+					email: false,
+					passkeys: 1,
+					totp: false,
+					recovery_codes: 0,
+				})
 
 				const res = await app.request('/auth/oauth/google/start?link=1', {
 					headers: { ...viaApp, Cookie: '__Host-session=token' },
@@ -272,7 +277,12 @@ describe('OAuth routes', () => {
 		})
 
 		it('starts a one-step session when the user has a second factor', async () => {
-			mockGetFactors.mockResolvedValue({ passkeys: 1, totp: false, recovery_codes: 0 })
+			mockGetFactors.mockResolvedValue({
+				email: false,
+				passkeys: 1,
+				totp: false,
+				recovery_codes: 0,
+			})
 
 			const res = await callback('code=the-code&state=the-state')
 
@@ -387,7 +397,12 @@ describe('OAuth routes', () => {
 		it('asks for the second step to disconnect', async () => {
 			signedIn({ two_step: false })
 
-			mockGetFactors.mockResolvedValue({ passkeys: 1, totp: false, recovery_codes: 0 })
+			mockGetFactors.mockResolvedValue({
+				email: false,
+				passkeys: 1,
+				totp: false,
+				recovery_codes: 0,
+			})
 
 			const res = await app.request('/auth/oauth/identities/github', {
 				method: 'DELETE',
