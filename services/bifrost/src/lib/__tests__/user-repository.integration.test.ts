@@ -116,7 +116,14 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 
 	describe('setUserActive', () => {
 		it('updates is_active and refreshes updated_at', async () => {
-			const before = await insertNew('flip@example.com', 'h')
+			// Set on insert, because a trigger overwrites updated_at on every update.
+			const before = await testDb.db.one<Pick<User, 'id' | 'updated_at'>>(
+				sql`
+					INSERT INTO users (email, updated_at)
+					VALUES ('flip@example.com', now() - interval '1 minute')
+					RETURNING id, updated_at
+				`,
+			)
 
 			const after = await repo.setUserActive(before.id, false)
 
