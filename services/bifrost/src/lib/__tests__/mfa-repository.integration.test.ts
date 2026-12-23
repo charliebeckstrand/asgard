@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { sql } from 'saga'
 import { dockerAvailable } from 'vali/containers'
 import { promote, resetSecondFactors } from '../admins.js'
@@ -5,6 +6,7 @@ import type { MfaRepository } from '../mfa-repository.js'
 import { createMfaRepository } from '../mfa-repository.js'
 import type { PasskeyRepository } from '../passkey-repository.js'
 import { createPasskeyRepository } from '../passkey-repository.js'
+import { createSessionRepository } from '../session-repository.js'
 import type { UserRepository } from '../user-repository.js'
 import { createUserRepository } from '../user-repository.js'
 import { startTestDb, type TestDb } from './test-db.js'
@@ -47,7 +49,7 @@ describe.skipIf(!dockerAvailable)('createMfaRepository (integration)', () => {
 		await testDb.reset()
 	})
 
-	it('gives an admin email codes, and no one else', async () => {
+	it('gives an admin email codes that they did not turn on', async () => {
 		const userId = await insertUser()
 
 		expect(await mfa.getFactors(userId)).toMatchObject({ email: false })
@@ -188,25 +190,97 @@ describe.skipIf(!dockerAvailable)('createMfaRepository (integration)', () => {
 			expect(await mfa.deleteTotp(userId)).toBe('not_found')
 		})
 
-		it("keeps an admin's last factor, whichever kind it is", async () => {
+		it('lets an admin remove their last one, and keeps the recovery codes', async () => {
 			const adminId = await insertUser()
 
 			await addTotp(adminId)
 
 			await makeAdmin(adminId)
 
-			expect(await mfa.deleteTotp(adminId)).toBe('last_admin_factor')
-
-			await passkeys.insertPasskey(adminId, {
-				id: 'p1',
-				publicKey: new Uint8Array([1]),
-				counter: 0,
-				transports: [],
-			})
+			await mfa.replaceRecoveryCodes(adminId, ['a'])
 
 			expect(await mfa.deleteTotp(adminId)).toBe('deleted')
 
-			expect(await passkeys.deletePasskey('p1', adminId)).toBe('last_admin_factor')
+			expect(await mfa.getFactors(adminId)).toEqual({
+				email: true,
+				passkeys: 0,
+				totp: false,
+				recovery_codes: 1,
+			})
+		})
+	})
+
+	describe('setEmailCodes', () => {
+		const openSession = async (userId: string, twoStep: boolean) => {
+			const id = randomUUID()
+
+			await createSessionRepository(testDb.db).createSession(
+				id,
+				userId,
+				new Date(Date.now() + 60_000),
+				{
+					limit: 10,
+					twoStep,
+				},
+			)
+
+			return id
+		}
+
+		it('turns codes on for one user, and leaves their open sessions as they are', async () => {
+			const userId = await insertUser()
+
+			const other = await insertUser()
+
+			const id = await openSession(userId, false)
+
+			await mfa.setEmailCodes(userId, true)
+
+			expect(await mfa.getFactors(userId)).toMatchObject({ email: true })
+
+			expect(await mfa.getFactors(other)).toMatchObject({ email: false })
+
+			const session = await createSessionRepository(testDb.db).findSession(id)
+
+			expect(session?.pending).toBe(false)
+		})
+
+		it('ends only the waiting sessions when it turns codes off', async () => {
+			const userId = await insertUser()
+
+			await mfa.setEmailCodes(userId, true)
+
+			const passed = await openSession(userId, true)
+
+			await openSession(userId, false)
+
+			await mfa.setEmailCodes(userId, false)
+
+			const rows = await testDb.db.many(sql`SELECT id FROM sessions WHERE user_id = ${userId}`)
+
+			expect(rows).toEqual([{ id: passed }])
+
+			expect(await mfa.getFactors(userId)).toMatchObject({ email: false })
+		})
+
+		it('deletes the recovery codes when no other factor is left', async () => {
+			const alone = await insertUser()
+
+			const withApp = await insertUser()
+
+			await addTotp(withApp)
+
+			for (const userId of [alone, withApp]) {
+				await mfa.setEmailCodes(userId, true)
+
+				await mfa.replaceRecoveryCodes(userId, ['a'])
+
+				await mfa.setEmailCodes(userId, false)
+			}
+
+			expect(await mfa.getFactors(alone)).toMatchObject({ recovery_codes: 0 })
+
+			expect(await mfa.getFactors(withApp)).toMatchObject({ recovery_codes: 1 })
 		})
 	})
 
@@ -359,6 +433,16 @@ describe.skipIf(!dockerAvailable)('createMfaRepository (integration)', () => {
 			expect((await users.getUserById(adminId))?.roles).toEqual(['user', 'admin'])
 
 			expect(await mfa.getFactors(bystanderId)).toMatchObject({ totp: true })
+		})
+
+		it('turns off the emailed codes of a user who is not an admin', async () => {
+			const userId = await insertUser('fay@x.dev')
+
+			await mfa.setEmailCodes(userId, true)
+
+			await resetSecondFactors(testDb.db, 'fay@x.dev')
+
+			expect(await mfa.getFactors(userId)).toMatchObject({ email: false })
 		})
 
 		it('reports an unknown email on reset', async () => {

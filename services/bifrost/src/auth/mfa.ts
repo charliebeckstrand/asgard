@@ -192,10 +192,6 @@ export async function deleteTotp(userId: string): Promise<void> {
 	if (result === 'not_found') {
 		throw new AuthError('totp_not_found', 'No authenticator app is set up')
 	}
-
-	if (result === 'last_admin_factor') {
-		throw new AuthError('last_admin_factor', 'An admin must keep a passkey or an authenticator app')
-	}
 }
 
 export function deleteStaleFailedSteps(): Promise<number> {

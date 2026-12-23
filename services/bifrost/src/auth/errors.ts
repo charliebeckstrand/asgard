@@ -20,7 +20,6 @@ const AUTH_STATUS = {
 	identity_not_found: 404,
 	oauth_unavailable: 404,
 	email_verified: 409,
-	last_admin_factor: 409,
 	totp_exists: 409,
 	no_second_factor: 409,
 	last_sign_in: 409,

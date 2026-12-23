@@ -180,10 +180,6 @@ export async function deletePasskey(userId: string, id: string): Promise<void> {
 	if (result === 'not_found') {
 		throw new AuthError('passkey_not_found', 'Passkey not found')
 	}
-
-	if (result === 'last_admin_factor') {
-		throw new AuthError('last_admin_factor', 'An admin must keep a passkey or an authenticator app')
-	}
 }
 
 export function deleteExpiredChallenges(): Promise<number> {

@@ -30,6 +30,10 @@
 						"type": "boolean",
 						"description": "Whether the session passed a second step: a passkey sign-in, or an emailed code, passkey, app code or recovery code checked on it"
 					},
+					"pending": {
+						"type": "boolean",
+						"description": "Whether the session waits for its second step, because its user turned on emailed codes. Until it passes, other routes answer 403 with `second_step_required`"
+					},
 					"user": {
 						"$ref": "#/components/schemas/User"
 					}
@@ -39,6 +43,7 @@
 					"created_at",
 					"expires_at",
 					"two_step",
+					"pending",
 					"user"
 				]
 			},
@@ -239,6 +244,8 @@
 					"passkey_removed",
 					"authenticator_added",
 					"authenticator_removed",
+					"email_codes_on",
+					"email_codes_off",
 					"recovery_codes_created",
 					"account_connected",
 					"account_disconnected",
@@ -520,7 +527,7 @@
 					},
 					"email": {
 						"type": "boolean",
-						"description": "Whether a code emailed to the user is a second step. Always on for an admin"
+						"description": "Whether a code emailed to the user is a second step. Always on for an admin; others turn it on with `PUT /email`"
 					},
 					"passkeys": {
 						"type": "integer"
@@ -889,7 +896,7 @@
 					"Auth"
 				],
 				"summary": "Login with email and password",
-				"description": "Authenticates credentials, starts a one-step session and sets its cookie. A session the browser still holds is replaced. `/session/verify` takes the session past its second step.",
+				"description": "Authenticates credentials, starts a one-step session and sets its cookie. A session the browser still holds is replaced. `/session/verify` takes the session past its second step. For a user who turned on emailed codes, the session is `pending` until then.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -1042,7 +1049,7 @@
 					"Auth"
 				],
 				"summary": "Get current session",
-				"description": "Returns the current session and its user, or 401.",
+				"description": "Returns the current session and its user, or 401. A session that waits for its second step has `pending: true`.",
 				"responses": {
 					"200": {
 						"description": "Active session",
@@ -1723,7 +1730,7 @@
 					"Passkeys"
 				],
 				"summary": "Remove a passkey",
-				"description": "Needs a sign-in from the last ten minutes. An admin keeps at least one.",
+				"description": "Needs a sign-in from the last ten minutes. Recovery codes go with the last second factor.",
 				"parameters": [
 					{
 						"schema": {
@@ -1760,16 +1767,6 @@
 					},
 					"404": {
 						"description": "Passkey not found",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/Error"
-								}
-							}
-						}
-					},
-					"409": {
-						"description": "Last passkey of an admin",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1940,7 +1937,7 @@
 					"MFA"
 				],
 				"summary": "Remove the authenticator app",
-				"description": "Needs a sign-in from the last ten minutes. An admin keeps a passkey or an authenticator app.",
+				"description": "Needs a sign-in from the last ten minutes. Recovery codes go with the last second factor.",
 				"responses": {
 					"204": {
 						"description": "Authenticator app removed"
@@ -1974,9 +1971,65 @@
 								}
 							}
 						}
+					}
+				}
+			}
+		},
+		"/auth/mfa/email": {
+			"put": {
+				"tags": [
+					"MFA"
+				],
+				"summary": "Turn on emailed codes",
+				"description": "Needs a verified email and a sign-in from the last ten minutes. Each later sign-in with a password or a connected account then waits for a second step, in every app. Sessions that are already signed in stay so.",
+				"responses": {
+					"204": {
+						"description": "Emailed codes on"
 					},
-					"409": {
-						"description": "Last second factor of an admin",
+					"401": {
+						"description": "Not authenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Email not verified, or sign in again",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"MFA"
+				],
+				"summary": "Turn off emailed codes",
+				"description": "Needs the second step and a sign-in from the last ten minutes. An admin still gets codes. Recovery codes go with the last second factor.",
+				"responses": {
+					"204": {
+						"description": "Emailed codes off"
+					},
+					"401": {
+						"description": "Not authenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Second step needed, or sign in again",
 						"content": {
 							"application/json": {
 								"schema": {

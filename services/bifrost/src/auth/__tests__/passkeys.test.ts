@@ -289,13 +289,12 @@ describe('getPasskeys', () => {
 })
 
 describe('deletePasskey', () => {
-	it.each([
-		['not_found', 'passkey_not_found'],
-		['last_admin_factor', 'last_admin_factor'],
-	] as const)('turns %s into the %s error', async (result, code) => {
-		vi.mocked(passkeyRepository.deletePasskey).mockResolvedValue(result)
+	it('reports a passkey that is not there', async () => {
+		vi.mocked(passkeyRepository.deletePasskey).mockResolvedValue('not_found')
 
-		await expect(deletePasskey(USER_ID, 'credential-1')).rejects.toMatchObject({ code })
+		await expect(deletePasskey(USER_ID, 'credential-1')).rejects.toMatchObject({
+			code: 'passkey_not_found',
+		})
 	})
 
 	it("deletes only among the user's own passkeys", async () => {

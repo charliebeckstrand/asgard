@@ -105,8 +105,8 @@ export function session(): MiddlewareHandler<SessionEnv> {
 	}
 }
 
-/** The current session, or a 401. */
-export function requireSession(c: Context<SessionEnv>): Session {
+/** The current session, also one that waits for its second step, or a 401. */
+export function requireAnySession(c: Context<SessionEnv>): Session {
 	const current = c.get('session')
 
 	if (!current) {
@@ -116,9 +116,22 @@ export function requireSession(c: Context<SessionEnv>): Session {
 	return current
 }
 
+/** The current session, or a 401, or a 403 while it waits for its second step. */
+export function requireSession(c: Context<SessionEnv>): Session {
+	const current = requireAnySession(c)
+
+	if (current.pending) throw secondStepRequired()
+
+	return current
+}
+
+function secondStepRequired(): AuthError {
+	return new AuthError('second_step_required', 'Confirm that it is you with a second step')
+}
+
 /** Answers 401 without a session, before a route validates its body. */
 export const sessionRequired: MiddlewareHandler<SessionEnv> = async (c, next) => {
-	requireSession(c)
+	requireAnySession(c)
 
 	return next()
 }
@@ -165,7 +178,7 @@ async function confirmRecentSecondStep(current: Session, action: string): Promis
 		!current.two_step &&
 		secondFactorMethods(await mfaRepository.getFactors(current.user.id)).length > 0
 	) {
-		throw new AuthError('second_step_required', 'Confirm that it is you with a second step')
+		throw secondStepRequired()
 	}
 
 	if (Date.now() - new Date(current.created_at).getTime() > RECENT_SIGN_IN_SECONDS * 1000) {
@@ -193,7 +206,7 @@ export function requireRole(role: Role): MiddlewareHandler<SessionEnv> {
 		}
 
 		if (STEP_UP_ROLES.has(role) && !current.two_step) {
-			throw new AuthError('second_step_required', 'Confirm that it is you with a second step')
+			throw secondStepRequired()
 		}
 
 		return next()

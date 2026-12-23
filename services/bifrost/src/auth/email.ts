@@ -40,16 +40,19 @@ export const NOTICE_LIMITS: EmailLimits = {
 }
 
 /**
- * The limits of second-step codes. Only someone who signed in to the account can
- * ask for one, and an admin may have no other second step, so codes may use the
- * whole quota. Twenty to one address is more than anyone signs in.
+ * The limits of an admin's second-step codes. Only someone who signed in to the
+ * account can ask for one, and an admin may have no other second step, so their
+ * codes may use the whole quota. Twenty to one address is more than anyone signs in.
  */
-export const CODE_LIMITS: EmailLimits = {
+export const ADMIN_CODE_LIMITS: EmailLimits = {
 	kind: 'code',
 	total: 100,
 	unverified: 100,
 	recipient: 20,
 }
+
+/** Codes to other users leave the same room as links, for notices and admins. */
+export const CODE_LIMITS: EmailLimits = { ...ADMIN_CODE_LIMITS, total: LINK_LIMITS.total }
 
 function tooManyEmails(): AuthError {
 	return new AuthError(
@@ -296,7 +299,7 @@ export async function sendEmailCode(session: Session): Promise<void> {
 		{
 			interval: EMAIL_INTERVAL_SECONDS,
 			email: { to: user.email, verified: user.is_verified },
-			limits: CODE_LIMITS,
+			limits: user.roles.includes('admin') ? ADMIN_CODE_LIMITS : CODE_LIMITS,
 		},
 	)
 

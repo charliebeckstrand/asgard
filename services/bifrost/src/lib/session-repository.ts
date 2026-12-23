@@ -7,6 +7,7 @@ interface SessionRow {
 	created_at: string
 	expires_at: string
 	two_step: boolean
+	pending: boolean
 	user_id: string
 	email: string
 	name: string | null
@@ -18,7 +19,7 @@ interface SessionRow {
 }
 
 const selectSession = sql`
-	SELECT s.id, s.created_at, s.expires_at, s.two_step,
+	SELECT s.id, s.created_at, s.expires_at, s.two_step, s.pending,
 		u.id AS user_id, u.email, u.name, u.is_active, u.is_verified, u.roles,
 		u.created_at AS user_created_at, u.updated_at AS user_updated_at
 	FROM sessions s
@@ -31,6 +32,7 @@ function toSession(row: SessionRow): Session {
 		created_at: row.created_at,
 		expires_at: row.expires_at,
 		two_step: row.two_step,
+		pending: row.pending,
 		user: {
 			id: row.user_id,
 			email: row.email,
@@ -48,7 +50,8 @@ export function createSessionRepository(db: Db) {
 	return {
 		/**
 		 * Inserts the session, deletes `replacing` (the browser's previous session) and
-		 * keeps at most `limit` live sessions for the user, evicting the oldest.
+		 * keeps at most `limit` live sessions for the user, evicting the oldest. A
+		 * one-step session of a user who turned on emailed codes waits for its second step.
 		 */
 		async createSession(
 			id: string,
@@ -66,8 +69,9 @@ export function createSessionRepository(db: Db) {
 
 				await tx.exec(
 					sql`
-						INSERT INTO sessions (id, user_id, expires_at, two_step)
-						VALUES (${id}, ${userId}, ${expiresAt}, ${twoStep})
+						INSERT INTO sessions (id, user_id, expires_at, two_step, pending)
+						SELECT ${id}, id, ${expiresAt}, ${twoStep}, email_codes AND NOT ${twoStep}
+						FROM users WHERE id = ${userId}
 					`,
 				)
 
@@ -102,7 +106,9 @@ export function createSessionRepository(db: Db) {
 
 		/** Marks the session as past its second step, and clears its failed tries. */
 		async passSecondStep(id: string) {
-			await db.exec(sql`UPDATE sessions SET two_step = true, failed_steps = 0 WHERE id = ${id}`)
+			await db.exec(
+				sql`UPDATE sessions SET two_step = true, pending = false, failed_steps = 0 WHERE id = ${id}`,
+			)
 		},
 
 		/** Counts a wrong second step. The `limit`th ends the session; returns whether it did. */

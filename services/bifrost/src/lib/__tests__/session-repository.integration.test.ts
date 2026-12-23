@@ -79,6 +79,24 @@ describe.skipIf(!dockerAvailable)('createSessionRepository (integration)', () =>
 			expect((await sessions.findSession(id))?.two_step).toBe(true)
 		})
 
+		it('makes a one-step session wait when its user turned on emailed codes', async () => {
+			const userId = await insertUser()
+
+			await testDb.db.exec(sql`UPDATE users SET email_codes = true WHERE id = ${userId}`)
+
+			const waiting = await openSession(userId)
+
+			const passkey = await openSession(userId, { twoStep: true })
+
+			expect((await sessions.findSession(waiting))?.pending).toBe(true)
+
+			expect((await sessions.findSession(passkey))?.pending).toBe(false)
+
+			await sessions.passSecondStep(waiting)
+
+			expect(await sessions.findSession(waiting)).toMatchObject({ two_step: true, pending: false })
+		})
+
 		it('deletes the session it replaces', async () => {
 			const userId = await insertUser()
 

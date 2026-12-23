@@ -11,6 +11,7 @@ import type { EmailTokenRepository } from '../../lib/email-token-repository.js'
 import { type Email, sendEmail as send } from '../../lib/mailer.js'
 import * as repositories from '../../lib/repositories.js'
 import {
+	ADMIN_CODE_LIMITS,
 	CODE_LIMITS,
 	EMAIL_CODE_TTL_SECONDS,
 	EMAIL_INTERVAL_SECONDS,
@@ -296,6 +297,10 @@ describe('the daily email limits', () => {
 	it('keep room for notices that links can never spend', () => {
 		expect(NOTICE_LIMITS.total).toBeGreaterThan(LINK_LIMITS.total)
 	})
+
+	it('keep room for the codes of an admin that the codes of others can never spend', () => {
+		expect(ADMIN_CODE_LIMITS.total).toBeGreaterThan(CODE_LIMITS.total)
+	})
 })
 
 describe('sendEmailCode', () => {
@@ -321,6 +326,14 @@ describe('sendEmailCode', () => {
 			interval: EMAIL_INTERVAL_SECONDS,
 			email: { to: 'alice@example.com', verified: true },
 			limits: CODE_LIMITS,
+		})
+	})
+
+	it('counts the code of an admin against the limits of an admin', async () => {
+		await sendEmailCode(makeSession({ user: makeUser({ roles: ['user', 'admin'] }) }))
+
+		expect(emailTokenRepository.createCode.mock.calls[0]?.[3]).toMatchObject({
+			limits: ADMIN_CODE_LIMITS,
 		})
 	})
 

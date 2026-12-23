@@ -114,42 +114,16 @@ describe.skipIf(!dockerAvailable)('createPasskeyRepository (integration)', () =>
 			expect(await passkeys.findPasskey(id)).not.toBeNull()
 		})
 
-		it("keeps an admin's last passkey", async () => {
+		it('lets an admin delete their last passkey', async () => {
 			const adminId = await insertUser()
 
 			const id = await addPasskey(adminId)
-
-			await makeAdmin(adminId)
-
-			expect(await passkeys.deletePasskey(id, adminId)).toBe('last_admin_factor')
-
-			expect(await passkeys.findPasskey(id)).not.toBeNull()
-		})
-
-		it('lets an admin delete one passkey of several', async () => {
-			const adminId = await insertUser()
-
-			const id = await addPasskey(adminId)
-
-			await addPasskey(adminId)
 
 			await makeAdmin(adminId)
 
 			expect(await passkeys.deletePasskey(id, adminId)).toBe('deleted')
-		})
 
-		it('keeps one passkey when an admin deletes two at once', async () => {
-			const adminId = await insertUser()
-
-			const ids = [await addPasskey(adminId), await addPasskey(adminId)]
-
-			await makeAdmin(adminId)
-
-			const results = await Promise.all(ids.map((id) => passkeys.deletePasskey(id, adminId)))
-
-			expect(results.sort()).toEqual(['deleted', 'last_admin_factor'])
-
-			expect(await passkeys.getPasskeys(adminId)).toHaveLength(1)
+			expect(await passkeys.findPasskey(id)).toBeNull()
 		})
 
 		it('deletes the passkeys with their user', async () => {
@@ -210,12 +184,10 @@ describe.skipIf(!dockerAvailable)('createPasskeyRepository (integration)', () =>
 			return (await users.getUserById(userId))?.roles
 		}
 
-		it('promotes a user who has a passkey, and ends their sessions', async () => {
+		it('promotes a user, and ends their sessions', async () => {
 			const userId = await insertUser('alice@x.dev')
 
 			await verify(userId)
-
-			await addPasskey(userId)
 
 			await testDb.db.exec(
 				sql`INSERT INTO sessions (id, user_id, expires_at) VALUES ('s1', ${userId}, now() + interval '1 day')`,
@@ -235,8 +207,6 @@ describe.skipIf(!dockerAvailable)('createPasskeyRepository (integration)', () =>
 
 			await verify(userId)
 
-			await addPasskey(userId)
-
 			await promote(testDb.db, 'dan@x.dev')
 
 			await promote(testDb.db, 'dan@x.dev')
@@ -244,20 +214,8 @@ describe.skipIf(!dockerAvailable)('createPasskeyRepository (integration)', () =>
 			expect(await roles(userId)).toEqual(['user', 'admin'])
 		})
 
-		it("won't promote a user without a second factor", async () => {
-			const userId = await insertUser('bob@x.dev')
-
-			await verify(userId)
-
-			expect(await promote(testDb.db, 'bob@x.dev')).toBe('no_second_factor')
-
-			expect(await roles(userId)).toEqual(['user'])
-		})
-
 		it("won't promote a user who hasn't verified their email", async () => {
 			const userId = await insertUser('erin@x.dev')
-
-			await addPasskey(userId)
 
 			expect(await promote(testDb.db, 'erin@x.dev')).toBe('unverified')
 

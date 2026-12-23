@@ -2,7 +2,7 @@ import { type Db, type Queryable, type SqlFragment, sql } from 'saga'
 
 /** The second factors of a user. Recovery codes only count while another factor is on. */
 export interface Factors {
-	/** Whether a code can go to the user's email. Always on for an admin. */
+	/** Whether a code can go to the user's email. Always on for an admin; others turn it on. */
 	email: boolean
 	passkeys: number
 	totp: boolean
@@ -15,44 +15,44 @@ export interface StoredTotp {
 	confirmed: boolean
 }
 
-/** Passkeys plus a confirmed authenticator app. */
-export function countSecondFactors(q: Queryable, userId: string): Promise<number> {
+/** Whether emailed codes are on for the user: always for an admin, and for others once they turn them on. */
+const hasEmailCodes = (userId: string) =>
+	sql`EXISTS (SELECT 1 FROM users WHERE id = ${userId} AND (email_codes OR 'admin' = ANY(roles)))`
+
+/** Emailed codes, passkeys and a confirmed authenticator app. */
+function countSecondFactors(q: Queryable, userId: string): Promise<number> {
 	return q.val<number>(
 		sql`
 			SELECT
-				(SELECT count(*) FROM passkeys WHERE user_id = ${userId})::int
+				${hasEmailCodes(userId)}::int
+				+ (SELECT count(*) FROM passkeys WHERE user_id = ${userId})::int
 				+ (SELECT count(*) FROM totp_secrets WHERE user_id = ${userId} AND confirmed_at IS NOT NULL)::int
 		`,
 	)
 }
 
-/**
- * Runs `remove` when `owned` finds the factor, unless the user is an admin and it
- * is their last second factor. Recovery codes go with the last factor, since
- * two-step sign-in is then off.
- */
+/** Deletes the recovery codes of a user with no second factor left, since they only stand in for one. */
+async function deleteUnusedRecoveryCodes(tx: Queryable, userId: string): Promise<void> {
+	if ((await countSecondFactors(tx, userId)) > 0) return
+
+	await tx.exec(sql`DELETE FROM recovery_codes WHERE user_id = ${userId}`)
+}
+
+/** Runs `remove` when `owned` finds the factor. Recovery codes go with the last factor. */
 export async function removeSecondFactor(
 	tx: Queryable,
 	userId: string,
 	owned: SqlFragment,
 	remove: SqlFragment,
-): Promise<'deleted' | 'not_found' | 'last_admin_factor'> {
-	// Serializes removals for one user, so two can't both remove "not the last" factor.
-	const user = await tx.first<{ roles: string[] }>(
-		sql`SELECT roles FROM users WHERE id = ${userId} FOR UPDATE`,
-	)
+): Promise<'deleted' | 'not_found'> {
+	// Serializes removals for one user, so each counts what the last one left.
+	await tx.exec(sql`SELECT 1 FROM users WHERE id = ${userId} FOR UPDATE`)
 
 	if (!(await tx.first(owned))) return 'not_found'
 
-	const count = await countSecondFactors(tx, userId)
-
-	if (user?.roles.includes('admin') && count <= 1) return 'last_admin_factor'
-
 	await tx.exec(remove)
 
-	if (count <= 1) {
-		await tx.exec(sql`DELETE FROM recovery_codes WHERE user_id = ${userId}`)
-	}
+	await deleteUnusedRecoveryCodes(tx, userId)
 
 	return 'deleted'
 }
@@ -63,9 +63,7 @@ export function createMfaRepository(db: Db) {
 			return db.one<Factors>(
 				sql`
 					SELECT
-						EXISTS (
-							SELECT 1 FROM users WHERE id = ${userId} AND 'admin' = ANY(roles)
-						) AS email,
+						${hasEmailCodes(userId)} AS email,
 						(SELECT count(*) FROM passkeys WHERE user_id = ${userId})::int AS passkeys,
 						EXISTS (
 							SELECT 1 FROM totp_secrets WHERE user_id = ${userId} AND confirmed_at IS NOT NULL
@@ -144,7 +142,6 @@ export function createMfaRepository(db: Db) {
 			return updated > 0
 		},
 
-		/** Refuses to delete the last second factor of an admin. */
 		async deleteTotp(userId: string) {
 			const where = sql`WHERE user_id = ${userId} AND confirmed_at IS NOT NULL`
 
@@ -156,6 +153,22 @@ export function createMfaRepository(db: Db) {
 					sql`DELETE FROM totp_secrets ${where}`,
 				),
 			)
+		},
+
+		/**
+		 * Turns emailed codes on or off for the user. Off, it also ends their sessions
+		 * that wait for a second step, since none may be left to pass it with.
+		 */
+		async setEmailCodes(userId: string, on: boolean) {
+			await db.tx(async (tx) => {
+				await tx.exec(sql`UPDATE users SET email_codes = ${on} WHERE id = ${userId}`)
+
+				if (on) return
+
+				await tx.exec(sql`DELETE FROM sessions WHERE user_id = ${userId} AND pending`)
+
+				await deleteUnusedRecoveryCodes(tx, userId)
+			})
 		},
 
 		async replaceRecoveryCodes(userId: string, hashes: string[]) {
