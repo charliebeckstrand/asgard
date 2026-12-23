@@ -66,8 +66,7 @@ export function demote(db: Db, email: string): Promise<'demoted' | 'not_found'> 
 /**
  * Removes every second factor of the user, for one who lost them all, and ends
  * their sessions and pending sign-ins. They then sign in with the password
- * alone. An admin keeps the role, but the admin routes stay closed until they
- * add a new factor.
+ * alone. An admin keeps the role, and passes the second step with an emailed code.
  */
 export function resetSecondFactors(db: Db, email: string): Promise<'reset' | 'not_found'> {
 	return db.tx(async (tx) => {

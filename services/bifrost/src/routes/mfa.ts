@@ -22,6 +22,9 @@ import {
 const FactorsSchema = z
 	.object({
 		enabled: z.boolean().openapi({ description: 'Whether sign-in takes a second step' }),
+		email: z.boolean().openapi({
+			description: 'Whether a code emailed to the user is a second step. Always on for an admin',
+		}),
 		passkeys: z.number().int(),
 		totp: z.boolean().openapi({ description: 'Whether an authenticator app is on' }),
 		recovery_codes: z.number().int().openapi({ description: 'Unused recovery codes' }),

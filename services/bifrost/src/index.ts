@@ -6,6 +6,7 @@ import {
 	checkMfaKey,
 	deleteExpiredChallenges,
 	deleteExpiredDevices,
+	deleteExpiredEmailCodes,
 	deleteExpiredEmailTokens,
 	deleteExpiredOAuthStates,
 	deleteExpiredSessions,
@@ -59,6 +60,7 @@ const sweeps = {
 	'sign-up counts': deleteOldSignUps,
 	'failed second steps': deleteStaleFailedSteps,
 	'email links': deleteExpiredEmailTokens,
+	'email codes': deleteExpiredEmailCodes,
 	'email counts': deleteOldSentEmails,
 	activity: deleteOldActivity,
 }

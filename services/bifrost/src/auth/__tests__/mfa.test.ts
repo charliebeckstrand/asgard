@@ -35,6 +35,7 @@ import {
 	startTotpSetup,
 	verifySession,
 } from '../mfa.js'
+import { hashToken } from '../sessions.js'
 import { encryptSecret, totpCode, totpStep } from '../totp.js'
 
 const IP = '203.0.113.1'
@@ -49,6 +50,8 @@ const secret = Buffer.from('12345678901234567890')
 
 const mfaRepository = vi.mocked(repositories.mfaRepository)
 
+const emailTokenRepository = vi.mocked(repositories.emailTokenRepository)
+
 const sessionRepository = vi.mocked(repositories.sessionRepository)
 
 beforeEach(() => {
@@ -56,7 +59,12 @@ beforeEach(() => {
 
 	env.MFA_ENCRYPTION_KEY = KEY
 
-	mfaRepository.getFactors.mockResolvedValue({ passkeys: 0, totp: true, recovery_codes: 10 })
+	mfaRepository.getFactors.mockResolvedValue({
+		email: false,
+		passkeys: 0,
+		totp: true,
+		recovery_codes: 10,
+	})
 
 	mfaRepository.getTotp.mockResolvedValue({
 		secret: encryptSecret(secret, KEY),
@@ -83,11 +91,19 @@ beforeEach(() => {
 
 describe('secondFactorMethods', () => {
 	it.each([
-		[{ passkeys: 0, totp: false, recovery_codes: 0 }, []],
-		[{ passkeys: 0, totp: false, recovery_codes: 4 }, []],
-		[{ passkeys: 2, totp: false, recovery_codes: 0 }, ['passkey']],
-		[{ passkeys: 0, totp: true, recovery_codes: 1 }, ['totp', 'recovery_code']],
-		[{ passkeys: 1, totp: true, recovery_codes: 3 }, ['passkey', 'totp', 'recovery_code']],
+		[{ email: false, passkeys: 0, totp: false, recovery_codes: 0 }, []],
+		[{ email: false, passkeys: 0, totp: false, recovery_codes: 4 }, []],
+		[{ email: true, passkeys: 0, totp: false, recovery_codes: 0 }, ['email']],
+		[
+			{ email: true, passkeys: 1, totp: false, recovery_codes: 2 },
+			['email', 'passkey', 'recovery_code'],
+		],
+		[{ email: false, passkeys: 2, totp: false, recovery_codes: 0 }, ['passkey']],
+		[{ email: false, passkeys: 0, totp: true, recovery_codes: 1 }, ['totp', 'recovery_code']],
+		[
+			{ email: false, passkeys: 1, totp: true, recovery_codes: 3 },
+			['passkey', 'totp', 'recovery_code'],
+		],
 	])('offers %o as %o', (factors, methods) => {
 		expect(secondFactorMethods(factors)).toEqual(methods)
 	})
@@ -204,6 +220,26 @@ describe('verifySession', () => {
 		).rejects.toMatchObject({ code: 'code_rejected' })
 	})
 
+	it('passes the session with its emailed code', async () => {
+		emailTokenRepository.useCode.mockResolvedValueOnce(true)
+
+		await verifySession(session, { email_code: '012345' }, IP)
+
+		expect(emailTokenRepository.useCode).toHaveBeenCalledWith('session-1', hashToken('012345'))
+
+		expect(sessionRepository.passSecondStep).toHaveBeenCalledWith('session-1')
+	})
+
+	it('counts a wrong emailed code against the session', async () => {
+		emailTokenRepository.useCode.mockResolvedValueOnce(false)
+
+		await expect(verifySession(session, { email_code: '000000' }, IP)).rejects.toMatchObject({
+			code: 'code_rejected',
+		})
+
+		expect(sessionRepository.failSecondStep).toHaveBeenCalledWith('session-1', MAX_FAILED_STEPS)
+	})
+
 	it('uses a recovery code whatever its case and dashes', async () => {
 		await verifySession(session, { recovery_code: 'ABCDE-FGHJK' }, IP)
 
@@ -255,7 +291,12 @@ describe('verifySession', () => {
 	})
 
 	it('refuses a user without a second factor', async () => {
-		mfaRepository.getFactors.mockResolvedValueOnce({ passkeys: 0, totp: false, recovery_codes: 0 })
+		mfaRepository.getFactors.mockResolvedValueOnce({
+			email: false,
+			passkeys: 0,
+			totp: false,
+			recovery_codes: 0,
+		})
 
 		await expect(verifySession(session, { totp: '123456' }, IP)).rejects.toMatchObject({
 			code: 'no_second_factor',
@@ -363,7 +404,12 @@ describe('generateRecoveryCodes', () => {
 	})
 
 	it('refuses without a second factor', async () => {
-		mfaRepository.getFactors.mockResolvedValueOnce({ passkeys: 0, totp: false, recovery_codes: 0 })
+		mfaRepository.getFactors.mockResolvedValueOnce({
+			email: false,
+			passkeys: 0,
+			totp: false,
+			recovery_codes: 0,
+		})
 
 		await expect(generateRecoveryCodes(USER_ID)).rejects.toMatchObject({
 			code: 'no_second_factor',

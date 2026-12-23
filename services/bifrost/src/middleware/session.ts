@@ -181,8 +181,8 @@ const STEP_UP_ROLES: ReadonlySet<Role> = new Set(['admin'])
 /**
  * Lets only a user with `role` through. For a role in `STEP_UP_ROLES`, the
  * session must also have passed the second step. Unlike {@link authorizeSignInChange},
- * it has no pass for a user without a second factor: after `reset-mfa`, the
- * admin adds a new one, which passes the step.
+ * it has no pass for a user without a second factor: an admin always has email
+ * codes.
  */
 export function requireRole(role: Role): MiddlewareHandler<SessionEnv> {
 	return async (c, next) => {

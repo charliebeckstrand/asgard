@@ -1,14 +1,17 @@
-import { type Db, type Queryable, sql } from 'saga'
+import { type Db, type Queryable, type SqlFragment, sql } from 'saga'
 
 export type EmailPurpose = 'verify_email' | 'reset_password'
 
-/** The most emails that can go out in a day. */
+type EmailKind = 'link' | 'notice' | 'code'
+
+/** The most emails that can have gone out in a day for one of `kind` to still go. */
 export interface EmailLimits {
-	/** To all addresses. */
+	kind: EmailKind
+	/** Of any kind, to all addresses. */
 	total: number
-	/** To addresses no one has proven are theirs. */
+	/** Of any kind, to addresses no one has proven are theirs. */
 	unverified: number
-	/** To any one address. */
+	/** Of `kind`, to any one address. */
 	recipient: number
 }
 
@@ -33,7 +36,7 @@ async function countSent(
 			SELECT
 				count(*)::int AS total,
 				count(*) FILTER (WHERE NOT verified)::int AS unverified,
-				count(*) FILTER (WHERE recipient = ${to})::int AS recipient
+				count(*) FILTER (WHERE recipient = ${to} AND kind = ${limits.kind})::int AS recipient
 			FROM sent_emails
 			WHERE sent_at > now() - interval '1 day'
 		`,
@@ -47,58 +50,113 @@ async function countSent(
 		return false
 	}
 
-	await tx.exec(sql`INSERT INTO sent_emails (recipient, verified) VALUES (${to}, ${verified})`)
+	await tx.exec(
+		sql`INSERT INTO sent_emails (recipient, verified, kind) VALUES (${to}, ${verified}, ${limits.kind})`,
+	)
 
 	return true
+}
+
+interface SendOptions {
+	/** The least seconds since the last one. */
+	interval: number
+	email: { to: string; verified: boolean }
+	limits: EmailLimits
+}
+
+/**
+ * Runs `store` and counts the email that carries what it stores against
+ * `limits`. Stores and counts nothing when `recent` finds one that is less than
+ * `interval` seconds old (`recently_sent`), or when the email would pass a limit
+ * (`over_budget`).
+ */
+function storeAndCount(
+	db: Db,
+	recent: SqlFragment,
+	store: SqlFragment,
+	{ interval, email, limits }: SendOptions,
+) {
+	return db.tx(async (tx) => {
+		// Taken before the checks, so two emails can't both pass them.
+		await lockSentEmails(tx)
+
+		const sent = await tx.first(
+			sql`${recent} AND created_at > now() - make_interval(secs => ${interval})`,
+		)
+
+		if (sent) return 'recently_sent' as const
+
+		if (!(await countSent(tx, email.to, email.verified, limits))) return 'over_budget' as const
+
+		await tx.exec(store)
+
+		return 'created' as const
+	})
 }
 
 export function createEmailTokenRepository(db: Db) {
 	return {
 		/**
 		 * Stores a link for the user, replacing their live link of the same purpose,
-		 * and counts the email that carries it against `limits`. Stores and counts
-		 * nothing when that link is less than `interval` seconds old
-		 * (`recently_sent`), or when the email would pass a limit (`over_budget`).
+		 * unless {@link storeAndCount} refuses it.
 		 */
 		async createToken(
 			id: string,
 			userId: string,
 			purpose: EmailPurpose,
 			expiresAt: Date,
-			{
-				interval,
-				email,
-				limits,
-			}: { interval: number; email: { to: string; verified: boolean }; limits: EmailLimits },
+			options: SendOptions,
 		) {
-			return db.tx(async (tx) => {
-				// Taken before the checks, so two links can't both pass them.
-				await lockSentEmails(tx)
+			return storeAndCount(
+				db,
+				sql`SELECT 1 FROM email_tokens WHERE user_id = ${userId} AND purpose = ${purpose}`,
+				sql`
+					INSERT INTO email_tokens (id, user_id, purpose, expires_at)
+					VALUES (${id}, ${userId}, ${purpose}, ${expiresAt})
+					ON CONFLICT (user_id, purpose) DO UPDATE
+					SET id = EXCLUDED.id, created_at = now(), expires_at = EXCLUDED.expires_at
+				`,
+				options,
+			)
+		},
 
-				const recent = await tx.first(
-					sql`
-						SELECT 1 FROM email_tokens
-						WHERE user_id = ${userId} AND purpose = ${purpose}
-						AND created_at > now() - make_interval(secs => ${interval})
-					`,
-				)
+		/**
+		 * Stores a second-step code for the session, replacing its live one, unless
+		 * {@link storeAndCount} refuses it.
+		 */
+		async createCode(sessionId: string, hash: string, expiresAt: Date, options: SendOptions) {
+			return storeAndCount(
+				db,
+				sql`SELECT 1 FROM email_codes WHERE session_id = ${sessionId}`,
+				sql`
+					INSERT INTO email_codes (session_id, code_hash, expires_at)
+					VALUES (${sessionId}, ${hash}, ${expiresAt})
+					ON CONFLICT (session_id) DO UPDATE
+					SET code_hash = EXCLUDED.code_hash, created_at = now(), expires_at = EXCLUDED.expires_at
+				`,
+				options,
+			)
+		},
 
-				if (recent) return 'recently_sent' as const
+		/** Uses the live code of the session. Returns false when `hash` is not it. */
+		async useCode(sessionId: string, hash: string) {
+			const deleted = await db.exec(
+				sql`
+					DELETE FROM email_codes
+					WHERE session_id = ${sessionId} AND code_hash = ${hash} AND expires_at > now()
+				`,
+			)
 
-				if (!(await countSent(tx, email.to, email.verified, limits))) return 'over_budget' as const
+			return deleted > 0
+		},
 
-				// Replaces the user's live link of this purpose.
-				await tx.exec(
-					sql`
-						INSERT INTO email_tokens (id, user_id, purpose, expires_at)
-						VALUES (${id}, ${userId}, ${purpose}, ${expiresAt})
-						ON CONFLICT (user_id, purpose) DO UPDATE
-						SET id = EXCLUDED.id, created_at = now(), expires_at = EXCLUDED.expires_at
-					`,
-				)
+		/** Forgets the code of a session whose email failed, so another can go at once. */
+		async deleteCode(sessionId: string) {
+			await db.exec(sql`DELETE FROM email_codes WHERE session_id = ${sessionId}`)
+		},
 
-				return 'created' as const
-			})
+		async deleteExpiredCodes() {
+			return db.exec(sql`DELETE FROM email_codes WHERE expires_at <= now()`)
 		},
 
 		/**

@@ -172,6 +172,7 @@ describe('Sign-in routes', () => {
 
 		it('starts a one-step session when the user has a second factor', async () => {
 			vi.mocked(mfaRepository.getFactors).mockResolvedValueOnce({
+				email: false,
 				passkeys: 1,
 				totp: true,
 				recovery_codes: 10,
@@ -269,6 +270,28 @@ describe('Sign-in routes', () => {
 		})
 	})
 
+	describe('POST /auth/session/verify/email', () => {
+		const request = (headers: Record<string, string> = cookie()) =>
+			app.request('/auth/session/verify/email', {
+				method: 'POST',
+				headers: { Origin: ORIGIN, ...headers },
+			})
+
+		it('emails the session a code', async () => {
+			vi.mocked(auth.sendEmailCode).mockResolvedValueOnce()
+
+			expect((await request()).status).toBe(204)
+
+			expect(auth.sendEmailCode).toHaveBeenCalledWith(session)
+		})
+
+		it('returns 401 without a session', async () => {
+			expect((await request({})).status).toBe(401)
+
+			expect(auth.sendEmailCode).not.toHaveBeenCalled()
+		})
+	})
+
 	describe('POST /auth/session/verify', () => {
 		function verify(body: unknown, headers: Record<string, string> = cookie()) {
 			return app.request('/auth/session/verify', {
@@ -289,6 +312,16 @@ describe('Sign-in routes', () => {
 			expect(await res.json()).toEqual({ ...session, two_step: true })
 
 			expect(auth.verifySession).toHaveBeenCalledWith(session, { totp: '123456' }, '203.0.113.7')
+		})
+
+		it('accepts an emailed code', async () => {
+			expect((await verify({ email_code: '012345' })).status).toBe(200)
+
+			expect(auth.verifySession).toHaveBeenCalledWith(
+				session,
+				{ email_code: '012345' },
+				expect.any(String),
+			)
 		})
 
 		it('accepts a recovery code', async () => {

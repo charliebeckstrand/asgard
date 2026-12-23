@@ -5,12 +5,14 @@ vi.mock('../../lib/mailer.js')
 vi.mock('../../lib/breached-passwords.js')
 
 import { verify } from '@node-rs/argon2'
-import { makeUser, USER_ID } from '../../__tests__/fixtures.js'
+import { makeSession, makeUser, USER_ID } from '../../__tests__/fixtures.js'
 import { isBreachedPassword } from '../../lib/breached-passwords.js'
 import type { EmailTokenRepository } from '../../lib/email-token-repository.js'
 import { type Email, sendEmail as send } from '../../lib/mailer.js'
 import * as repositories from '../../lib/repositories.js'
 import {
+	CODE_LIMITS,
+	EMAIL_CODE_TTL_SECONDS,
 	EMAIL_INTERVAL_SECONDS,
 	LINK_LIMITS,
 	NOTICE_LIMITS,
@@ -19,6 +21,7 @@ import {
 	resetPassword,
 	sendAccountDeletedEmail,
 	sendAccountExistsEmail,
+	sendEmailCode,
 	sendSecurityNotice,
 	sendVerificationEmail,
 	VERIFY_EMAIL_TTL_SECONDS,
@@ -31,6 +34,8 @@ const ORIGIN = 'https://places.example.com'
 
 const emailTokenRepository = vi.mocked(repositories.emailTokenRepository)
 
+const mfaRepository = vi.mocked(repositories.mfaRepository)
+
 const userRepository = vi.mocked(repositories.userRepository)
 
 const sendEmail = vi.mocked(send)
@@ -39,6 +44,15 @@ beforeEach(() => {
 	vi.resetAllMocks()
 
 	emailTokenRepository.createToken.mockResolvedValue('created')
+
+	emailTokenRepository.createCode.mockResolvedValue('created')
+
+	mfaRepository.getFactors.mockResolvedValue({
+		email: true,
+		passkeys: 0,
+		totp: false,
+		recovery_codes: 0,
+	})
 
 	emailTokenRepository.verifyEmail.mockResolvedValue('user-1')
 
@@ -281,6 +295,67 @@ describe('sendAccountExistsEmail', () => {
 describe('the daily email limits', () => {
 	it('keep room for notices that links can never spend', () => {
 		expect(NOTICE_LIMITS.total).toBeGreaterThan(LINK_LIMITS.total)
+	})
+})
+
+describe('sendEmailCode', () => {
+	const session = makeSession()
+
+	it('emails a six-digit code and stores its hash for the session', async () => {
+		await sendEmailCode(session)
+
+		const [email] = sendEmail.mock.calls[0] as [Email]
+
+		expect(email).toMatchObject({ to: 'alice@example.com', subject: 'Your sign-in code' })
+
+		const code = email.text.match(/\b\d{6}\b/)?.[0] as string
+
+		const [sessionId, hash, expiresAt, options] = emailTokenRepository.createCode.mock
+			.calls[0] as Parameters<EmailTokenRepository['createCode']>
+
+		expect([sessionId, hash]).toEqual([session.id, hashToken(code)])
+
+		expect(expiresAt.getTime()).toBeCloseTo(Date.now() + EMAIL_CODE_TTL_SECONDS * 1000, -4)
+
+		expect(options).toEqual({
+			interval: EMAIL_INTERVAL_SECONDS,
+			email: { to: 'alice@example.com', verified: true },
+			limits: CODE_LIMITS,
+		})
+	})
+
+	it('refuses a user whose second step is not email', async () => {
+		mfaRepository.getFactors.mockResolvedValue({
+			email: false,
+			passkeys: 0,
+			totp: true,
+			recovery_codes: 0,
+		})
+
+		await expect(sendEmailCode(session)).rejects.toMatchObject({ code: 'no_second_factor' })
+
+		expect(emailTokenRepository.createCode).not.toHaveBeenCalled()
+
+		expect(sendEmail).not.toHaveBeenCalled()
+	})
+
+	it.each([
+		['recently_sent', 'email_recently_sent'],
+		['over_budget', 'too_many_emails'],
+	] as const)('sends nothing when the code is %s', async (created, code) => {
+		emailTokenRepository.createCode.mockResolvedValue(created)
+
+		await expect(sendEmailCode(session)).rejects.toMatchObject({ code, status: 429 })
+
+		expect(sendEmail).not.toHaveBeenCalled()
+	})
+
+	it('forgets the code when the email fails, so another can go at once', async () => {
+		sendEmail.mockRejectedValue(new Error('mail down'))
+
+		await expect(sendEmailCode(session)).rejects.toThrow('mail down')
+
+		expect(emailTokenRepository.deleteCode).toHaveBeenCalledWith(session.id)
 	})
 })
 

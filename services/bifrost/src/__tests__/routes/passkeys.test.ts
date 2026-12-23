@@ -108,7 +108,7 @@ describe('Passkeys routes', () => {
 	] as const)('asks for the second step on %s %s', async (method, path, body) => {
 		mockFindSession.mockResolvedValue({ ...session, two_step: false })
 
-		mockGetFactors.mockResolvedValue({ passkeys: 1, totp: false, recovery_codes: 0 })
+		mockGetFactors.mockResolvedValue({ email: false, passkeys: 1, totp: false, recovery_codes: 0 })
 
 		const res = await app.request(path, {
 			method,
@@ -137,7 +137,7 @@ describe('Passkeys routes', () => {
 			user: { ...session.user, is_verified: false },
 		})
 
-		mockGetFactors.mockResolvedValue({ passkeys: 0, totp: false, recovery_codes: 0 })
+		mockGetFactors.mockResolvedValue({ email: false, passkeys: 0, totp: false, recovery_codes: 0 })
 
 		const res = await app.request(path, {
 			method,
@@ -159,7 +159,7 @@ describe('Passkeys routes', () => {
 	it('lets a user without a second factor add their first passkey, which passes the step', async () => {
 		mockFindSession.mockResolvedValue({ ...session, two_step: false })
 
-		mockGetFactors.mockResolvedValue({ passkeys: 0, totp: false, recovery_codes: 0 })
+		mockGetFactors.mockResolvedValue({ email: false, passkeys: 0, totp: false, recovery_codes: 0 })
 
 		mockRegisterPasskey.mockResolvedValueOnce(passkey)
 

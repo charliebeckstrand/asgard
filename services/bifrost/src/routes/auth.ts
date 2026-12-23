@@ -16,6 +16,7 @@ import {
 	resetPassword,
 	type SecondFactorProof,
 	sendAccountExistsEmail,
+	sendEmailCode,
 	sendVerificationEmail,
 	turnstileSiteKey,
 	verifyEmail,
@@ -87,6 +88,9 @@ const NewPasswordRequestSchema = z
 
 const SecondFactorRequestSchema = z
 	.union([
+		z.object({
+			email_code: z.string().max(16).openapi({ description: 'Code from the email' }),
+		}),
 		z.object({
 			totp: z.string().max(16).openapi({ description: 'Code from the authenticator app' }),
 		}),
@@ -202,13 +206,28 @@ const verifyOptionsRoute = createRoute({
 	},
 })
 
+const verifyEmailCodeRoute = createRoute({
+	method: 'post',
+	path: '/session/verify/email',
+	tags: ['Auth'],
+	summary: 'Email a second-step code',
+	description:
+		'Emails the signed-in user a code for `/session/verify`. It works once, for ten minutes, on this session. A new code replaces the last one, at most once a minute.',
+	responses: {
+		204: { description: 'Code sent' },
+		401: errorResponse('Not authenticated'),
+		409: errorResponse('Email codes are not on'),
+		429: errorResponse('A code was sent less than a minute ago, or too many emails today'),
+	},
+})
+
 const verifyRoute = createRoute({
 	method: 'post',
 	path: '/session/verify',
 	tags: ['Auth'],
 	summary: 'Pass the second step',
 	description:
-		'Checks a passkey, authenticator code or recovery code of the signed-in user and marks the session as past its second step. The fifth wrong try ends the session. Past five wrong tries across all their sessions, a user gets one try every fifteen minutes.',
+		'Checks an emailed code, passkey, authenticator code or recovery code of the signed-in user and marks the session as past its second step. The fifth wrong try ends the session. Past five wrong tries across all their sessions, a user gets one try every fifteen minutes.',
 	request: {
 		body: jsonRequest(SecondFactorRequestSchema),
 	},
@@ -369,6 +388,11 @@ export const authRoutes = createRouter<SessionEnv>()
 		const current = requireSession(c)
 
 		return c.json(await createSecondFactorOptions(current.user.id), 200)
+	})
+	.openapi(verifyEmailCodeRoute, async (c) => {
+		await sendEmailCode(requireSession(c))
+
+		return c.body(null, 204)
 	})
 	.openapi(verifyRoute, async (c) => {
 		const current = requireSession(c)

@@ -1,6 +1,6 @@
 import { sql } from 'saga'
 import { dockerAvailable } from 'vali/containers'
-import type { EmailTokenRepository } from '../email-token-repository.js'
+import type { EmailLimits, EmailTokenRepository } from '../email-token-repository.js'
 import { createEmailTokenRepository } from '../email-token-repository.js'
 import type { UserRepository } from '../user-repository.js'
 import { createUserRepository } from '../user-repository.js'
@@ -31,8 +31,8 @@ async function tokenIds(userId: string) {
 const link = {
 	interval: 60,
 	email: { to: 'alice@example.com', verified: true },
-	limits: { total: 100, unverified: 50, recipient: 10 },
-}
+	limits: { kind: 'link', total: 100, unverified: 50, recipient: 10 },
+} as const
 
 describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', () => {
 	beforeAll(async () => {
@@ -284,8 +284,72 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 		expect(await tokenIds(userId)).toEqual(['t2'])
 	})
 
+	describe('codes', () => {
+		const code = { ...link, limits: { ...link.limits, kind: 'code' } } as const
+
+		beforeEach(async () => {
+			const userId = await insertUser()
+
+			for (const id of ['s1', 's2']) {
+				await testDb.db.exec(
+					sql`INSERT INTO sessions (id, user_id, expires_at) VALUES (${id}, ${userId}, now() + interval '1 day')`,
+				)
+			}
+		})
+
+		it('work once, on their own session', async () => {
+			expect(await tokens.createCode('s1', 'h1', inAnHour(), code)).toBe('created')
+
+			expect(await tokens.useCode('s2', 'h1')).toBe(false)
+
+			expect(await tokens.useCode('s1', 'wrong')).toBe(false)
+
+			expect(await tokens.useCode('s1', 'h1')).toBe(true)
+
+			expect(await tokens.useCode('s1', 'h1')).toBe(false)
+		})
+
+		it('stop working when they expire', async () => {
+			await tokens.createCode('s1', 'h1', new Date(Date.now() - 1000), code)
+
+			expect(await tokens.useCode('s1', 'h1')).toBe(false)
+
+			expect(await tokens.deleteExpiredCodes()).toBe(1)
+		})
+
+		it('are replaced by a new one after the interval, and not before', async () => {
+			await tokens.createCode('s1', 'h1', inAnHour(), code)
+
+			expect(await tokens.createCode('s1', 'h2', inAnHour(), code)).toBe('recently_sent')
+
+			await testDb.db.exec(sql`UPDATE email_codes SET created_at = now() - interval '2 minutes'`)
+
+			expect(await tokens.createCode('s1', 'h3', inAnHour(), code)).toBe('created')
+
+			expect(await tokens.useCode('s1', 'h1')).toBe(false)
+
+			expect(await tokens.useCode('s1', 'h3')).toBe(true)
+		})
+
+		it('can be sent again at once after a delete', async () => {
+			await tokens.createCode('s1', 'h1', inAnHour(), code)
+
+			await tokens.deleteCode('s1')
+
+			expect(await tokens.createCode('s1', 'h2', inAnHour(), code)).toBe('created')
+		})
+
+		it('go with their session', async () => {
+			await tokens.createCode('s1', 'h1', inAnHour(), code)
+
+			await testDb.db.exec(sql`DELETE FROM sessions WHERE id = 's1'`)
+
+			expect(await tokens.useCode('s1', 'h1')).toBe(false)
+		})
+	})
+
 	describe('countSentEmail', () => {
-		const limits = { total: 3, unverified: 2, recipient: 2 }
+		const limits: EmailLimits = { kind: 'notice', total: 3, unverified: 2, recipient: 2 }
 
 		it('counts emails until the total is reached', async () => {
 			expect(await tokens.countSentEmail('a@x.dev', true, limits)).toBe(true)
@@ -315,6 +379,18 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 			expect(await tokens.countSentEmail('a@x.dev', true, limits)).toBe(false)
 
 			expect(await tokens.countSentEmail('b@x.dev', true, limits)).toBe(true)
+		})
+
+		it('limits each kind of email to one address on its own', async () => {
+			const roomy = { ...limits, total: 10 }
+
+			await tokens.countSentEmail('a@x.dev', true, { ...roomy, kind: 'code' })
+
+			await tokens.countSentEmail('a@x.dev', true, { ...roomy, kind: 'code' })
+
+			expect(await tokens.countSentEmail('a@x.dev', true, { ...roomy, kind: 'code' })).toBe(false)
+
+			expect(await tokens.countSentEmail('a@x.dev', true, roomy)).toBe(true)
 		})
 
 		it('lets only as many through at once as there is room for', async () => {

@@ -12,12 +12,14 @@ export {
 	turnstileSiteKey,
 } from './credentials.js'
 export {
+	deleteExpiredEmailCodes,
 	deleteExpiredEmailTokens,
 	deleteOldSentEmails,
 	requestPasswordReset,
 	resetPassword,
 	sendAccountDeletedEmail,
 	sendAccountExistsEmail,
+	sendEmailCode,
 	sendSecurityNotice,
 	sendVerificationEmail,
 	verifyEmail,
