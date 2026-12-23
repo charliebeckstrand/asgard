@@ -373,13 +373,10 @@ describe('confirmTotp', () => {
 })
 
 describe('deleteTotp', () => {
-	it.each([
-		['not_found', 'totp_not_found'],
-		['last_admin_factor', 'last_admin_factor'],
-	] as const)('turns %s into the %s error', async (result, code) => {
-		mfaRepository.deleteTotp.mockResolvedValueOnce(result)
+	it('reports an authenticator app that is not there', async () => {
+		mfaRepository.deleteTotp.mockResolvedValueOnce('not_found')
 
-		await expect(deleteTotp(USER_ID)).rejects.toMatchObject({ code })
+		await expect(deleteTotp(USER_ID)).rejects.toMatchObject({ code: 'totp_not_found' })
 	})
 })
 

@@ -90,7 +90,8 @@ const deletePasskeyRoute = createRoute({
 	path: '/{id}',
 	tags: ['Passkeys'],
 	summary: 'Remove a passkey',
-	description: 'Needs a sign-in from the last ten minutes. An admin keeps at least one.',
+	description:
+		'Needs a sign-in from the last ten minutes. Recovery codes go with the last second factor.',
 	request: {
 		params: z.object({ id: z.string() }),
 	},
@@ -99,7 +100,6 @@ const deletePasskeyRoute = createRoute({
 		401: errorResponse('Not authenticated'),
 		403: errorResponse('Sign in again'),
 		404: errorResponse('Passkey not found'),
-		409: errorResponse('Last passkey of an admin'),
 	},
 })
 

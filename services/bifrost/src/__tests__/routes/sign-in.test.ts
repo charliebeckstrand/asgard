@@ -270,6 +270,58 @@ describe('Sign-in routes', () => {
 		})
 	})
 
+	describe('a session that waits for its second step', () => {
+		const waiting = { ...session, pending: true }
+
+		const request = (method: string, path: string, body?: unknown) =>
+			app.request(path, {
+				method,
+				headers: { 'Content-Type': 'application/json', Origin: ORIGIN, ...cookie() },
+				body: body ? JSON.stringify(body) : undefined,
+			})
+
+		beforeEach(() => {
+			vi.mocked(auth.findSession).mockResolvedValue(waiting)
+		})
+
+		it.each([
+			['GET', '/auth/activity'],
+			['DELETE', '/auth/sessions'],
+			['GET', '/auth/passkeys'],
+			['PUT', '/auth/mfa/email'],
+			['GET', '/auth/account/export'],
+			['DELETE', '/auth/account'],
+			['GET', '/api/places'],
+			['GET', '/api/users'],
+		])('gets no answer from %s %s', async (method, path) => {
+			const res = await request(method, path)
+
+			expect(res.status).toBe(403)
+
+			expect(await res.json()).toMatchObject({ code: 'second_step_required' })
+		})
+
+		it('shows itself, so the page can ask for the second step', async () => {
+			const res = await request('GET', '/auth/session')
+
+			expect(res.status).toBe(200)
+
+			expect(await res.json()).toEqual(waiting)
+		})
+
+		it('can ask for a code, pass the second step and sign out', async () => {
+			vi.mocked(auth.sendEmailCode).mockResolvedValueOnce()
+
+			expect((await request('POST', '/auth/session/verify/email')).status).toBe(204)
+
+			const passed = await request('POST', '/auth/session/verify', { email_code: '012345' })
+
+			expect(await passed.json()).toEqual({ ...waiting, two_step: true, pending: false })
+
+			expect((await request('POST', '/auth/logout')).status).toBe(200)
+		})
+	})
+
 	describe('POST /auth/session/verify/email', () => {
 		const request = (headers: Record<string, string> = cookie()) =>
 			app.request('/auth/session/verify/email', {
@@ -309,7 +361,7 @@ describe('Sign-in routes', () => {
 
 			expect(res.status).toBe(200)
 
-			expect(await res.json()).toEqual({ ...session, two_step: true })
+			expect(await res.json()).toEqual({ ...session, two_step: true, pending: false })
 
 			expect(auth.verifySession).toHaveBeenCalledWith(session, { totp: '123456' }, '203.0.113.7')
 		})

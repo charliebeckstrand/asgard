@@ -26,6 +26,8 @@ const mockConfirmTotp = vi.mocked(auth.confirmTotp)
 
 const mockDeleteTotp = vi.mocked(auth.deleteTotp)
 
+const mockSetEmailCodes = vi.mocked(mfaRepository.setEmailCodes)
+
 const mockGenerateRecoveryCodes = vi.mocked(auth.generateRecoveryCodes)
 
 const mockPassSecondStep = vi.mocked(sessionRepository.passSecondStep)
@@ -58,6 +60,8 @@ describe('MFA routes', () => {
 		['POST', '/auth/mfa/totp/setup'],
 		['POST', '/auth/mfa/totp'],
 		['DELETE', '/auth/mfa/totp'],
+		['PUT', '/auth/mfa/email'],
+		['DELETE', '/auth/mfa/email'],
 		['POST', '/auth/mfa/recovery-codes'],
 	] as const)('returns 401 for %s %s without a session', async (method, path) => {
 		const res = await app.request(path, {
@@ -73,6 +77,8 @@ describe('MFA routes', () => {
 		['POST', '/auth/mfa/totp/setup', undefined],
 		['POST', '/auth/mfa/totp', { code: '123456' }],
 		['DELETE', '/auth/mfa/totp', undefined],
+		['PUT', '/auth/mfa/email', undefined],
+		['DELETE', '/auth/mfa/email', undefined],
 		['POST', '/auth/mfa/recovery-codes', undefined],
 	] as const)('asks for a recent sign-in on %s %s', async (method, path, body) => {
 		mockFindSession.mockResolvedValue({ ...session, created_at: '2026-01-01T00:00:00.000Z' })
@@ -93,6 +99,8 @@ describe('MFA routes', () => {
 
 		expect(mockDeleteTotp).not.toHaveBeenCalled()
 
+		expect(mockSetEmailCodes).not.toHaveBeenCalled()
+
 		expect(mockGenerateRecoveryCodes).not.toHaveBeenCalled()
 	})
 
@@ -100,6 +108,8 @@ describe('MFA routes', () => {
 		['POST', '/auth/mfa/totp/setup', undefined],
 		['POST', '/auth/mfa/totp', { code: '123456' }],
 		['DELETE', '/auth/mfa/totp', undefined],
+		['PUT', '/auth/mfa/email', undefined],
+		['DELETE', '/auth/mfa/email', undefined],
 		['POST', '/auth/mfa/recovery-codes', undefined],
 	] as const)('asks for the second step on %s %s', async (method, path, body) => {
 		mockFindSession.mockResolvedValue({ ...session, two_step: false })
@@ -121,6 +131,8 @@ describe('MFA routes', () => {
 		expect(mockConfirmTotp).not.toHaveBeenCalled()
 
 		expect(mockDeleteTotp).not.toHaveBeenCalled()
+
+		expect(mockSetEmailCodes).not.toHaveBeenCalled()
 
 		expect(mockGenerateRecoveryCodes).not.toHaveBeenCalled()
 	})
@@ -251,14 +263,33 @@ describe('MFA routes', () => {
 		)
 	})
 
-	it("returns 409 for an admin's last second factor", async () => {
-		mockDeleteTotp.mockRejectedValueOnce(
-			new AuthError('last_admin_factor', 'An admin must keep a passkey or an authenticator app'),
+	it.each([
+		['PUT', true, 'email_codes_on', 'Email codes were turned on for your account'],
+		['DELETE', false, 'email_codes_off', 'Email codes were turned off for your account'],
+	] as const)('sets emailed codes with %s', async (method, on, action, notice) => {
+		const res = await app.request('/auth/mfa/email', { method, headers })
+
+		expect(res.status).toBe(204)
+
+		expect(mockSetEmailCodes).toHaveBeenCalledWith(USER_ID, on)
+
+		expect(mockSendSecurityNotice).toHaveBeenCalledWith(USER_ID, notice, undefined)
+
+		expect(mockRecordActivity).toHaveBeenCalledWith(
+			expect.objectContaining({ userId: USER_ID, actorId: USER_ID, action }),
 		)
+	})
 
-		const res = await app.request('/auth/mfa/totp', { method: 'DELETE', headers })
+	it('shows the second factors of a session that waits for its second step', async () => {
+		mockFindSession.mockResolvedValue({ ...session, two_step: false, pending: true })
 
-		expect(res.status).toBe(409)
+		mockGetFactors.mockResolvedValue({ email: true, passkeys: 0, totp: false, recovery_codes: 0 })
+
+		const res = await app.request('/auth/mfa', { headers })
+
+		expect(res.status).toBe(200)
+
+		expect(await res.json()).toMatchObject({ enabled: true, email: true })
 	})
 
 	it('returns new recovery codes, uncached', async () => {

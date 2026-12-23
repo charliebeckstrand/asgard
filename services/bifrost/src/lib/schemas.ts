@@ -29,6 +29,8 @@ const ActivityActionSchema = z
 		'passkey_removed',
 		'authenticator_added',
 		'authenticator_removed',
+		'email_codes_on',
+		'email_codes_off',
 		'recovery_codes_created',
 		'account_connected',
 		'account_disconnected',
@@ -79,6 +81,10 @@ export const SessionSchema = z
 		two_step: z.boolean().openapi({
 			description:
 				'Whether the session passed a second step: a passkey sign-in, or an emailed code, passkey, app code or recovery code checked on it',
+		}),
+		pending: z.boolean().openapi({
+			description:
+				'Whether the session waits for its second step, because its user turned on emailed codes. Until it passes, other routes answer 403 with `second_step_required`',
 		}),
 		user: UserSchema,
 	})

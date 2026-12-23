@@ -35,6 +35,7 @@ import {
 import {
 	clearSessionCookie,
 	getDeviceToken,
+	requireAnySession,
 	requireSession,
 	type SessionEnv,
 	signIn,
@@ -107,7 +108,7 @@ const loginRoute = createRoute({
 	tags: ['Auth'],
 	summary: 'Login with email and password',
 	description:
-		'Authenticates credentials, starts a one-step session and sets its cookie. A session the browser still holds is replaced. `/session/verify` takes the session past its second step.',
+		'Authenticates credentials, starts a one-step session and sets its cookie. A session the browser still holds is replaced. `/session/verify` takes the session past its second step. For a user who turned on emailed codes, the session is `pending` until then.',
 	request: {
 		body: jsonRequest(LoginRequestSchema),
 	},
@@ -162,7 +163,8 @@ const sessionRoute = createRoute({
 	path: '/session',
 	tags: ['Auth'],
 	summary: 'Get current session',
-	description: 'Returns the current session and its user, or 401.',
+	description:
+		'Returns the current session and its user, or 401. A session that waits for its second step has `pending: true`.',
 	responses: {
 		200: jsonResponse(SessionSchema, 'Active session'),
 		401: errorResponse('Not authenticated'),
@@ -362,7 +364,7 @@ export const authRoutes = createRouter<SessionEnv>()
 		return c.json({ message: 'Logged out' }, 200)
 	})
 	.openapi(sessionRoute, async (c) => {
-		const current = requireSession(c)
+		const current = requireAnySession(c)
 
 		return c.json(current, 200)
 	})
@@ -385,17 +387,17 @@ export const authRoutes = createRouter<SessionEnv>()
 		return c.body(null, 204)
 	})
 	.openapi(verifyOptionsRoute, async (c) => {
-		const current = requireSession(c)
+		const current = requireAnySession(c)
 
 		return c.json(await createSecondFactorOptions(current.user.id), 200)
 	})
 	.openapi(verifyEmailCodeRoute, async (c) => {
-		await sendEmailCode(requireSession(c))
+		await sendEmailCode(requireAnySession(c))
 
 		return c.body(null, 204)
 	})
 	.openapi(verifyRoute, async (c) => {
-		const current = requireSession(c)
+		const current = requireAnySession(c)
 
 		const proof = c.req.valid('json') as SecondFactorProof
 
@@ -407,7 +409,7 @@ export const authRoutes = createRouter<SessionEnv>()
 			throw err
 		}
 
-		return c.json({ ...current, two_step: true }, 200)
+		return c.json({ ...current, two_step: true, pending: false }, 200)
 	})
 	.openapi(registerOptionsRoute, (c) => c.json({ turnstile_site_key: turnstileSiteKey() }, 200))
 	.openapi(registerRoute, async (c) => {

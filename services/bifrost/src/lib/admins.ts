@@ -1,5 +1,4 @@
 import { type Db, type Queryable, sql } from 'saga'
-import { countSecondFactors } from './mfa-repository.js'
 import { type ActivityAction, normalizeEmail } from './schemas.js'
 
 // Admins are made and unmade by the operator from the command line, never through
@@ -12,14 +11,11 @@ function recordOperatorAction(q: Queryable, userId: string, action: ActivityActi
 
 /**
  * Makes the user an admin. The user must have verified their email, so the
- * account is theirs and not one someone made with their address first. They
- * must also have a passkey or an authenticator app, because admins sign in with
- * two steps. Their sessions end, since each may have begun with one step.
+ * account is theirs and not one someone made with their address first, and the
+ * codes that an admin signs in with reach them. Their sessions end, since each
+ * may have begun with one step.
  */
-export function promote(
-	db: Db,
-	email: string,
-): Promise<'promoted' | 'not_found' | 'unverified' | 'no_second_factor'> {
+export function promote(db: Db, email: string): Promise<'promoted' | 'not_found' | 'unverified'> {
 	return db.tx(async (tx) => {
 		const user = await tx.first<{ id: string; is_verified: boolean }>(
 			sql`SELECT id, is_verified FROM users WHERE email = ${normalizeEmail(email)} FOR UPDATE`,
@@ -28,8 +24,6 @@ export function promote(
 		if (!user) return 'not_found'
 
 		if (!user.is_verified) return 'unverified'
-
-		if ((await countSecondFactors(tx, user.id)) === 0) return 'no_second_factor'
 
 		await tx.exec(sql`
 				UPDATE users SET roles = array_append(roles, 'admin')
@@ -81,6 +75,8 @@ export function resetSecondFactors(db: Db, email: string): Promise<'reset' | 'no
 		await tx.exec(sql`DELETE FROM totp_secrets WHERE user_id = ${user.id}`)
 
 		await tx.exec(sql`DELETE FROM recovery_codes WHERE user_id = ${user.id}`)
+
+		await tx.exec(sql`UPDATE users SET email_codes = false WHERE id = ${user.id}`)
 
 		await tx.exec(sql`DELETE FROM sessions WHERE user_id = ${user.id}`)
 
