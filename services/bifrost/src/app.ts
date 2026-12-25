@@ -105,6 +105,7 @@ export function createBifrostApp() {
 
 	app.use('/auth/login/*', loginLimit)
 	app.use('/auth/session/verify/*', loginLimit)
+	app.use('/auth/session/confirm', loginLimit)
 
 	// Each start stores a state row, and each callback calls the provider and can
 	// make an account. Ten tries, then one every six seconds per address.
@@ -122,9 +123,14 @@ export function createBifrostApp() {
 
 	app.use('/auth/verify-email', emailLimit)
 	app.use('/auth/reset-password', emailLimit)
+	app.use('/auth/account/email', emailLimit)
 
-	// Hashes a new password, like a sign-in checks one.
+	// Hash a new password, like a sign-in checks one.
 	app.use('/auth/reset-password/confirm', loginLimit)
+	app.use('/auth/account/password', loginLimit)
+
+	// Checks a code, like a second step does.
+	app.use('/auth/account/email/confirm', loginLimit)
 
 	return app
 		.route('/auth', authRoutes)

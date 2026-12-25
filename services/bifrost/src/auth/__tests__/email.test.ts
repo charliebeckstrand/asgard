@@ -13,18 +13,22 @@ import * as repositories from '../../lib/repositories.js'
 import {
 	ADMIN_CODE_LIMITS,
 	CODE_LIMITS,
+	confirmEmailChange,
 	EMAIL_CODE_TTL_SECONDS,
 	EMAIL_INTERVAL_SECONDS,
 	LINK_LIMITS,
+	MAX_EMAIL_CHANGE_TRIES,
 	NOTICE_LIMITS,
 	RESET_PASSWORD_TTL_SECONDS,
 	requestPasswordReset,
 	resetPassword,
 	sendAccountDeletedEmail,
 	sendAccountExistsEmail,
+	sendEmailChangedNotice,
 	sendEmailCode,
 	sendSecurityNotice,
 	sendVerificationEmail,
+	startEmailChange,
 	VERIFY_EMAIL_TTL_SECONDS,
 	verifyEmail,
 } from '../email.js'
@@ -47,6 +51,8 @@ beforeEach(() => {
 	emailTokenRepository.createToken.mockResolvedValue('created')
 
 	emailTokenRepository.createCode.mockResolvedValue('created')
+
+	emailTokenRepository.createEmailChange.mockResolvedValue('created')
 
 	mfaRepository.getFactors.mockResolvedValue({
 		email: true,
@@ -472,4 +478,150 @@ describe('resetPassword', () => {
 			status: 400,
 		})
 	})
+})
+
+describe('startEmailChange', () => {
+	const NEW = 'new@example.com'
+
+	beforeEach(() => {
+		userRepository.getCredentialsByEmail.mockResolvedValue(null)
+	})
+
+	/** The code in the one email sent to `to`, hashed. */
+	function sentCode(to: string): string {
+		const email = sendEmail.mock.calls.map(([sent]) => sent).find((sent) => sent.to === to)
+
+		return hashToken(email?.text.match(/\b\d{6}\b/)?.[0] as string)
+	}
+
+	const stored = () =>
+		emailTokenRepository.createEmailChange.mock.calls[0] as Parameters<
+			EmailTokenRepository['createEmailChange']
+		>
+
+	it('emails a code to the new email and one to the current email', async () => {
+		const session = makeSession()
+
+		expect(await startEmailChange(session, ' New@Example.com ', ORIGIN)).toBe(true)
+
+		const [change, options] = stored()
+
+		expect(change).toMatchObject({
+			userId: USER_ID,
+			sessionId: session.id,
+			email: NEW,
+			codeHash: sentCode(NEW),
+			currentCodeHash: sentCode('alice@example.com'),
+		})
+
+		expect(change.codeHash).not.toBe(change.currentCodeHash)
+
+		expect(options).toEqual({
+			interval: EMAIL_INTERVAL_SECONDS,
+			email: { to: NEW, verified: false },
+			limits: LINK_LIMITS,
+			also: { email: { to: 'alice@example.com', verified: true }, limits: CODE_LIMITS },
+		})
+	})
+
+	it.each([
+		['passed the second step', makeSession({ two_step: true })],
+		['has an unverified email', makeSession({ user: makeUser({ is_verified: false }) })],
+	])('asks for no code from the current email when the user %s', async (_, session) => {
+		expect(await startEmailChange(session, NEW, ORIGIN)).toBe(false)
+
+		expect(stored()[0].currentCodeHash).toBeNull()
+
+		expect(sendEmail).toHaveBeenCalledOnce()
+	})
+
+	it('gives the same answer for a taken email, and a code to no one', async () => {
+		userRepository.getCredentialsByEmail.mockResolvedValue({
+			id: 'other',
+			hashed_password: 'h',
+			is_active: true,
+			is_verified: true,
+		})
+
+		expect(await startEmailChange(makeSession(), NEW, ORIGIN)).toBe(true)
+
+		const email = sendEmail.mock.calls.map(([sent]) => sent).find((sent) => sent.to === NEW)
+
+		expect(email?.subject).toBe('You already have an account')
+
+		expect(email?.text).not.toMatch(/\b\d{6}\b/)
+	})
+
+	it('refuses the email that the user has', async () => {
+		await expect(
+			startEmailChange(makeSession(), 'ALICE@example.com', ORIGIN),
+		).rejects.toMatchObject({ code: 'email_unchanged', status: 409 })
+
+		expect(sendEmail).not.toHaveBeenCalled()
+	})
+
+	it.each([
+		['recently_sent', 'email_recently_sent'],
+		['over_budget', 'too_many_emails'],
+	] as const)('sends nothing when the change is %s', async (created, code) => {
+		emailTokenRepository.createEmailChange.mockResolvedValue(created)
+
+		await expect(startEmailChange(makeSession(), NEW, ORIGIN)).rejects.toMatchObject({ code })
+
+		expect(sendEmail).not.toHaveBeenCalled()
+	})
+
+	it('forgets the change when an email fails, so the user can ask again at once', async () => {
+		sendEmail.mockRejectedValue(new Error('mail down'))
+
+		await expect(startEmailChange(makeSession(), NEW, ORIGIN)).rejects.toThrow('mail down')
+
+		expect(emailTokenRepository.deleteEmailChange).toHaveBeenCalledWith(USER_ID)
+	})
+})
+
+describe('confirmEmailChange', () => {
+	it('checks the hashes of the codes on the session', async () => {
+		emailTokenRepository.confirmEmailChange.mockResolvedValue('alice@example.com')
+
+		const session = makeSession()
+
+		expect(await confirmEmailChange(session, '123456', '654321')).toBe('alice@example.com')
+
+		expect(emailTokenRepository.confirmEmailChange).toHaveBeenCalledWith(
+			{
+				userId: USER_ID,
+				sessionId: session.id,
+				codeHash: hashToken('123456'),
+				currentCodeHash: hashToken('654321'),
+			},
+			MAX_EMAIL_CHANGE_TRIES,
+		)
+	})
+
+	it('refuses a wrong code', async () => {
+		emailTokenRepository.confirmEmailChange.mockResolvedValue(null)
+
+		await expect(confirmEmailChange(makeSession(), '000000')).rejects.toMatchObject({
+			code: 'code_rejected',
+			status: 400,
+		})
+	})
+})
+
+it('tells the old email where the account moved', async () => {
+	await sendEmailChangedNotice('alice@example.com', 'new@example.com')
+
+	expect(sendEmail).toHaveBeenCalledExactlyOnceWith(
+		expect.objectContaining({
+			to: 'alice@example.com',
+			text: expect.stringContaining('new@example.com'),
+		}),
+	)
+
+	expect(emailTokenRepository.countSentEmail).toHaveBeenCalledWith(
+		'alice@example.com',
+		true,
+		NOTICE_LIMITS,
+	)
 })

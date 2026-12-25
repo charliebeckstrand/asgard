@@ -1,6 +1,13 @@
 export type { OAuthProvider } from '../lib/oauth-repository.js'
 export { deleteOldActivity, getActivity, recordActivity } from './activity.js'
 export {
+	addPassword,
+	changePassword,
+	confirmSession,
+	hasPassword,
+	type SignInProof,
+} from './confirm.js'
+export {
 	authenticateUser,
 	checkTurnstile,
 	deleteExpiredDevices,
@@ -12,6 +19,8 @@ export {
 	turnstileSiteKey,
 } from './credentials.js'
 export {
+	confirmEmailChange,
+	deleteExpiredEmailChanges,
 	deleteExpiredEmailCodes,
 	deleteExpiredEmailTokens,
 	deleteOldSentEmails,
@@ -19,9 +28,11 @@ export {
 	resetPassword,
 	sendAccountDeletedEmail,
 	sendAccountExistsEmail,
+	sendEmailChangedNotice,
 	sendEmailCode,
 	sendSecurityNotice,
 	sendVerificationEmail,
+	startEmailChange,
 	verifyEmail,
 } from './email.js'
 export { AuthError } from './errors.js'
@@ -54,6 +65,7 @@ export {
 	deletePasskey,
 	getPasskeys,
 	registerPasskey,
+	renamePasskey,
 } from './passkeys.js'
 export {
 	createSession,

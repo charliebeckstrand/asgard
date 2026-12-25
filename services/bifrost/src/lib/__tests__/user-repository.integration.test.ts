@@ -114,6 +114,83 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 		})
 	})
 
+	describe('setUserName', () => {
+		it('sets and clears the name', async () => {
+			const id = await testDb.insertUser()
+
+			expect(await repo.setUserName(id, 'Alice')).toMatchObject({ id, name: 'Alice' })
+
+			expect(await repo.setUserName(id, null)).toMatchObject({ id, name: null })
+		})
+
+		it('returns null for an unknown id', async () => {
+			expect(await repo.setUserName(randomUUID(), 'Alice')).toBeNull()
+		})
+	})
+
+	describe('replacePassword', () => {
+		/** Two sessions, a reset link and a verification link of the user. */
+		async function addSignIns(userId: string) {
+			for (const id of ['this', 'other']) {
+				await testDb.db.exec(
+					sql`INSERT INTO sessions (id, user_id, expires_at) VALUES (${id}, ${userId}, now() + interval '1 day')`,
+				)
+			}
+
+			for (const purpose of ['reset_password', 'verify_email']) {
+				await testDb.db.exec(
+					sql`INSERT INTO email_tokens (id, user_id, purpose, expires_at) VALUES (${purpose}, ${userId}, ${purpose}, now() + interval '1 hour')`,
+				)
+			}
+		}
+
+		const ids = async (rows: Promise<{ id: string }[]>) => (await rows).map(({ id }) => id)
+
+		const sessionIds = () => ids(testDb.db.many(sql`SELECT id FROM sessions ORDER BY id`))
+
+		it('replaces the password, and ends the other sessions and the reset links', async () => {
+			const userId = await testDb.insertUser({ email: 'alice@x.dev', hashedPassword: 'old' })
+
+			await addSignIns(userId)
+
+			const change = { current: 'old', hashedPassword: 'new', sessionId: 'this' }
+
+			expect(await repo.replacePassword(userId, change)).toBe(true)
+
+			expect((await repo.getCredentialsByEmail('alice@x.dev'))?.hashed_password).toBe('new')
+
+			expect(await sessionIds()).toEqual(['this'])
+
+			expect(await ids(testDb.db.many(sql`SELECT id FROM email_tokens`))).toEqual(['verify_email'])
+		})
+
+		it.each([null, 'stale'])('changes nothing when the password is not %s', async (current) => {
+			const userId = await testDb.insertUser({ email: 'alice@x.dev', hashedPassword: 'old' })
+
+			await addSignIns(userId)
+
+			const change = { current, hashedPassword: 'new', sessionId: 'this' }
+
+			expect(await repo.replacePassword(userId, change)).toBe(false)
+
+			expect((await repo.getCredentialsByEmail('alice@x.dev'))?.hashed_password).toBe('old')
+
+			expect(await sessionIds()).toEqual(['other', 'this'])
+		})
+
+		it('sets the first password of an account made with GitHub or Google', async () => {
+			const userId = await testDb.insertUser({ email: 'alice@x.dev' })
+
+			await testDb.db.exec(sql`UPDATE users SET hashed_password = NULL WHERE id = ${userId}`)
+
+			const change = { current: null, hashedPassword: 'new', sessionId: 'this' }
+
+			expect(await repo.replacePassword(userId, change)).toBe(true)
+
+			expect((await repo.getCredentialsByEmail('alice@x.dev'))?.hashed_password).toBe('new')
+		})
+	})
+
 	describe('setUserActive', () => {
 		it('updates is_active and refreshes updated_at', async () => {
 			// Set on insert, because a trigger overwrites updated_at on every update.

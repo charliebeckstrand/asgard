@@ -53,6 +53,17 @@ export function clearSessionCookie(c: Context): void {
 	deleteCookie(c, COOKIE_NAME, { prefix: 'host', secure: true, path: '/' })
 }
 
+/** Waits for `check`, and clears the cookie when its last wrong try ended the session. */
+export async function endingSession(c: Context, check: Promise<void>): Promise<void> {
+	try {
+		await check
+	} catch (err) {
+		if (err instanceof AuthError && err.code === 'sign_in_expired') clearSessionCookie(c)
+
+		throw err
+	}
+}
+
 /**
  * Starts a session for `userId`, replacing the one the browser still holds, and
  * sets its cookie. Every way to sign in ends here. A passkey sign-in passes the
@@ -136,7 +147,7 @@ export const sessionRequired: MiddlewareHandler<SessionEnv> = async (c, next) =>
 	return next()
 }
 
-// How long after signing in a session may still change how its user signs in.
+// How long after a sign-in or a confirmation a session may still change how its user signs in.
 const RECENT_SIGN_IN_SECONDS = 10 * 60
 
 /**
@@ -166,14 +177,24 @@ export function authorizeAccountDeletion(c: Context<SessionEnv>): Promise<Sessio
 }
 
 /**
- * Returns `current` when it may `action`, or a 403. Asks for two things in turn:
- *
- * - A passed second step. A user with no second factor yet passes, so they can
- *   add their first one.
- * - A sign-in from the last ten minutes, so a stolen session can't add a factor
- *   of its own and keep the account, or delete it.
+ * The current session, when it may replace its password, or a 403. Asks for no
+ * recent sign-in, since the current password, which the route checks, is as
+ * good. An unverified email is no bar either.
  */
-async function confirmRecentSecondStep(current: Session, action: string): Promise<Session> {
+export function authorizePasswordChange(c: Context<SessionEnv>): Promise<Session> {
+	return confirmSecondStep(requireSession(c))
+}
+
+/**
+ * The current session, when it may change the email of its account, or a 403. An
+ * unverified email is no bar, so a user who mistyped it can still correct it.
+ */
+export function authorizeEmailChange(c: Context<SessionEnv>): Promise<Session> {
+	return confirmRecentSecondStep(requireSession(c), 'change your email')
+}
+
+/** Returns `current` when it passed its second step or its user has no second factor, or a 403. */
+async function confirmSecondStep(current: Session): Promise<Session> {
 	if (
 		!current.two_step &&
 		secondFactorMethods(await mfaRepository.getFactors(current.user.id)).length > 0
@@ -181,7 +202,24 @@ async function confirmRecentSecondStep(current: Session, action: string): Promis
 		throw secondStepRequired()
 	}
 
-	if (Date.now() - new Date(current.created_at).getTime() > RECENT_SIGN_IN_SECONDS * 1000) {
+	return current
+}
+
+/**
+ * Returns `current` when it may `action`, or a 403. Asks for two things in turn:
+ *
+ * - A passed second step. A user with no second factor yet passes, so they can
+ *   add their first one.
+ * - A sign-in or a confirmation from the last ten minutes, so a stolen session
+ *   can't add a factor of its own and keep the account, move it to another
+ *   email, or delete it.
+ */
+async function confirmRecentSecondStep(current: Session, action: string): Promise<Session> {
+	await confirmSecondStep(current)
+
+	const provenAt = new Date(current.confirmed_at ?? current.created_at).getTime()
+
+	if (Date.now() - provenAt > RECENT_SIGN_IN_SECONDS * 1000) {
 		throw new AuthError('sign_in_again', `Sign in again to ${action}`)
 	}
 

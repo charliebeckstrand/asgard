@@ -8,7 +8,9 @@ export interface StoredPasskey {
 	public_key: Uint8Array<ArrayBuffer>
 	counter: number
 	transports: string[]
+	name: string | null
 	created_at: string
+	last_used_at: string | null
 }
 
 import { removeSecondFactor } from './mfa-repository.js'
@@ -18,7 +20,7 @@ interface PasskeyRow extends Omit<StoredPasskey, 'counter'> {
 	counter: string
 }
 
-const selectPasskey = sql`SELECT id, user_id, public_key, counter, transports, created_at FROM passkeys`
+const selectPasskey = sql`SELECT id, user_id, public_key, counter, transports, name, created_at, last_used_at FROM passkeys`
 
 function toStoredPasskey(row: PasskeyRow): StoredPasskey {
 	return { ...row, public_key: new Uint8Array(row.public_key), counter: Number(row.counter) }
@@ -39,7 +41,7 @@ export function createPasskeyRepository(db: Db) {
 				sql`
 					INSERT INTO passkeys (id, user_id, public_key, counter, transports)
 					VALUES (${id}, ${userId}, ${Buffer.from(publicKey)}, ${counter}, ${transports})
-					RETURNING id, created_at
+					RETURNING id, name, created_at, last_used_at
 				`,
 			)
 		},
@@ -58,8 +60,22 @@ export function createPasskeyRepository(db: Db) {
 			return rows.map(toStoredPasskey)
 		},
 
-		async setCounter(id: string, counter: number) {
-			await db.exec(sql`UPDATE passkeys SET counter = ${counter} WHERE id = ${id}`)
+		/** Records that the passkey just signed a challenge. */
+		async recordUse(id: string, counter: number) {
+			await db.exec(
+				sql`UPDATE passkeys SET counter = ${counter}, last_used_at = now() WHERE id = ${id}`,
+			)
+		},
+
+		/** Returns null when the user has no such passkey. */
+		async renamePasskey(id: string, userId: string, name: string) {
+			return db.first<Passkey>(
+				sql`
+					UPDATE passkeys SET name = ${name}
+					WHERE id = ${id} AND user_id = ${userId}
+					RETURNING id, name, created_at, last_used_at
+				`,
+			)
 		},
 
 		/** Refuses to delete the last second factor of an admin. */

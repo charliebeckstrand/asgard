@@ -83,9 +83,34 @@ describe.skipIf(!dockerAvailable)('createPasskeyRepository (integration)', () =>
 		it('stores the counter as a number', async () => {
 			const id = await addPasskey(await insertUser())
 
-			await passkeys.setCounter(id, 7)
+			await passkeys.recordUse(id, 7)
 
 			expect((await passkeys.findPasskey(id))?.counter).toBe(7)
+		})
+
+		it('records when a passkey was last used', async () => {
+			const id = await addPasskey(await insertUser())
+
+			expect((await passkeys.findPasskey(id))?.last_used_at).toBeNull()
+
+			await passkeys.recordUse(id, 1)
+
+			expect((await passkeys.findPasskey(id))?.last_used_at).not.toBeNull()
+		})
+
+		it('renames only a passkey of the user', async () => {
+			const userId = await insertUser()
+
+			const id = await addPasskey(userId)
+
+			await expect(passkeys.renamePasskey(id, await insertUser(), 'Stolen')).resolves.toBeNull()
+
+			await expect(passkeys.renamePasskey(id, userId, 'Phone')).resolves.toMatchObject({
+				id,
+				name: 'Phone',
+			})
+
+			expect((await passkeys.findPasskey(id))?.name).toBe('Phone')
 		})
 
 		it('rejects a credential ID that is already registered', async () => {

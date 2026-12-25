@@ -34,6 +34,7 @@ import {
 	deletePasskey,
 	getPasskeys,
 	registerPasskey,
+	renamePasskey,
 } from '../passkeys.js'
 
 const IP = '203.0.113.1'
@@ -46,7 +47,9 @@ const stored: StoredPasskey = {
 	public_key: new Uint8Array([1, 2, 3]),
 	counter: 4,
 	transports: ['internal'],
+	name: 'Phone',
 	created_at: '2026-09-26T00:00:00.000Z',
+	last_used_at: null,
 }
 
 const registration = { id: 'credential-2' } as RegistrationResponseJSON
@@ -62,7 +65,9 @@ beforeEach(() => {
 
 	passkeyRepository.insertPasskey.mockResolvedValue({
 		id: 'credential-2',
+		name: null,
 		created_at: stored.created_at,
+		last_used_at: null,
 	})
 
 	passkeyRepository.findPasskey.mockResolvedValue(stored)
@@ -122,7 +127,9 @@ describe('registerPasskey', () => {
 
 		await expect(registerPasskey(USER_ID, registration)).resolves.toEqual({
 			id: 'credential-2',
+			name: null,
 			created_at: stored.created_at,
+			last_used_at: null,
 		})
 
 		expect(passkeyRepository.insertPasskey).toHaveBeenCalledWith(USER_ID, {
@@ -214,12 +221,12 @@ describe('createSecondFactorOptions', () => {
 describe('authenticatePasskey', () => {
 	const verified = { verified: true, authenticationInfo: { newCounter: 5 } }
 
-	it("returns the passkey's user and advances its counter", async () => {
+	it("returns the passkey's user and records its use", async () => {
 		webauthn.verifyAuthenticationResponse.mockResolvedValue(verified)
 
 		await expect(authenticatePasskey(assertion, IP)).resolves.toBe(USER_ID)
 
-		expect(passkeyRepository.setCounter).toHaveBeenCalledWith('credential-1', 5)
+		expect(passkeyRepository.recordUse).toHaveBeenCalledWith('credential-1', 5)
 	})
 
 	it('verifies against the stored key and uses up a sign-in challenge', async () => {
@@ -266,7 +273,7 @@ describe('authenticatePasskey', () => {
 			code: 'invalid_credentials',
 		})
 
-		expect(passkeyRepository.setCounter).not.toHaveBeenCalled()
+		expect(passkeyRepository.recordUse).not.toHaveBeenCalled()
 	})
 
 	it('refuses an inactive user', async () => {
@@ -281,10 +288,20 @@ describe('authenticatePasskey', () => {
 })
 
 describe('getPasskeys', () => {
-	it('returns only the id and the creation time', async () => {
+	it('leaves out the key, the counter and the transports', async () => {
 		await expect(getPasskeys(USER_ID)).resolves.toEqual([
-			{ id: 'credential-1', created_at: stored.created_at },
+			{ id: 'credential-1', name: 'Phone', created_at: stored.created_at, last_used_at: null },
 		])
+	})
+})
+
+describe('renamePasskey', () => {
+	it('refuses a passkey that the user does not have', async () => {
+		passkeyRepository.renamePasskey.mockResolvedValue(null)
+
+		await expect(renamePasskey(USER_ID, 'credential-9', 'Phone')).rejects.toMatchObject({
+			code: 'passkey_not_found',
+		})
 	})
 })
 

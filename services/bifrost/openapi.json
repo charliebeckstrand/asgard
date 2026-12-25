@@ -20,6 +20,13 @@
 						"description": "ISO 8601 datetime",
 						"example": "2026-01-01T00:00:00.000Z"
 					},
+					"confirmed_at": {
+						"type": "string",
+						"nullable": true,
+						"format": "date-time",
+						"description": "When the user last confirmed that it is them with `/session/confirm`, or null when they have not since they signed in",
+						"example": "2026-01-01T00:00:00.000Z"
+					},
 					"expires_at": {
 						"type": "string",
 						"format": "date-time",
@@ -41,6 +48,7 @@
 				"required": [
 					"id",
 					"created_at",
+					"confirmed_at",
 					"expires_at",
 					"two_step",
 					"pending",
@@ -239,7 +247,10 @@
 					"signed_in",
 					"signed_out_elsewhere",
 					"email_verified",
+					"email_changed",
 					"password_reset",
+					"password_added",
+					"password_changed",
 					"passkey_added",
 					"passkey_removed",
 					"authenticator_added",
@@ -295,6 +306,35 @@
 						},
 						"required": [
 							"recovery_code"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"passkey": {
+								"$ref": "#/components/schemas/PasskeyCredential"
+							}
+						},
+						"required": [
+							"passkey"
+						]
+					}
+				]
+			},
+			"ConfirmRequest": {
+				"anyOf": [
+					{
+						"type": "object",
+						"properties": {
+							"password": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 128,
+								"description": "Login password"
+							}
+						},
+						"required": [
+							"password"
 						]
 					},
 					{
@@ -462,16 +502,30 @@
 						"type": "string",
 						"description": "Credential ID, base64url"
 					},
+					"name": {
+						"type": "string",
+						"nullable": true,
+						"description": "What the user calls it, or null"
+					},
 					"created_at": {
 						"type": "string",
 						"format": "date-time",
 						"description": "ISO 8601 datetime",
 						"example": "2026-01-01T00:00:00.000Z"
+					},
+					"last_used_at": {
+						"type": "string",
+						"nullable": true,
+						"format": "date-time",
+						"description": "When it last signed the user in or confirmed that it is them, or null",
+						"example": "2026-01-01T00:00:00.000Z"
 					}
 				},
 				"required": [
 					"id",
-					"created_at"
+					"name",
+					"created_at",
+					"last_used_at"
 				]
 			},
 			"Identity": {
@@ -499,6 +553,100 @@
 					"created_at"
 				]
 			},
+			"Account": {
+				"type": "object",
+				"properties": {
+					"user": {
+						"$ref": "#/components/schemas/User"
+					},
+					"has_password": {
+						"type": "boolean",
+						"description": "Whether a password signs in. An account made with GitHub or Google has none"
+					}
+				},
+				"required": [
+					"user",
+					"has_password"
+				]
+			},
+			"PasswordChange": {
+				"type": "object",
+				"properties": {
+					"password": {
+						"type": "string",
+						"minLength": 8,
+						"maxLength": 128,
+						"description": "Password (8 to 128 characters)"
+					},
+					"current_password": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 128,
+						"description": "The password to replace. Leave it out when the account has none"
+					}
+				},
+				"required": [
+					"password"
+				]
+			},
+			"AccountUpdate": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"nullable": true,
+						"minLength": 1,
+						"maxLength": 255,
+						"description": "The new name, or null for none"
+					}
+				},
+				"required": [
+					"name"
+				]
+			},
+			"EmailChange": {
+				"type": "object",
+				"properties": {
+					"current_code_required": {
+						"type": "boolean",
+						"description": "Whether the current email also got a code, which the confirmation needs"
+					}
+				},
+				"required": [
+					"current_code_required"
+				]
+			},
+			"EmailChangeRequest": {
+				"type": "object",
+				"properties": {
+					"email": {
+						"type": "string",
+						"format": "email",
+						"example": "user@example.com"
+					}
+				},
+				"required": [
+					"email"
+				]
+			},
+			"EmailChangeConfirm": {
+				"type": "object",
+				"properties": {
+					"code": {
+						"type": "string",
+						"maxLength": 16,
+						"description": "The code sent to the new email"
+					},
+					"current_code": {
+						"type": "string",
+						"maxLength": 16,
+						"description": "The code sent to the current email, when `current_code_required`"
+					}
+				},
+				"required": [
+					"code"
+				]
+			},
 			"PasskeyList": {
 				"type": "object",
 				"properties": {
@@ -516,6 +664,21 @@
 				"required": [
 					"data",
 					"total"
+				]
+			},
+			"PasskeyUpdate": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 64,
+						"description": "What the user calls the passkey",
+						"example": "Work laptop"
+					}
+				},
+				"required": [
+					"name"
 				]
 			},
 			"Factors": {
@@ -1275,6 +1438,60 @@
 				}
 			}
 		},
+		"/auth/session/confirm": {
+			"post": {
+				"tags": [
+					"Auth"
+				],
+				"summary": "Confirm that it is still you",
+				"description": "Checks the password or a passkey of the signed-in user, so that this session may make the changes that need a sign-in from the last ten minutes. The session stays the same. Passkey options come from `/session/verify/options`. A passkey also passes the second step. The fifth wrong try ends the session.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ConfirmRequest"
+							}
+						}
+					}
+				},
+				"responses": {
+					"204": {
+						"description": "Confirmed"
+					},
+					"400": {
+						"description": "Password or passkey not accepted",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not authenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"410": {
+						"description": "Too many tries; the session ended",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/auth/register/options": {
 			"get": {
 				"tags": [
@@ -1551,6 +1768,72 @@
 			}
 		},
 		"/auth/account": {
+			"get": {
+				"tags": [
+					"Account"
+				],
+				"summary": "Get your account",
+				"responses": {
+					"200": {
+						"description": "Your account",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Account"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not authenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"patch": {
+				"tags": [
+					"Account"
+				],
+				"summary": "Change your name",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/AccountUpdate"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Your account",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/User"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not authenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
 			"delete": {
 				"tags": [
 					"Account"
@@ -1583,6 +1866,202 @@
 					},
 					"503": {
 						"description": "App data is unavailable, so nothing was deleted",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/auth/account/password": {
+			"put": {
+				"tags": [
+					"Account"
+				],
+				"summary": "Set your password",
+				"description": "Replaces the password, or sets the first one, ends every other session, and emails the owner. Needs the second step, when the user has a second factor. A replacement needs the current password, and the fifth wrong one ends the session. A first password needs a verified email and a sign-in or a confirmation from the last ten minutes.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PasswordChange"
+							}
+						}
+					}
+				},
+				"responses": {
+					"204": {
+						"description": "Password set"
+					},
+					"400": {
+						"description": "Wrong current password, or a password known from a data breach",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not authenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Second step, a new sign-in or a verified email needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "The account has a password, so the current one is needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"410": {
+						"description": "Too many tries; the session ended",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/auth/account/email": {
+			"post": {
+				"tags": [
+					"Account"
+				],
+				"summary": "Start changing your email",
+				"description": "Sends a six-digit code to the new email. The email stays as it is until `POST /email/confirm` gets the code. Needs the second step, when the user has a second factor, and a sign-in from the last ten minutes. When the current email is verified and the session has not passed a second step, the current email gets a code too. The answer is the same when another account has the email.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/EmailChangeRequest"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Code sent",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/EmailChange"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not authenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Second step or a new sign-in needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "That is already your email",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "An email was just sent, or too many were sent today",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/auth/account/email/confirm": {
+			"post": {
+				"tags": [
+					"Account"
+				],
+				"summary": "Change your email",
+				"description": "Finishes the change that this session started, within ten minutes. The new email counts as verified, every other session ends, and the old email gets a notice when it was verified. The fifth wrong try ends the change.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/EmailChangeConfirm"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Your account",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/User"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "A code is not correct, or it has expired",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not authenticated",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1725,6 +2204,64 @@
 			}
 		},
 		"/auth/passkeys/{id}": {
+			"patch": {
+				"tags": [
+					"Passkeys"
+				],
+				"summary": "Rename a passkey",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string"
+						},
+						"required": true,
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PasskeyUpdate"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Your passkey",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Passkey"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not authenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "Passkey not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
 			"delete": {
 				"tags": [
 					"Passkeys"

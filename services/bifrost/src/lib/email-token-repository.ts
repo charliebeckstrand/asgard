@@ -57,11 +57,27 @@ async function countSent(
 	return true
 }
 
-interface SendOptions {
-	/** The least seconds since the last one. */
-	interval: number
+interface CountedEmail {
 	email: { to: string; verified: boolean }
 	limits: EmailLimits
+}
+
+interface SendOptions extends CountedEmail {
+	/** The least seconds since the last one. */
+	interval: number
+	/** A second email that goes with the first. */
+	also?: CountedEmail
+}
+
+interface EmailChange {
+	userId: string
+	/** The session that asked, the only one that can finish it. */
+	sessionId: string
+	email: string
+	codeHash: string
+	/** The hash of the code sent to the email the user has now, or null when none was. */
+	currentCodeHash: string | null
+	expiresAt: Date
 }
 
 /**
@@ -74,7 +90,7 @@ function storeAndCount(
 	db: Db,
 	recent: SqlFragment,
 	store: SqlFragment,
-	{ interval, email, limits }: SendOptions,
+	{ interval, email, limits, also }: SendOptions,
 ) {
 	return db.tx(async (tx) => {
 		// Taken before the checks, so two emails can't both pass them.
@@ -87,6 +103,10 @@ function storeAndCount(
 		if (sent) return 'recently_sent' as const
 
 		if (!(await countSent(tx, email.to, email.verified, limits))) return 'over_budget' as const
+
+		if (also && !(await countSent(tx, also.email.to, also.email.verified, also.limits))) {
+			return 'over_budget' as const
+		}
 
 		await tx.exec(store)
 
@@ -157,6 +177,110 @@ export function createEmailTokenRepository(db: Db) {
 
 		async deleteExpiredCodes() {
 			return db.exec(sql`DELETE FROM email_codes WHERE expires_at <= now()`)
+		},
+
+		/**
+		 * Stores the email that the user wants to change to, replacing the last one
+		 * they asked for, unless {@link storeAndCount} refuses it.
+		 */
+		async createEmailChange(change: EmailChange, options: SendOptions) {
+			return storeAndCount(
+				db,
+				sql`SELECT 1 FROM email_changes WHERE user_id = ${change.userId}`,
+				sql`
+					INSERT INTO email_changes
+						(user_id, session_id, email, code_hash, current_code_hash, expires_at)
+					VALUES (
+						${change.userId}, ${change.sessionId}, ${change.email}, ${change.codeHash},
+						${change.currentCodeHash}, ${change.expiresAt}
+					)
+					ON CONFLICT (user_id) DO UPDATE
+					SET session_id = EXCLUDED.session_id, email = EXCLUDED.email,
+						code_hash = EXCLUDED.code_hash, current_code_hash = EXCLUDED.current_code_hash,
+						failed_tries = 0, created_at = now(), expires_at = EXCLUDED.expires_at
+				`,
+				options,
+			)
+		},
+
+		/**
+		 * Finishes the email change that the session asked for: sets the email, marks
+		 * it verified, and deletes the user's other sessions and the links and codes
+		 * sent to the old email. Returns the old email, or null when a code is wrong,
+		 * the change is not live, or another user has the email. The `limit`th wrong
+		 * try deletes the change.
+		 */
+		async confirmEmailChange(
+			{
+				userId,
+				sessionId,
+				codeHash,
+				currentCodeHash,
+			}: Pick<EmailChange, 'userId' | 'sessionId' | 'codeHash' | 'currentCodeHash'>,
+			limit: number,
+		) {
+			return db.tx(async (tx) => {
+				const change = await tx.first<{
+					email: string
+					code_hash: string
+					current_code_hash: string | null
+					failed_tries: number
+				}>(
+					sql`
+						SELECT email, code_hash, current_code_hash, failed_tries
+						FROM email_changes
+						WHERE user_id = ${userId} AND session_id = ${sessionId} AND expires_at > now()
+						FOR UPDATE
+					`,
+				)
+
+				if (!change) return null
+
+				const correct =
+					change.code_hash === codeHash &&
+					(change.current_code_hash === null || change.current_code_hash === currentCodeHash)
+
+				if (!correct && change.failed_tries + 1 < limit) {
+					await tx.exec(
+						sql`UPDATE email_changes SET failed_tries = failed_tries + 1 WHERE user_id = ${userId}`,
+					)
+
+					return null
+				}
+
+				await tx.exec(sql`DELETE FROM email_changes WHERE user_id = ${userId}`)
+
+				if (!correct) return null
+
+				const changed = await tx.first<{ old_email: string }>(
+					sql`
+						UPDATE users SET email = ${change.email}, is_verified = true
+						FROM (SELECT email FROM users WHERE id = ${userId}) old
+						WHERE id = ${userId}
+						AND NOT EXISTS (SELECT 1 FROM users WHERE email = ${change.email})
+						RETURNING old.email AS old_email
+					`,
+				)
+
+				if (!changed) return null
+
+				await tx.exec(sql`DELETE FROM email_tokens WHERE user_id = ${userId}`)
+
+				await tx.exec(sql`DELETE FROM email_codes WHERE session_id = ${sessionId}`)
+
+				await tx.exec(sql`DELETE FROM sessions WHERE user_id = ${userId} AND id <> ${sessionId}`)
+
+				return changed.old_email
+			})
+		},
+
+		/** Forgets an email change whose email failed, so the user can ask again at once. */
+		async deleteEmailChange(userId: string) {
+			await db.exec(sql`DELETE FROM email_changes WHERE user_id = ${userId}`)
+		},
+
+		async deleteExpiredEmailChanges() {
+			return db.exec(sql`DELETE FROM email_changes WHERE expires_at <= now()`)
 		},
 
 		/**

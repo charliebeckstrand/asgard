@@ -52,6 +52,17 @@ Bifrost's OpenAPI spec is committed at `services/bifrost/openapi.json`, and Mimi
 1. In asgard, run `pnpm --filter bifrost openapi` or `pnpm --filter mimir openapi` and merge.
 2. In midgard, run `pnpm --filter auth openapi` or `pnpm --filter shared openapi`.
 
+## Account
+
+The account page reads `GET /auth/account`, which gives the user and `has_password`: whether to offer "change" or "set" for the password.
+
+- `PATCH /auth/account` takes `{ name }`, `null` for none, and answers the user.
+- `POST /auth/account/email` takes `{ email }` and sends a code to it. The answer's `current_code_required` says whether the current email got a code too, and the page then asks for both. `POST /auth/account/email/confirm` takes `{ code, current_code }` on the same session, within ten minutes, and answers the user. A wrong or expired code answers 400 with `code_rejected`, and the fifth wrong try ends the change, so the page needs a way to start again. The email they already have answers 409 with `email_unchanged`. The answer never says that another account has the email.
+- `PUT /auth/account/password` takes `{ password, current_password }`. Leave `current_password` out only when `has_password` is false. A wrong one answers 400 with `password_rejected`, and a password known from a breach 400 with `password_breached`.
+- `PATCH /auth/passkeys/{id}` takes `{ name }`. A passkey has a `name` and a `last_used_at`, each `null` until set.
+- Adding or removing a way to sign in, starting an email change, and deleting the account need a sign-in from the last ten minutes, or bifrost answers 403 with `sign_in_again`. `POST /auth/session/confirm` renews it with `{ password }` or `{ passkey }`, and the request can then run again. Passkey options come from `POST /auth/session/verify/options`. A wrong proof answers 400 with `password_rejected` or `passkey_rejected`. An account with neither gets a password through the reset link.
+- The fifth wrong password or passkey ends the session: 410 with `sign_in_expired`, and the page goes to `/login`.
+
 ## Second step
 
 `GET /auth/mfa` gives `email: true` when an emailed code can pass the second step, which is always so for an admin. Others turn it on with `PUT /auth/mfa/email` and off with `DELETE`. `POST /auth/session/verify/email` sends the code, and `POST /auth/session/verify` takes it as `{ email_code }`. The code works once, for ten minutes, on the session that asked for it. Asking again within a minute answers 429 with `email_recently_sent`, and the code already sent keeps working. After the day's limit, it answers 429 with `too_many_emails`.

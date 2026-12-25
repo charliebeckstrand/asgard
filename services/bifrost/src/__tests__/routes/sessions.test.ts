@@ -121,6 +121,51 @@ describe('Session routes', () => {
 		})
 	})
 
+	describe('POST /auth/session/confirm', () => {
+		const confirm = (body: object) =>
+			app.request('/auth/session/confirm', {
+				method: 'POST',
+				headers: { ...cookie, 'Content-Type': 'application/json', Origin: ORIGIN },
+				body: JSON.stringify(body),
+			})
+
+		it('confirms the session it came with, and starts no other', async () => {
+			vi.mocked(auth.confirmSession).mockResolvedValue()
+
+			const res = await confirm({ password: 'correct-password' })
+
+			expect(res.status).toBe(204)
+
+			expect(res.headers.get('set-cookie')).toBeNull()
+
+			expect(auth.confirmSession).toHaveBeenCalledWith(
+				session,
+				{ password: 'correct-password' },
+				expect.any(String),
+			)
+		})
+
+		it('clears the cookie when the last wrong try ended the session', async () => {
+			vi.mocked(auth.confirmSession).mockRejectedValue(
+				new auth.AuthError('sign_in_expired', 'Too many tries. Sign in again'),
+			)
+
+			const res = await confirm({ password: 'wrong-password' })
+
+			expect(res.status).toBe(410)
+
+			expect(res.headers.get('set-cookie')).toContain('__Host-session=;')
+		})
+
+		it('refuses a body with no proof', async () => {
+			const res = await confirm({})
+
+			expect(res.status).toBe(400)
+
+			expect(auth.confirmSession).not.toHaveBeenCalled()
+		})
+	})
+
 	describe('GET /auth/activity', () => {
 		it("returns the signed-in user's recent activity", async () => {
 			const entry: Activity = {

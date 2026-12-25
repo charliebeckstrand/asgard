@@ -6,6 +6,9 @@ export function normalizeEmail(email: string): string {
 	return email.trim().toLowerCase()
 }
 
+/** The name a user gives, at sign-up or later. */
+export const NameSchema = z.string().trim().min(1).max(255)
+
 export const PasswordSchema = z
 	.string()
 	.min(8, 'Password must be at least 8 characters')
@@ -24,7 +27,10 @@ const ActivityActionSchema = z
 		'signed_in',
 		'signed_out_elsewhere',
 		'email_verified',
+		'email_changed',
 		'password_reset',
+		'password_added',
+		'password_changed',
 		'passkey_added',
 		'passkey_removed',
 		'authenticator_added',
@@ -67,7 +73,11 @@ export const ActivityListSchema = createListSchema(ActivitySchema, 'ActivityList
 export const PasskeySchema = z
 	.object({
 		id: z.string().openapi({ description: 'Credential ID, base64url' }),
+		name: z.string().nullable().openapi({ description: 'What the user calls it, or null' }),
 		created_at: TimestampSchema,
+		last_used_at: TimestampSchema.nullable().openapi({
+			description: 'When it last signed the user in or confirmed that it is them, or null',
+		}),
 	})
 	.openapi('Passkey')
 
@@ -77,6 +87,10 @@ export const SessionSchema = z
 	.object({
 		id: z.string().openapi({ description: 'SHA-256 of the session token, hex' }),
 		created_at: TimestampSchema,
+		confirmed_at: TimestampSchema.nullable().openapi({
+			description:
+				'When the user last confirmed that it is them with `/session/confirm`, or null when they have not since they signed in',
+		}),
 		expires_at: TimestampSchema,
 		two_step: z.boolean().openapi({
 			description:

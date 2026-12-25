@@ -279,6 +279,11 @@ export async function sendAccountDeletedEmail(user: User): Promise<void> {
 	)
 }
 
+/** A new six-digit code. */
+function randomCode(): string {
+	return randomInt(1_000_000).toString().padStart(6, '0')
+}
+
 /**
  * Emails the session's user a code that passes its second step. It works once,
  * for ten minutes, on this session alone, and a new one replaces it.
@@ -290,7 +295,7 @@ export async function sendEmailCode(session: Session): Promise<void> {
 		throw new AuthError('no_second_factor', 'Email codes are not on for your account')
 	}
 
-	const code = randomInt(1_000_000).toString().padStart(6, '0')
+	const code = randomCode()
 
 	const created = await emailTokenRepository.createCode(
 		id,
@@ -323,6 +328,159 @@ export async function sendEmailCode(session: Session): Promise<void> {
 
 		throw err
 	}
+}
+
+/**
+ * Starts changing the email of the session's user to `email`, which gets a code.
+ * The email they have now gets one too, when it is verified and the session has
+ * not passed a second step: a password alone must not be enough to move an
+ * account to another inbox. Returns whether it did.
+ *
+ * When another account has `email`, its owner is told instead, and the code
+ * that is stored goes to no one. The answer is the same, so no one can learn who
+ * has an account.
+ */
+export async function startEmailChange(
+	session: Session,
+	email: string,
+	origin: string,
+): Promise<boolean> {
+	const { user } = session
+
+	const to = normalizeEmail(email)
+
+	if (to === user.email) {
+		throw new AuthError('email_unchanged', 'That is already your email')
+	}
+
+	const taken = (await userRepository.getCredentialsByEmail(to)) !== null
+
+	const code = randomCode()
+
+	const currentCode = user.is_verified && !session.two_step ? randomCode() : null
+
+	const created = await emailTokenRepository.createEmailChange(
+		{
+			userId: user.id,
+			sessionId: session.id,
+			email: to,
+			codeHash: hashToken(taken ? randomToken() : code),
+			currentCodeHash: currentCode && hashToken(currentCode),
+			expiresAt: expiresIn(EMAIL_CODE_TTL_SECONDS),
+		},
+		{
+			interval: EMAIL_INTERVAL_SECONDS,
+			// No one has proven the new address is theirs, so it counts as a link does.
+			email: { to, verified: false },
+			limits: LINK_LIMITS,
+			also: currentCode
+				? { email: { to: user.email, verified: true }, limits: CODE_LIMITS }
+				: undefined,
+		},
+	)
+
+	if (created === 'recently_sent') {
+		throw new AuthError('email_recently_sent', 'We just sent you an email. Try again in a minute.')
+	}
+
+	if (created === 'over_budget') throw tooManyEmails()
+
+	const emails: Email[] = [
+		taken
+			? {
+					to,
+					subject: 'You already have an account',
+					text: [
+						'Someone tried to change the email of another account to this one, but this email already has an account.',
+						`If it was you, sign in with this email at ${origin}/login. If it was not you, ignore this email and nothing changes.`,
+					].join('\n\n'),
+				}
+			: {
+					to,
+					subject: 'Confirm your new email',
+					text: [
+						`Your code is ${code}.`,
+						'Type it in the app to use this email for your account. The code works for 10 minutes. If it was not you, ignore this email and nothing changes.',
+					].join('\n\n'),
+				},
+	]
+
+	if (currentCode) {
+		emails.push({
+			to: user.email,
+			subject: 'Confirm the change of your email',
+			text: [
+				`Your code is ${currentCode}.`,
+				`Someone who is signed in to your account asked to change its email to ${to}. If it was you, type the code in the app. The code works for 10 minutes.`,
+				`If it was not you, do not share the code, and reset your password at ${origin}/forgot-password.`,
+			].join('\n\n'),
+		})
+	}
+
+	try {
+		await Promise.all(emails.map(sendEmail))
+	} catch (err) {
+		await emailTokenRepository.deleteEmailChange(user.id)
+
+		throw err
+	}
+
+	return currentCode !== null
+}
+
+/** How many wrong codes an email change takes before the user must ask again. */
+export const MAX_EMAIL_CHANGE_TRIES = 5
+
+/**
+ * Finishes the email change of the session with the codes of
+ * {@link startEmailChange}, and signs the user out everywhere else. Returns the
+ * old email.
+ */
+export async function confirmEmailChange(
+	session: Session,
+	code: string,
+	currentCode?: string,
+): Promise<string> {
+	const oldEmail = await emailTokenRepository.confirmEmailChange(
+		{
+			userId: session.user.id,
+			sessionId: session.id,
+			codeHash: hashToken(code),
+			currentCodeHash: currentCode ? hashToken(currentCode) : null,
+		},
+		MAX_EMAIL_CHANGE_TRIES,
+	)
+
+	if (!oldEmail) {
+		throw new AuthError(
+			'code_rejected',
+			'That code is not correct, or it has expired. Check it, or ask for a new one',
+		)
+	}
+
+	return oldEmail
+}
+
+/**
+ * Tells the old email of an account that the account moved to `email`, so a
+ * change the owner did not make never goes unseen.
+ */
+export async function sendEmailChangedNotice(oldEmail: string, email: string): Promise<void> {
+	await send(
+		{
+			to: oldEmail,
+			subject: 'The email of your account was changed',
+			text: [
+				`Your account now uses ${email}. This email no longer signs in.`,
+				'If it was not you, someone else can sign in to your account, and may be able to read this inbox. Change the password of this inbox first.',
+			].join('\n\n'),
+		},
+		true,
+	)
+}
+
+export function deleteExpiredEmailChanges(): Promise<number> {
+	return emailTokenRepository.deleteExpiredEmailChanges()
 }
 
 export function deleteExpiredEmailCodes(): Promise<number> {
