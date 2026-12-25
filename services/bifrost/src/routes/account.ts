@@ -11,7 +11,6 @@ import {
 	getPasskeys,
 	hasPassword,
 	sendAccountDeletedEmail,
-	sendEmailChangedNotice,
 	startEmailChange,
 } from '../auth/index.js'
 import { record, recordChange } from '../lib/activity.js'
@@ -132,20 +131,9 @@ const AccountUpdateSchema = z
 
 const EmailChangeRequestSchema = z.object({ email: EmailSchema }).openapi('EmailChangeRequest')
 
-const EmailChangeSchema = z
-	.object({
-		current_code_required: z.boolean().openapi({
-			description: 'Whether the current email also got a code, which the confirmation needs',
-		}),
-	})
-	.openapi('EmailChange')
-
 const EmailChangeConfirmSchema = z
 	.object({
 		code: z.string().max(16).openapi({ description: 'The code sent to the new email' }),
-		current_code: z.string().max(16).optional().openapi({
-			description: 'The code sent to the current email, when `current_code_required`',
-		}),
 	})
 	.openapi('EmailChangeConfirm')
 
@@ -169,12 +157,12 @@ const changeEmailRoute = createRoute({
 	tags: ['Account'],
 	summary: 'Start changing your email',
 	description:
-		'Sends a six-digit code to the new email. The email stays as it is until `POST /email/confirm` gets the code. Needs the second step, when the user has a second factor, and a sign-in from the last ten minutes. When the current email is verified and the session has not passed a second step, the current email gets a code too. The answer is the same when another account has the email.',
+		'Sends a six-digit code to the new email. The email stays as it is until `POST /email/confirm` gets the code. Needs the second step, when the user has a second factor, and a sign-in or a confirmation from the last ten minutes. The answer is the same when another account has the email.',
 	request: {
 		body: jsonRequest(EmailChangeRequestSchema),
 	},
 	responses: {
-		200: jsonResponse(EmailChangeSchema, 'Code sent'),
+		204: { description: 'Code sent' },
 		401: errorResponse('Not authenticated'),
 		403: errorResponse('Second step or a new sign-in needed'),
 		409: errorResponse('That is already your email'),
@@ -188,14 +176,15 @@ const confirmEmailRoute = createRoute({
 	tags: ['Account'],
 	summary: 'Change your email',
 	description:
-		'Finishes the change that this session started, within ten minutes. The new email counts as verified, every other session ends, and the old email gets a notice when it was verified. The fifth wrong try ends the change.',
+		'Finishes the change that this session started, within ten minutes. The new email counts as verified, and every other session ends. A verified old email first gets a link that undoes the change for seven days, and `/auth/reset-password/confirm` takes its token. The fifth wrong try ends the change.',
 	request: {
 		body: jsonRequest(EmailChangeConfirmSchema),
 	},
 	responses: {
 		200: jsonResponse(UserSchema, 'Your account'),
-		400: errorResponse('A code is not correct, or it has expired'),
+		400: errorResponse('The code is not correct, or it has expired'),
 		401: errorResponse('Not authenticated'),
+		429: errorResponse('Too many emails were sent today to send the old email its link'),
 	},
 })
 
@@ -296,30 +285,20 @@ export const accountRoutes = createRouter<SessionEnv>()
 	.openapi(changeEmailRoute, async (c) => {
 		const current = await authorizeEmailChange(c)
 
-		const required = await startEmailChange(current, c.req.valid('json').email, requireAppOrigin(c))
+		await startEmailChange(current, c.req.valid('json').email, requireAppOrigin(c))
 
-		return c.json({ current_code_required: required }, 200)
+		return c.body(null, 204)
 	})
 	.openapi(confirmEmailRoute, async (c) => {
 		const current = requireSession(c)
 
-		const { code, current_code } = c.req.valid('json')
-
-		const oldEmail = await confirmEmailChange(current, code, current_code)
+		await confirmEmailChange(current, c.req.valid('json').code, requireAppOrigin(c))
 
 		const user = await userRepository.getUserById(current.user.id)
 
 		if (!user) throw new AuthError('not_authenticated', 'Not authenticated')
 
 		await record(c, { userId: user.id, actorId: user.id, action: 'email_changed' })
-
-		// An unverified address may be a stranger's, so it learns nothing. Sent in
-		// the background, so a mail outage never fails the change.
-		if (current.user.is_verified) {
-			sendEmailChangedNotice(oldEmail, user.email).catch((err: unknown) => {
-				logger().error({ err }, 'failed to send an email changed notice')
-			})
-		}
 
 		return c.json(user, 200)
 	})

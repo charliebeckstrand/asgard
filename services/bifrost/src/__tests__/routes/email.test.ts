@@ -298,7 +298,10 @@ describe('Email routes', () => {
 
 	describe('POST /auth/reset-password/confirm', () => {
 		it('sets the new password', async () => {
-			vi.mocked(auth.resetPassword).mockResolvedValueOnce(USER_ID)
+			vi.mocked(auth.resetPassword).mockResolvedValueOnce({
+				userId: USER_ID,
+				emailRestored: false,
+			})
 
 			const res = await post('/auth/reset-password/confirm', {
 				token: 'abc',
@@ -317,7 +320,10 @@ describe('Email routes', () => {
 		})
 
 		it('removes the other ways to sign in when asked, and records it', async () => {
-			vi.mocked(auth.resetPassword).mockResolvedValueOnce(USER_ID)
+			vi.mocked(auth.resetPassword).mockResolvedValueOnce({
+				userId: USER_ID,
+				emailRestored: false,
+			})
 
 			const res = await post('/auth/reset-password/confirm', {
 				token: 'abc',
@@ -334,6 +340,26 @@ describe('Email routes', () => {
 			expect(auth.recordActivity).toHaveBeenCalledWith(
 				expect.objectContaining({ userId: USER_ID, action: 'second_factors_reset' }),
 			)
+		})
+
+		it('records that the link gave an old email back, and removed the sign-ins', async () => {
+			vi.mocked(auth.resetPassword).mockResolvedValueOnce({
+				userId: USER_ID,
+				emailRestored: true,
+			})
+
+			const res = await post('/auth/reset-password/confirm', {
+				token: 'abc',
+				password: 'new password',
+			})
+
+			expect(res.status).toBe(204)
+
+			expect(vi.mocked(auth.recordActivity).mock.calls.map(([{ action }]) => action)).toEqual([
+				'email_restored',
+				'password_reset',
+				'second_factors_reset',
+			])
 		})
 
 		it('rejects a weak password', async () => {
