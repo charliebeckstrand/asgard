@@ -198,6 +198,36 @@ describe('PUT /auth/account/password', () => {
 	})
 })
 
+describe('DELETE /auth/account/password', () => {
+	it('removes the password and tells the owner', async () => {
+		vi.mocked(auth.removePassword).mockResolvedValue(undefined)
+
+		const res = await app.request('/auth/account/password', { method: 'DELETE', headers })
+
+		expect(res.status).toBe(204)
+
+		expect(auth.removePassword).toHaveBeenCalledWith(session)
+
+		expect(mockRecordActivity).toHaveBeenCalledWith(
+			expect.objectContaining({ action: 'password_removed' }),
+		)
+	})
+
+	it('records nothing when the user has no passkey', async () => {
+		vi.mocked(auth.removePassword).mockRejectedValue(
+			new auth.AuthError('passkey_needed', 'Add a passkey first'),
+		)
+
+		const res = await app.request('/auth/account/password', { method: 'DELETE', headers })
+
+		expect(res.status).toBe(409)
+
+		expect(await res.json()).toMatchObject({ code: 'passkey_needed' })
+
+		expect(mockRecordActivity).not.toHaveBeenCalled()
+	})
+})
+
 describe('GET /auth/account/export', () => {
 	it('returns everything kept about the user', async () => {
 		mockGetPasskeys.mockResolvedValue([

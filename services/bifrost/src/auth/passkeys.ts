@@ -193,6 +193,13 @@ export async function deletePasskey(userId: string, id: string): Promise<void> {
 	if (result === 'not_found') {
 		throw new AuthError('passkey_not_found', 'Passkey not found')
 	}
+
+	if (result === 'last_sign_in') {
+		throw new AuthError(
+			'last_sign_in',
+			'Add a password or connect an account first, so that you can still sign in',
+		)
+	}
 }
 
 export function deleteExpiredChallenges(): Promise<number> {

@@ -10,7 +10,7 @@ import { verifyPasskey } from './passkeys.js'
 
 export type SignInProof = { password: string } | { passkey: AuthenticationResponseJSON }
 
-/** Whether the user can sign in with a password. An account made with GitHub or Google has none. */
+/** Whether the user can sign in with a password. An account made with GitHub or Google starts with none. */
 export async function hasPassword(session: Session): Promise<boolean> {
 	return (await getHash(session)) !== null
 }
@@ -61,6 +61,19 @@ export async function changePassword(
 /** Sets the first password of the session's user, and signs them out everywhere else. */
 export async function addPassword(session: Session, password: string): Promise<void> {
 	await storePassword(session, password, null)
+}
+
+/** Removes the password of the session's user, and signs them out everywhere else. */
+export async function removePassword({ id, user }: Session): Promise<void> {
+	const result = await userRepository.removePassword(user.id, id)
+
+	if (result === 'not_found') {
+		throw new AuthError('password_not_found', 'Your account has no password')
+	}
+
+	if (result === 'passkey_needed') {
+		throw new AuthError('passkey_needed', 'Add a passkey first, so that you can still sign in')
+	}
 }
 
 /** Stores the password when `current` is still the hash of the one it replaces. */

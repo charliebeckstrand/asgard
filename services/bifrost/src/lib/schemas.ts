@@ -32,6 +32,7 @@ const ActivityActionSchema = z
 		'password_reset',
 		'password_added',
 		'password_changed',
+		'password_removed',
 		'passkey_added',
 		'passkey_removed',
 		'authenticator_added',

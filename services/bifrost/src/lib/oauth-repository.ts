@@ -1,4 +1,5 @@
 import { type Db, sql } from 'saga'
+import { isLastSignIn, lockSignInWays } from './sign-in-ways.js'
 
 export type OAuthProvider = 'github' | 'google'
 
@@ -142,30 +143,15 @@ export function createOAuthRepository(db: Db) {
 		 */
 		async unlinkIdentity(userId: string, provider: OAuthProvider) {
 			return db.tx(async (tx) => {
-				// Serializes removals for one user, so two can't both remove "not the last" way in.
-				const user = await tx.first<{ has_password: boolean }>(
-					sql`
-						SELECT hashed_password IS NOT NULL AS has_password
-						FROM users WHERE id = ${userId}
-						FOR UPDATE
-					`,
-				)
+				const ways = await lockSignInWays(tx, userId)
 
 				const identity = await tx.first(
 					sql`SELECT 1 FROM identities WHERE user_id = ${userId} AND provider = ${provider}`,
 				)
 
-				if (!user || !identity) return 'not_found' as const
+				if (!ways || !identity) return 'not_found' as const
 
-				const others = await tx.val<number>(
-					sql`
-						SELECT
-							(SELECT count(*) FROM identities WHERE user_id = ${userId} AND provider <> ${provider})::int
-							+ (SELECT count(*) FROM passkeys WHERE user_id = ${userId})::int
-					`,
-				)
-
-				if (!user.has_password && others === 0) return 'last_sign_in' as const
+				if (isLastSignIn(ways)) return 'last_sign_in' as const
 
 				await tx.exec(
 					sql`DELETE FROM identities WHERE user_id = ${userId} AND provider = ${provider}`,

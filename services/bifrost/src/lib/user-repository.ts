@@ -1,9 +1,10 @@
-import { type Db, sql } from 'saga'
+import { type Db, type Queryable, sql } from 'saga'
 import type { User } from 'skuld'
+import { lockSignInWays } from './sign-in-ways.js'
 
 export interface CredentialsRow {
 	id: string
-	/** Null for an account made with GitHub or Google. */
+	/** Null for an account made with GitHub or Google, or whose owner removed it. */
 	hashed_password: string | null
 	is_active: boolean
 	is_verified: boolean
@@ -14,6 +15,13 @@ const userColumns = sql`id, email, name, is_active, is_verified, roles, created_
 /** An address's network: itself for IPv4, its /64 for IPv6. */
 const network = (ip: string) =>
 	sql`network(set_masklen(${ip}::inet, CASE family(${ip}::inet) WHEN 6 THEN 64 ELSE 32 END))`
+
+/** Deletes the user's reset links and every session but `sessionId`. */
+async function endOtherSignIns(tx: Queryable, id: string, sessionId: string): Promise<void> {
+	await tx.exec(sql`DELETE FROM email_tokens WHERE user_id = ${id} AND purpose = 'reset_password'`)
+
+	await tx.exec(sql`DELETE FROM sessions WHERE user_id = ${id} AND id <> ${sessionId}`)
+}
 
 export function createUserRepository(db: Db) {
 	return {
@@ -89,13 +97,29 @@ export function createUserRepository(db: Db) {
 
 				if (replaced === 0) return false
 
-				await tx.exec(
-					sql`DELETE FROM email_tokens WHERE user_id = ${id} AND purpose = 'reset_password'`,
-				)
-
-				await tx.exec(sql`DELETE FROM sessions WHERE user_id = ${id} AND id <> ${sessionId}`)
+				await endOtherSignIns(tx, id, sessionId)
 
 				return true
+			})
+		},
+
+		/**
+		 * Removes the password of a user who has a passkey, and deletes their reset
+		 * links and every session but `sessionId`.
+		 */
+		async removePassword(id: string, sessionId: string) {
+			return db.tx(async (tx) => {
+				const ways = await lockSignInWays(tx, id)
+
+				if (!ways?.has_password) return 'not_found' as const
+
+				if (ways.passkeys === 0) return 'passkey_needed' as const
+
+				await tx.exec(sql`UPDATE users SET hashed_password = NULL WHERE id = ${id}`)
+
+				await endOtherSignIns(tx, id, sessionId)
+
+				return 'deleted' as const
 			})
 		},
 

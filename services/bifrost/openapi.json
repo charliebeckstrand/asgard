@@ -252,6 +252,7 @@
 					"password_reset",
 					"password_added",
 					"password_changed",
+					"password_removed",
 					"passkey_added",
 					"passkey_removed",
 					"authenticator_added",
@@ -1933,6 +1934,58 @@
 						}
 					}
 				}
+			},
+			"delete": {
+				"tags": [
+					"Account"
+				],
+				"summary": "Remove your password",
+				"description": "Removes the password of a user who has a passkey, ends every other session, and emails the owner. Needs the second step, a verified email, and a sign-in or a confirmation from the last ten minutes. A password reset link still sets a new one.",
+				"responses": {
+					"204": {
+						"description": "Password removed"
+					},
+					"401": {
+						"description": "Not authenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "Second step, a new sign-in or a verified email needed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "The account has no password",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "The account has no passkey",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
 			}
 		},
 		"/auth/account/email": {
@@ -2291,6 +2344,16 @@
 					},
 					"404": {
 						"description": "Passkey not found",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "It is the only way to sign in",
 						"content": {
 							"application/json": {
 								"schema": {

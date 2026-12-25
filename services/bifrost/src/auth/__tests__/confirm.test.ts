@@ -12,7 +12,13 @@ import { reportEvent } from 'vidar/client'
 import { makeSession, USER_ID } from '../../__tests__/fixtures.js'
 import { isBreachedPassword } from '../../lib/breached-passwords.js'
 import * as repositories from '../../lib/repositories.js'
-import { addPassword, changePassword, confirmSession, hasPassword } from '../confirm.js'
+import {
+	addPassword,
+	changePassword,
+	confirmSession,
+	hasPassword,
+	removePassword,
+} from '../confirm.js'
 import { verifyPasskey } from '../passkeys.js'
 
 const IP = '203.0.113.1'
@@ -175,5 +181,24 @@ describe('addPassword', () => {
 		await expect(addPassword(session, 'a-new-password')).rejects.toMatchObject({
 			code: 'password_exists',
 		})
+	})
+})
+
+describe('removePassword', () => {
+	it("removes the user's password and keeps this session", async () => {
+		userRepository.removePassword.mockResolvedValue('deleted')
+
+		await removePassword(session)
+
+		expect(userRepository.removePassword).toHaveBeenCalledWith(USER_ID, 'session-hash')
+	})
+
+	it.each([
+		['not_found', 'password_not_found'],
+		['passkey_needed', 'passkey_needed'],
+	] as const)('refuses when the repository answers %s', async (result, code) => {
+		userRepository.removePassword.mockResolvedValue(result)
+
+		await expect(removePassword(session)).rejects.toMatchObject({ code })
 	})
 })
