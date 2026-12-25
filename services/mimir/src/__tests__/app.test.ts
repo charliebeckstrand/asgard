@@ -23,6 +23,7 @@ const {
 	mockListTrips,
 	mockCreateTrip,
 	mockUpdateTrip,
+	mockOrderTrip,
 	mockRemoveTrip,
 	mockUploadUrl,
 	mockDeleteUserPhotos,
@@ -45,6 +46,7 @@ const {
 	mockListTrips: vi.fn(),
 	mockCreateTrip: vi.fn(),
 	mockUpdateTrip: vi.fn(),
+	mockOrderTrip: vi.fn(),
 	mockRemoveTrip: vi.fn(),
 	mockUploadUrl: vi.fn(),
 	mockDeleteUserPhotos: vi.fn(),
@@ -86,6 +88,7 @@ vi.mock('../handlers/trips.js', () => ({
 	listTrips: (...args: unknown[]) => mockListTrips(...args),
 	createTrip: (...args: unknown[]) => mockCreateTrip(...args),
 	updateTrip: (...args: unknown[]) => mockUpdateTrip(...args),
+	orderTrip: (...args: unknown[]) => mockOrderTrip(...args),
 	removeTrip: (...args: unknown[]) => mockRemoveTrip(...args),
 }))
 
@@ -275,6 +278,7 @@ describe('writes', () => {
 		['PUT', '/api/visits/states/Ohio'],
 		['POST', '/api/trips'],
 		['PUT', '/api/trips/trip-1'],
+		['PUT', '/api/trips/trip-1/order'],
 		['DELETE', '/api/trips/trip-1'],
 		['POST', '/api/photos/uploads'],
 		['PUT', '/api/predictions/2026/5'],
@@ -686,6 +690,30 @@ describe('trips', () => {
 		expect(res.status).toBe(409)
 
 		expect(await res.json()).toMatchObject({ code: 'trip-days-exclude-visits' })
+	})
+
+	it('orders the visits of a trip', async () => {
+		const visitIds = ['visit-2', 'visit-1']
+
+		mockOrderTrip.mockResolvedValue({ ...stored, visitOrder: visitIds })
+
+		const res = await send('PUT', '/api/trips/trip-1/order', { visitIds })
+
+		expect(res.status).toBe(200)
+
+		expect(await res.json()).toEqual({ ...stored, visitOrder: visitIds })
+
+		expect(mockOrderTrip).toHaveBeenCalledWith(USER_ID, 'trip-1', visitIds)
+	})
+
+	it('refuses an order of more than 1000 visits', async () => {
+		const visitIds = Array.from({ length: 1001 }, (_, index) => `visit-${index}`)
+
+		const res = await send('PUT', '/api/trips/trip-1/order', { visitIds })
+
+		expect(res.status).toBe(400)
+
+		expect(mockOrderTrip).not.toHaveBeenCalled()
 	})
 
 	it('removes a trip', async () => {

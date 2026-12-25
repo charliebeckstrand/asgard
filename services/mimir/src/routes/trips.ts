@@ -1,11 +1,19 @@
 import { createRoute, z } from '@hono/zod-openapi'
 import { createRouter, errorResponse, jsonRequest, jsonResponse } from 'grid'
-import { createTrip, listTrips, MAX_TRIPS, removeTrip, updateTrip } from '../handlers/trips.js'
+import {
+	createTrip,
+	listTrips,
+	MAX_TRIPS,
+	orderTrip,
+	removeTrip,
+	updateTrip,
+} from '../handlers/trips.js'
 import {
 	CreatedTripSchema,
 	NewTripSchema,
 	TripDraftSchema,
 	TripListSchema,
+	TripOrderSchema,
 	TripSchema,
 } from '../lib/schemas.js'
 import { requireRole, requireUser, type UserEnv } from '../middleware/user.js'
@@ -53,7 +61,7 @@ const updateTripRoute = createRoute({
 	path: '/trips/{id}',
 	tags: ['Trips'],
 	summary: 'Replace a trip',
-	description: 'Keeps its id, when it was added, and its visits.',
+	description: 'Keeps its id, when it was added, its visits, and their order.',
 	middleware: [requireRole('user')] as const,
 	request: {
 		params,
@@ -68,6 +76,27 @@ const updateTripRoute = createRoute({
 		409: errorResponse(
 			'The new days would leave out one of its visits (`trip-days-exclude-visits`), or a photo is no longer available (`photo-missing`)',
 		),
+	},
+})
+
+const orderTripRoute = createRoute({
+	method: 'put',
+	path: '/trips/{id}/order',
+	tags: ['Trips'],
+	summary: 'Order the visits of a trip',
+	description:
+		'Replaces the trip’s `visitOrder`. An id that names no visit of the trip is left out.',
+	middleware: [requireRole('user')] as const,
+	request: {
+		params,
+		body: jsonRequest(TripOrderSchema),
+	},
+	responses: {
+		200: jsonResponse(TripSchema, 'Visits ordered'),
+		400: errorResponse('Invalid order'),
+		401: errorResponse('Not signed in'),
+		403: errorResponse('No user role, or email not verified'),
+		404: errorResponse('No trip with that id'),
 	},
 })
 
@@ -103,6 +132,12 @@ tripsRoutes.openapi(updateTripRoute, async (c) => {
 	const { id } = c.req.valid('param')
 
 	return c.json(await updateTrip(requireUser(c).id, id, c.req.valid('json')), 200)
+})
+
+tripsRoutes.openapi(orderTripRoute, async (c) => {
+	const { id } = c.req.valid('param')
+
+	return c.json(await orderTrip(requireUser(c).id, id, c.req.valid('json').visitIds), 200)
 })
 
 tripsRoutes.openapi(removeTripRoute, async (c) => {

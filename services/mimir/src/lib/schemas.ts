@@ -50,6 +50,9 @@ const MAX_TRIP_PHOTOS = 50
 /** Stops a new trip can carry. */
 const MAX_STOPS = 100
 
+/** Visits the order of a trip can name, so an order can't fill the document. */
+const MAX_ORDERED_VISITS = 1_000
+
 /** The largest photo a user can upload, in bytes. */
 const MAX_PHOTO_BYTES = 15 * 1024 * 1024
 
@@ -220,6 +223,12 @@ const tripFields = {
 	}),
 }
 
+/** The order of a trip's visits, the same in an answer and in a stored trip. No draft carries it. */
+const visitOrder = z.array(z.string()).optional().openapi({
+	description:
+		'The ids of the trip’s visits in the order the user put them, for the visits of one day. It can name a visit that has left the trip, and leave out one that joined since.',
+})
+
 const daysInOrder = (trip: { startsOn: string; endsOn: string }) => trip.endsOn >= trip.startsOn
 
 const DAYS_IN_ORDER = { message: '`endsOn` must be on or after `startsOn`.', path: ['endsOn'] }
@@ -241,6 +250,7 @@ export const TripSchema = LocationSchema.extend({
 	createdAt,
 	...tripFields,
 	photos: z.array(PhotoSchema),
+	visitOrder,
 }).openapi('Trip')
 
 export type Trip = z.infer<typeof TripSchema>
@@ -250,6 +260,7 @@ export const StoredTripSchema = LocationSchema.extend({
 	createdAt,
 	...tripFields,
 	photos: storedPhotos,
+	visitOrder,
 })
 
 export type StoredTrip = z.infer<typeof StoredTripSchema>
@@ -257,6 +268,15 @@ export type StoredTrip = z.infer<typeof StoredTripSchema>
 export const TripListSchema = z
 	.array(TripSchema)
 	.openapi('TripList', { description: 'Newest `startsOn` first' })
+
+export const TripOrderSchema = z
+	.object({
+		visitIds: z
+			.array(id('visitIds'))
+			.max(MAX_ORDERED_VISITS, `An order names at most ${MAX_ORDERED_VISITS} visits.`)
+			.openapi({ description: 'The ids of visits of the trip, first to last' }),
+	})
+	.openapi('TripOrder')
 
 const TripStopSchema = z
 	.union([
