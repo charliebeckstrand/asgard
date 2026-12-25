@@ -116,7 +116,7 @@ export async function createSecondFactorOptions(
 
 /**
  * The user whose passkey signed `response` against a live challenge, or null
- * when it doesn't verify. Counts the use against the passkey's counter.
+ * when it doesn't verify. Records the use of the passkey.
  */
 export async function verifyPasskey(response: AuthenticationResponseJSON): Promise<string | null> {
 	const { PASSKEY_DOMAIN, APP_ORIGINS } = environment()
@@ -141,7 +141,7 @@ export async function verifyPasskey(response: AuthenticationResponseJSON): Promi
 
 	if (!passkey || !verification?.verified) return null
 
-	await passkeyRepository.setCounter(passkey.id, verification.authenticationInfo.newCounter)
+	await passkeyRepository.recordUse(passkey.id, verification.authenticationInfo.newCounter)
 
 	return passkey.user_id
 }
@@ -171,7 +171,20 @@ export async function authenticatePasskey(
 export async function getPasskeys(userId: string): Promise<Passkey[]> {
 	const passkeys = await passkeyRepository.getPasskeys(userId)
 
-	return passkeys.map(({ id, created_at }) => ({ id, created_at }))
+	return passkeys.map(({ id, name, created_at, last_used_at }) => ({
+		id,
+		name,
+		created_at,
+		last_used_at,
+	}))
+}
+
+export async function renamePasskey(userId: string, id: string, name: string): Promise<Passkey> {
+	const passkey = await passkeyRepository.renamePasskey(id, userId, name)
+
+	if (!passkey) throw new AuthError('passkey_not_found', 'Passkey not found')
+
+	return passkey
 }
 
 export async function deletePasskey(userId: string, id: string): Promise<void> {

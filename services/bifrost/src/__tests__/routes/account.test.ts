@@ -36,6 +36,18 @@ const mockGetActivity = vi.mocked(auth.getActivity)
 
 const mockDeleteUserSessions = vi.mocked(sessionRepository.deleteUserSessions)
 
+const mockSetUserName = vi.mocked(userRepository.setUserName)
+
+const mockGetUserById = vi.mocked(userRepository.getUserById)
+
+const mockStartEmailChange = vi.mocked(auth.startEmailChange)
+
+const mockConfirmEmailChange = vi.mocked(auth.confirmEmailChange)
+
+const mockSendEmailChangedNotice = vi.mocked(auth.sendEmailChangedNotice)
+
+const mockRecordActivity = vi.mocked(auth.recordActivity)
+
 const mockDeleteUser = vi.mocked(userRepository.deleteUser)
 
 const mockSendAccountDeletedEmail = vi.mocked(auth.sendAccountDeletedEmail)
@@ -76,6 +88,10 @@ beforeEach(() => {
 	mockDeleteUser.mockResolvedValue(user)
 
 	mockSendAccountDeletedEmail.mockResolvedValue(undefined)
+
+	mockSendEmailChangedNotice.mockResolvedValue(undefined)
+
+	mockRecordActivity.mockResolvedValue(undefined)
 })
 
 afterEach(() => {
@@ -86,9 +102,111 @@ function deleteAccount() {
 	return app.request('/auth/account', { method: 'DELETE', headers })
 }
 
+describe('GET /auth/account', () => {
+	it.each([true, false])('says whether a password signs in: %s', async (has) => {
+		vi.mocked(auth.hasPassword).mockResolvedValue(has)
+
+		const res = await app.request('/auth/account', { headers })
+
+		expect(res.status).toBe(200)
+
+		expect(await res.json()).toEqual({ user, has_password: has })
+	})
+})
+
+describe('PUT /auth/account/password', () => {
+	const setPassword = (body: object) =>
+		app.request('/auth/account/password', { method: 'PUT', headers, body: JSON.stringify(body) })
+
+	const change = { password: 'a-new-password', current_password: 'correct-password' }
+
+	const old = makeSession({ created_at: '2026-01-01T00:00:00.000Z', user })
+
+	beforeEach(() => {
+		vi.mocked(auth.changePassword).mockResolvedValue()
+
+		vi.mocked(auth.addPassword).mockResolvedValue()
+
+		vi.mocked(auth.sendSecurityNotice).mockResolvedValue()
+	})
+
+	it('changes the password on an old sign-in, since the current password is the proof', async () => {
+		mockFindSession.mockResolvedValue(old)
+
+		const res = await setPassword(change)
+
+		expect(res.status).toBe(204)
+
+		expect(auth.changePassword).toHaveBeenCalledWith(
+			old,
+			'a-new-password',
+			'correct-password',
+			expect.any(String),
+		)
+
+		expect(mockRecordActivity).toHaveBeenCalledWith(
+			expect.objectContaining({ action: 'password_changed' }),
+		)
+
+		expect(auth.sendSecurityNotice).toHaveBeenCalledWith(
+			user.id,
+			'Your password was changed',
+			undefined,
+		)
+	})
+
+	it('still asks for the second step to change it', async () => {
+		mockGetFactors.mockResolvedValue({ ...noFactors, passkeys: 1 })
+
+		const res = await setPassword(change)
+
+		expect(res.status).toBe(403)
+
+		expect(await res.json()).toMatchObject({ code: 'second_step_required' })
+
+		expect(auth.changePassword).not.toHaveBeenCalled()
+	})
+
+	it('clears the cookie when the last wrong try ended the session', async () => {
+		vi.mocked(auth.changePassword).mockRejectedValue(
+			new auth.AuthError('sign_in_expired', 'Too many tries. Sign in again'),
+		)
+
+		const res = await setPassword(change)
+
+		expect(res.status).toBe(410)
+
+		expect(res.headers.get('set-cookie')).toContain('__Host-session=;')
+
+		expect(mockRecordActivity).not.toHaveBeenCalled()
+	})
+
+	it('sets a first password after a recent sign-in', async () => {
+		const res = await setPassword({ password: 'a-new-password' })
+
+		expect(res.status).toBe(204)
+
+		expect(auth.addPassword).toHaveBeenCalledWith(session, 'a-new-password')
+
+		expect(mockRecordActivity).toHaveBeenCalledWith(
+			expect.objectContaining({ action: 'password_added' }),
+		)
+	})
+
+	it('refuses a short password', async () => {
+		const res = await setPassword({ ...change, password: 'short' })
+
+		expect(res.status).toBe(400)
+
+		expect(auth.changePassword).not.toHaveBeenCalled()
+	})
+})
+
 describe('GET /auth/account/export', () => {
 	it('returns everything kept about the user', async () => {
-		mockGetPasskeys.mockResolvedValue([{ id: 'pk', created_at: '2026-01-02T00:00:00.000Z' }])
+		mockGetPasskeys.mockResolvedValue([
+			{ id: 'pk', name: null, created_at: '2026-01-02T00:00:00.000Z', last_used_at: null },
+		])
 
 		mockGetIdentities.mockResolvedValue([])
 
@@ -229,5 +347,121 @@ describe('DELETE /auth/account', () => {
 		expect(mockDeleteUserSessions).not.toHaveBeenCalled()
 
 		expect(fetchMock).not.toHaveBeenCalled()
+	})
+})
+
+function sendJson(method: string, path: string, body: unknown) {
+	return app.request(path, {
+		method,
+		headers: { ...headers, 'x-forwarded-host': new URL(ORIGIN).host },
+		body: JSON.stringify(body),
+	})
+}
+
+describe('PATCH /auth/account', () => {
+	it.each([
+		[' Alice ', 'Alice'],
+		[null, null],
+	])('sets the name %j to %j', async (name, stored) => {
+		mockSetUserName.mockResolvedValue({ ...user, name: stored })
+
+		const res = await sendJson('PATCH', '/auth/account', { name })
+
+		expect(res.status).toBe(200)
+
+		expect(await res.json()).toEqual({ ...user, name: stored })
+
+		expect(mockSetUserName).toHaveBeenCalledWith(user.id, stored)
+	})
+
+	it.each([{ name: ' ' }, { name: 'a'.repeat(256) }, {}])('refuses %j', async (body) => {
+		const res = await sendJson('PATCH', '/auth/account', body)
+
+		expect(res.status).toBe(400)
+
+		expect(mockSetUserName).not.toHaveBeenCalled()
+	})
+
+	it('changes nothing but the name', async () => {
+		mockSetUserName.mockResolvedValue(user)
+
+		await sendJson('PATCH', '/auth/account', { name: 'Alice', roles: ['admin'], email: 'b@x.dev' })
+
+		expect(mockSetUserName).toHaveBeenCalledExactlyOnceWith(user.id, 'Alice')
+	})
+})
+
+describe('POST /auth/account/email', () => {
+	it.each([true, false])('says whether the current email got a code (%s)', async (required) => {
+		mockStartEmailChange.mockResolvedValue(required)
+
+		const res = await sendJson('POST', '/auth/account/email', { email: 'new@example.com' })
+
+		expect(res.status).toBe(200)
+
+		expect(await res.json()).toEqual({ current_code_required: required })
+
+		expect(mockStartEmailChange).toHaveBeenCalledWith(session, 'new@example.com', ORIGIN)
+	})
+
+	it('lets a user with an unverified email correct it', async () => {
+		mockFindSession.mockResolvedValue({ ...session, user: { ...user, is_verified: false } })
+
+		mockStartEmailChange.mockResolvedValue(false)
+
+		const res = await sendJson('POST', '/auth/account/email', { email: 'new@example.com' })
+
+		expect(res.status).toBe(200)
+	})
+})
+
+describe('POST /auth/account/email/confirm', () => {
+	const changed = { ...user, email: 'new@example.com' }
+
+	beforeEach(() => {
+		mockConfirmEmailChange.mockResolvedValue(user.email)
+
+		mockGetUserById.mockResolvedValue(changed)
+	})
+
+	it('returns the changed account, records it and tells the old email', async () => {
+		const res = await sendJson('POST', '/auth/account/email/confirm', {
+			code: '123456',
+			current_code: '654321',
+		})
+
+		expect(res.status).toBe(200)
+
+		expect(await res.json()).toEqual(changed)
+
+		expect(mockConfirmEmailChange).toHaveBeenCalledWith(session, '123456', '654321')
+
+		expect(mockRecordActivity).toHaveBeenCalledWith(
+			expect.objectContaining({ userId: user.id, action: 'email_changed' }),
+		)
+
+		expect(mockSendEmailChangedNotice).toHaveBeenCalledWith(user.email, changed.email)
+	})
+
+	it('tells an old email that was never verified nothing', async () => {
+		mockFindSession.mockResolvedValue({ ...session, user: { ...user, is_verified: false } })
+
+		const res = await sendJson('POST', '/auth/account/email/confirm', { code: '123456' })
+
+		expect(res.status).toBe(200)
+
+		expect(mockSendEmailChangedNotice).not.toHaveBeenCalled()
+	})
+
+	it('changes nothing when a code is wrong', async () => {
+		mockConfirmEmailChange.mockRejectedValue(new auth.AuthError('code_rejected', 'No'))
+
+		const res = await sendJson('POST', '/auth/account/email/confirm', { code: '000000' })
+
+		expect(res.status).toBe(400)
+
+		expect(mockRecordActivity).not.toHaveBeenCalled()
+
+		expect(mockSendEmailChangedNotice).not.toHaveBeenCalled()
 	})
 })

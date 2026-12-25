@@ -206,6 +206,28 @@ describe.skipIf(!dockerAvailable)('createSessionRepository (integration)', () =>
 		})
 	})
 
+	describe('confirmSession', () => {
+		it('records the confirmation and clears the wrong tries, without a second step', async () => {
+			const id = await openSession(await insertUser())
+
+			expect((await sessions.findSession(id))?.confirmed_at).toBeNull()
+
+			await sessions.failSecondStep(id, 5)
+
+			await sessions.confirmSession(id)
+
+			const session = await sessions.findSession(id)
+
+			expect(session?.confirmed_at).not.toBeNull()
+
+			expect(session?.two_step).toBe(false)
+
+			const rows = await testDb.db.many(sql`SELECT failed_steps FROM sessions WHERE id = ${id}`)
+
+			expect(rows[0].failed_steps).toBe(0)
+		})
+	})
+
 	describe('failSecondStep', () => {
 		it('keeps the session until the wrong tries reach the limit', async () => {
 			const id = await openSession(await insertUser())

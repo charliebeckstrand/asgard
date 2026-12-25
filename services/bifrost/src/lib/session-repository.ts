@@ -5,6 +5,7 @@ import type { Session } from './schemas.js'
 interface SessionRow {
 	id: string
 	created_at: string
+	confirmed_at: string | null
 	expires_at: string
 	two_step: boolean
 	pending: boolean
@@ -19,7 +20,7 @@ interface SessionRow {
 }
 
 const selectSession = sql`
-	SELECT s.id, s.created_at, s.expires_at, s.two_step, s.pending,
+	SELECT s.id, s.created_at, s.confirmed_at, s.expires_at, s.two_step, s.pending,
 		u.id AS user_id, u.email, u.name, u.is_active, u.is_verified, u.roles,
 		u.created_at AS user_created_at, u.updated_at AS user_updated_at
 	FROM sessions s
@@ -30,6 +31,7 @@ function toSession(row: SessionRow): Session {
 	return {
 		id: row.id,
 		created_at: row.created_at,
+		confirmed_at: row.confirmed_at,
 		expires_at: row.expires_at,
 		two_step: row.two_step,
 		pending: row.pending,
@@ -111,7 +113,14 @@ export function createSessionRepository(db: Db) {
 			)
 		},
 
-		/** Counts a wrong second step. The `limit`th ends the session; returns whether it did. */
+		/** Records that the user just confirmed that it is them, and clears the failed tries. */
+		async confirmSession(id: string) {
+			await db.exec(
+				sql`UPDATE sessions SET confirmed_at = now(), failed_steps = 0 WHERE id = ${id}`,
+			)
+		},
+
+		/** Counts a wrong second step or confirmation. The `limit`th ends the session; returns whether it did. */
 		async failSecondStep(id: string, limit: number) {
 			return db.tx(async (tx) => {
 				const row = await tx.first<{ failed_steps: number }>(

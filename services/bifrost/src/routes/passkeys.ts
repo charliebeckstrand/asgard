@@ -7,6 +7,7 @@ import {
 	deletePasskey,
 	getPasskeys,
 	registerPasskey,
+	renamePasskey,
 } from '../auth/index.js'
 import { recordChange } from '../lib/activity.js'
 import { sessionRepository } from '../lib/repositories.js'
@@ -41,6 +42,13 @@ export const PasskeyCredentialSchema = z
 	.unknown()
 	.refine((value) => CredentialShape.safeParse(value).success, 'Not a WebAuthn credential')
 	.openapi('PasskeyCredential', { description: 'The credential the browser API returned' })
+
+const PasskeyNameSchema = z
+	.string()
+	.trim()
+	.min(1)
+	.max(64)
+	.openapi({ description: 'What the user calls the passkey', example: 'Work laptop' })
 
 const PasskeyListSchema = createListSchema(PasskeySchema, 'PasskeyList')
 
@@ -82,6 +90,22 @@ const addPasskeyRoute = createRoute({
 		400: errorResponse('Passkey could not be verified'),
 		401: errorResponse('Not authenticated'),
 		403: errorResponse('Sign in again'),
+	},
+})
+
+const renamePasskeyRoute = createRoute({
+	method: 'patch',
+	path: '/{id}',
+	tags: ['Passkeys'],
+	summary: 'Rename a passkey',
+	request: {
+		params: z.object({ id: z.string() }),
+		body: jsonRequest(z.object({ name: PasskeyNameSchema }).openapi('PasskeyUpdate')),
+	},
+	responses: {
+		200: jsonResponse(PasskeySchema, 'Your passkey'),
+		401: errorResponse('Not authenticated'),
+		404: errorResponse('Passkey not found'),
 	},
 })
 
@@ -132,6 +156,14 @@ passkeysRoutes.openapi(addPasskeyRoute, async (c) => {
 	await recordChange(c, session.user.id, 'passkey_added', 'A passkey was added to your account')
 
 	return c.json(passkey, 201)
+})
+
+passkeysRoutes.openapi(renamePasskeyRoute, async (c) => {
+	const { user } = requireSession(c)
+
+	const passkey = await renamePasskey(user.id, c.req.valid('param').id, c.req.valid('json').name)
+
+	return c.json(passkey, 200)
 })
 
 passkeysRoutes.openapi(deletePasskeyRoute, async (c) => {

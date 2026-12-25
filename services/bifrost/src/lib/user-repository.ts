@@ -53,6 +53,46 @@ export function createUserRepository(db: Db) {
 			)
 		},
 
+		/** Returns null for unknown ids. */
+		async setUserName(id: string, name: string | null) {
+			return db.first<User>(
+				sql`UPDATE users SET name = ${name} WHERE id = ${id} RETURNING ${userColumns}`,
+			)
+		},
+
+		/**
+		 * Replaces the password whose hash is `current`, null for none, and deletes
+		 * the user's reset links and every session but `sessionId`. Returns false,
+		 * and changes nothing, when the password is no longer that one.
+		 */
+		async replacePassword(
+			id: string,
+			{
+				current,
+				hashedPassword,
+				sessionId,
+			}: { current: string | null; hashedPassword: string; sessionId: string },
+		) {
+			return db.tx(async (tx) => {
+				const replaced = await tx.exec(
+					sql`
+						UPDATE users SET hashed_password = ${hashedPassword}
+						WHERE id = ${id} AND hashed_password IS NOT DISTINCT FROM ${current}
+					`,
+				)
+
+				if (replaced === 0) return false
+
+				await tx.exec(
+					sql`DELETE FROM email_tokens WHERE user_id = ${id} AND purpose = 'reset_password'`,
+				)
+
+				await tx.exec(sql`DELETE FROM sessions WHERE user_id = ${id} AND id <> ${sessionId}`)
+
+				return true
+			})
+		},
+
 		/** Returns null for admins and unknown ids. */
 		async setUserActive(id: string, isActive: boolean) {
 			return db.first<User>(

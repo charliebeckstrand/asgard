@@ -73,12 +73,21 @@ const SIGN_IN_CHANGES = [
 	'POST /auth/passkeys',
 	'POST /auth/passkeys/options',
 	'PUT /auth/mfa/email',
+	// Without the current password: a first password is a new way to sign in.
+	'PUT /auth/account/password',
 ]
 
-const DELETE_ACCOUNT = 'DELETE /auth/account'
+/** The routes that need a recent sign-in and the second step, but no verified email. */
+const ACCOUNT_CHANGES = ['DELETE /auth/account', 'POST /auth/account/email']
 
 /** Bodies for the routes that check the body before the session. */
 const BODIES: Record<string, unknown> = {
+	'PATCH /auth/account': { name: 'Alice' },
+	'POST /auth/session/confirm': { password: 'correct-password' },
+	'PUT /auth/account/password': { password: 'a-new-password' },
+	'PATCH /auth/passkeys/{id}': { name: 'Phone' },
+	'POST /auth/account/email': { email: 'new@example.com' },
+	'POST /auth/account/email/confirm': { code: '123456' },
 	'POST /auth/mfa/totp': { code: '123456' },
 	'POST /auth/passkeys': {
 		id: 'id',
@@ -166,7 +175,7 @@ describe('access to each route', () => {
 
 	it('knows each route that it lists', () => {
 		expect(routes).toEqual(
-			expect.arrayContaining([...NO_SESSION, ...PENDING, ...SIGN_IN_CHANGES, DELETE_ACCOUNT]),
+			expect.arrayContaining([...NO_SESSION, ...PENDING, ...SIGN_IN_CHANGES, ...ACCOUNT_CHANGES]),
 		)
 
 		expect(adminRoutes).toHaveLength(8)
@@ -210,7 +219,7 @@ describe('access to each route', () => {
 		)
 	})
 
-	it.each([...SIGN_IN_CHANGES, DELETE_ACCOUNT])(
+	it.each([...SIGN_IN_CHANGES, ...ACCOUNT_CHANGES])(
 		'%s refuses a user with a second factor before the second step',
 		async (route) => {
 			await expectRefusal(
@@ -221,7 +230,7 @@ describe('access to each route', () => {
 		},
 	)
 
-	it.each([...SIGN_IN_CHANGES, DELETE_ACCOUNT])(
+	it.each([...SIGN_IN_CHANGES, ...ACCOUNT_CHANGES])(
 		'%s refuses a sign-in older than ten minutes',
 		async (route) => {
 			const session = makeSession({ ...stale(), two_step: true })
@@ -239,6 +248,38 @@ describe('access to each route', () => {
 
 		await expectRefusal(await send(route, { session }), 403, 'email_unverified')
 	})
+})
+
+describe('a confirmation on an old session', () => {
+	it('stands in for a recent sign-in', async () => {
+		vi.mocked(mfaRepository.getFactors).mockResolvedValue({
+			email: true,
+			passkeys: 0,
+			totp: false,
+			recovery_codes: 0,
+		})
+
+		const session = makeSession({
+			...stale(),
+			confirmed_at: new Date().toISOString(),
+			two_step: true,
+		})
+
+		vi.mocked(mfaRepository.setEmailCodes).mockResolvedValue(undefined)
+
+		const res = await send('PUT /auth/mfa/email', { session })
+
+		expect(res.status).toBe(204)
+	})
+
+	it.each([...SIGN_IN_CHANGES, ...ACCOUNT_CHANGES])(
+		'lapses after ten minutes for %s',
+		async (route) => {
+			const session = makeSession({ ...stale(), confirmed_at: stale().created_at, two_step: true })
+
+			await expectRefusal(await send(route, { session }), 403, 'sign_in_again')
+		},
+	)
 })
 
 describe('access from another site', () => {

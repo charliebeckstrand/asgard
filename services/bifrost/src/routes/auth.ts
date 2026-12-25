@@ -8,6 +8,7 @@ import {
 	authenticatePasskey,
 	authenticateUser,
 	checkTurnstile,
+	confirmSession,
 	createSecondFactorOptions,
 	createSignInOptions,
 	getActivity,
@@ -15,6 +16,7 @@ import {
 	requestPasswordReset,
 	resetPassword,
 	type SecondFactorProof,
+	type SignInProof,
 	sendAccountExistsEmail,
 	sendEmailCode,
 	sendVerificationEmail,
@@ -29,11 +31,13 @@ import { sessionRepository } from '../lib/repositories.js'
 import {
 	ActivityListSchema,
 	LoginPasswordSchema,
+	NameSchema,
 	PasswordSchema,
 	SessionSchema,
 } from '../lib/schemas.js'
 import {
 	clearSessionCookie,
+	endingSession,
 	getDeviceToken,
 	requireAnySession,
 	requireSession,
@@ -53,7 +57,7 @@ const RegisterRequestSchema = z
 	.object({
 		email: EmailSchema,
 		password: PasswordSchema,
-		name: z.string().trim().min(1).max(255).optional(),
+		name: NameSchema.optional(),
 		turnstile_token: z
 			.string()
 			.max(2048)
@@ -101,6 +105,13 @@ const SecondFactorRequestSchema = z
 		z.object({ passkey: PasskeyCredentialSchema }),
 	])
 	.openapi('SecondFactorRequest')
+
+const ConfirmRequestSchema = z
+	.union([
+		z.object({ password: LoginPasswordSchema }),
+		z.object({ passkey: PasskeyCredentialSchema }),
+	])
+	.openapi('ConfirmRequest')
 
 const loginRoute = createRoute({
 	method: 'post',
@@ -239,6 +250,24 @@ const verifyRoute = createRoute({
 		401: errorResponse('Not authenticated'),
 		410: errorResponse('Too many tries; the session ended'),
 		429: errorResponse('Too many wrong tries for this user; try again in 15 minutes'),
+	},
+})
+
+const confirmRoute = createRoute({
+	method: 'post',
+	path: '/session/confirm',
+	tags: ['Auth'],
+	summary: 'Confirm that it is still you',
+	description:
+		'Checks the password or a passkey of the signed-in user, so that this session may make the changes that need a sign-in from the last ten minutes. The session stays the same. Passkey options come from `/session/verify/options`. A passkey also passes the second step. The fifth wrong try ends the session.',
+	request: {
+		body: jsonRequest(ConfirmRequestSchema),
+	},
+	responses: {
+		204: { description: 'Confirmed' },
+		400: errorResponse('Password or passkey not accepted'),
+		401: errorResponse('Not authenticated'),
+		410: errorResponse('Too many tries; the session ended'),
 	},
 })
 
@@ -401,15 +430,18 @@ export const authRoutes = createRouter<SessionEnv>()
 
 		const proof = c.req.valid('json') as SecondFactorProof
 
-		try {
-			await verifySession(current, proof, getIpAddress(c))
-		} catch (err) {
-			if (err instanceof AuthError && err.code === 'sign_in_expired') clearSessionCookie(c)
-
-			throw err
-		}
+		await endingSession(c, verifySession(current, proof, getIpAddress(c)))
 
 		return c.json({ ...current, two_step: true, pending: false }, 200)
+	})
+	.openapi(confirmRoute, async (c) => {
+		const current = requireSession(c)
+
+		const proof = c.req.valid('json') as SignInProof
+
+		await endingSession(c, confirmSession(current, proof, getIpAddress(c)))
+
+		return c.body(null, 204)
 	})
 	.openapi(registerOptionsRoute, (c) => c.json({ turnstile_site_key: turnstileSiteKey() }, 200))
 	.openapi(registerRoute, async (c) => {

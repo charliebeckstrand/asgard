@@ -348,6 +348,166 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 		})
 	})
 
+	describe('email changes', () => {
+		const LIMIT = 3
+
+		let userId: string
+
+		const insertSession = (id: string, owner: string) =>
+			testDb.db.exec(
+				sql`INSERT INTO sessions (id, user_id, expires_at) VALUES (${id}, ${owner}, now() + interval '1 day')`,
+			)
+
+		const ask = (overrides: Partial<Parameters<typeof tokens.createEmailChange>[0]> = {}) =>
+			tokens.createEmailChange(
+				{
+					userId,
+					sessionId: 's1',
+					email: 'new@x.dev',
+					codeHash: 'new-code',
+					currentCodeHash: 'current-code',
+					expiresAt: inAnHour(),
+					...overrides,
+				},
+				link,
+			)
+
+		const confirm = (codeHash = 'new-code', currentCodeHash: string | null = 'current-code') =>
+			tokens.confirmEmailChange({ userId, sessionId: 's1', codeHash, currentCodeHash }, LIMIT)
+
+		const emailOf = (id: string) =>
+			testDb.db.val<string>(sql`SELECT email FROM users WHERE id = ${id}`)
+
+		beforeEach(async () => {
+			userId = await testDb.insertUser({ email: 'old@x.dev' })
+
+			await insertSession('s1', userId)
+		})
+
+		it('set the email as verified, and end the other sessions, links and codes', async () => {
+			await insertSession('s2', userId)
+
+			await tokens.createToken('t1', userId, 'reset_password', inAnHour(), link)
+
+			await tokens.createCode('s1', 'h1', inAnHour(), link)
+
+			await ask()
+
+			expect(await confirm()).toBe('old@x.dev')
+
+			expect(await emailOf(userId)).toBe('new@x.dev')
+
+			expect(await getUser(userId)).toMatchObject({ is_verified: true })
+
+			expect(await tokenIds(userId)).toEqual([])
+
+			expect(await tokens.useCode('s1', 'h1')).toBe(false)
+
+			expect(await testDb.db.many(sql`SELECT id FROM sessions`)).toEqual([{ id: 's1' }])
+
+			expect(await confirm()).toBeNull()
+		})
+
+		it('need both codes when the current email got one', async () => {
+			await ask()
+
+			expect(await confirm('new-code', null)).toBeNull()
+
+			expect(await confirm('wrong')).toBeNull()
+
+			expect(await emailOf(userId)).toBe('old@x.dev')
+
+			expect(await confirm()).toBe('old@x.dev')
+		})
+
+		it('need one code when the current email got none', async () => {
+			await ask({ currentCodeHash: null })
+
+			expect(await confirm('new-code', null)).toBe('old@x.dev')
+		})
+
+		it('end after too many wrong codes', async () => {
+			await ask()
+
+			for (let i = 0; i < LIMIT; i++) expect(await confirm('wrong')).toBeNull()
+
+			expect(await confirm()).toBeNull()
+
+			expect(await emailOf(userId)).toBe('old@x.dev')
+		})
+
+		it('work only on the session that asked', async () => {
+			await insertSession('s2', userId)
+
+			await ask({ sessionId: 's2' })
+
+			expect(await confirm()).toBeNull()
+
+			expect(await emailOf(userId)).toBe('old@x.dev')
+		})
+
+		it('stop working when they expire', async () => {
+			await ask({ expiresAt: new Date(Date.now() - 1000) })
+
+			expect(await confirm()).toBeNull()
+
+			expect(await tokens.deleteExpiredEmailChanges()).toBe(1)
+		})
+
+		it('never take the email of another user', async () => {
+			await ask()
+
+			const other = await testDb.insertUser({ email: 'new@x.dev' })
+
+			expect(await confirm()).toBeNull()
+
+			expect([await emailOf(userId), await emailOf(other)]).toEqual(['old@x.dev', 'new@x.dev'])
+		})
+
+		it('are replaced after the interval, and not before', async () => {
+			await ask()
+
+			await confirm('wrong')
+
+			expect(await ask({ codeHash: 'second' })).toBe('recently_sent')
+
+			await testDb.db.exec(sql`UPDATE email_changes SET created_at = now() - interval '2 minutes'`)
+
+			expect(await ask({ codeHash: 'second' })).toBe('created')
+
+			expect(await testDb.db.val(sql`SELECT failed_tries FROM email_changes`)).toBe(0)
+
+			expect(await confirm()).toBeNull()
+
+			expect(await confirm('second')).toBe('old@x.dev')
+		})
+
+		it('can be asked for again at once after a delete', async () => {
+			await ask()
+
+			await tokens.deleteEmailChange(userId)
+
+			expect(await ask()).toBe('created')
+		})
+
+		it('store nothing when the second email has no room', async () => {
+			const change = {
+				userId,
+				sessionId: 's1',
+				email: 'new@x.dev',
+				codeHash: 'h',
+				currentCodeHash: 'c',
+				expiresAt: inAnHour(),
+			}
+
+			const also = { ...link, limits: { ...link.limits, recipient: 0 } }
+
+			expect(await tokens.createEmailChange(change, { ...link, also })).toBe('over_budget')
+
+			expect(await testDb.db.many(sql`SELECT 1 FROM email_changes`)).toEqual([])
+		})
+	})
+
 	describe('countSentEmail', () => {
 		const limits: EmailLimits = { kind: 'notice', total: 3, unverified: 2, recipient: 2 }
 

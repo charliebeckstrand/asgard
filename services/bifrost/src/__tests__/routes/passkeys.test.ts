@@ -20,6 +20,8 @@ const mockFindSession = vi.mocked(auth.findSession)
 
 const mockGetPasskeys = vi.mocked(auth.getPasskeys)
 
+const mockRenamePasskey = vi.mocked(auth.renamePasskey)
+
 const mockCreateRegistrationOptions = vi.mocked(auth.createRegistrationOptions)
 
 const mockRegisterPasskey = vi.mocked(auth.registerPasskey)
@@ -36,7 +38,12 @@ const mockRecordActivity = vi.mocked(auth.recordActivity)
 
 const session = makeSession({ created_at: new Date().toISOString(), two_step: true })
 
-const passkey = { id: 'credential-1', created_at: '2026-09-26T00:00:00.000Z' }
+const passkey = {
+	id: 'credential-1',
+	created_at: '2026-09-26T00:00:00.000Z',
+	name: null,
+	last_used_at: null,
+}
 
 const credential = {
 	id: 'credential-1',
@@ -240,6 +247,36 @@ describe('Passkeys routes', () => {
 		expect(res.status).toBe(400)
 
 		expect(mockRegisterPasskey).not.toHaveBeenCalled()
+	})
+
+	it('renames one of your passkeys without asking for a recent sign-in', async () => {
+		mockFindSession.mockResolvedValue({ ...session, created_at: '2026-01-01T00:00:00.000Z' })
+
+		mockRenamePasskey.mockResolvedValueOnce({ ...passkey, name: 'Work laptop' })
+
+		const res = await app.request('/auth/passkeys/credential-1', {
+			method: 'PATCH',
+			headers,
+			body: JSON.stringify({ name: ' Work laptop ' }),
+		})
+
+		expect(res.status).toBe(200)
+
+		expect(await res.json()).toEqual({ ...passkey, name: 'Work laptop' })
+
+		expect(mockRenamePasskey).toHaveBeenCalledWith(USER_ID, 'credential-1', 'Work laptop')
+	})
+
+	it.each(['', '  ', 'a'.repeat(65)])('refuses the name "%s"', async (name) => {
+		const res = await app.request('/auth/passkeys/credential-1', {
+			method: 'PATCH',
+			headers,
+			body: JSON.stringify({ name }),
+		})
+
+		expect(res.status).toBe(400)
+
+		expect(mockRenamePasskey).not.toHaveBeenCalled()
 	})
 
 	it('removes one of your passkeys', async () => {

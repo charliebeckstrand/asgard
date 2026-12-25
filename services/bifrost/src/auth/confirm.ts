@@ -1,0 +1,108 @@
+import { verify } from '@node-rs/argon2'
+import type { AuthenticationResponseJSON } from '@simplewebauthn/server'
+import { reportEvent } from 'vidar/client'
+import { sessionRepository, userRepository } from '../lib/repositories.js'
+import type { Session } from '../lib/schemas.js'
+import { hashNewPassword } from './credentials.js'
+import { AuthError } from './errors.js'
+import { MAX_FAILED_STEPS } from './mfa.js'
+import { verifyPasskey } from './passkeys.js'
+
+export type SignInProof = { password: string } | { passkey: AuthenticationResponseJSON }
+
+/** Whether the user can sign in with a password. An account made with GitHub or Google has none. */
+export async function hasPassword(session: Session): Promise<boolean> {
+	return (await getHash(session)) !== null
+}
+
+async function getHash({ user }: Session): Promise<string | null> {
+	return (await userRepository.getCredentialsByEmail(user.email))?.hashed_password ?? null
+}
+
+/**
+ * Checks the password or a passkey of the session's user, and marks the session
+ * as confirmed, so it may make the changes that need a recent sign-in. It never
+ * starts another session: a passkey of another account is refused, not signed in.
+ */
+export async function confirmSession(
+	session: Session,
+	proof: SignInProof,
+	ip: string,
+): Promise<void> {
+	if ('passkey' in proof) {
+		if ((await verifyPasskey(proof.passkey)) !== session.user.id) {
+			await refuse(session, ip, new AuthError('passkey_rejected', 'That passkey was not accepted'))
+		}
+
+		// A passkey is a second step in itself, as it is at sign-in.
+		await sessionRepository.passSecondStep(session.id)
+	} else {
+		await checkPassword(session, proof.password, ip)
+	}
+
+	await sessionRepository.confirmSession(session.id)
+}
+
+/**
+ * Changes the password of the session's user, who proves it is them with
+ * `currentPassword`, and signs them out everywhere else.
+ */
+export async function changePassword(
+	session: Session,
+	password: string,
+	currentPassword: string,
+	ip: string,
+): Promise<void> {
+	const current = await checkPassword(session, currentPassword, ip)
+
+	await storePassword(session, password, current)
+}
+
+/** Sets the first password of the session's user, and signs them out everywhere else. */
+export async function addPassword(session: Session, password: string): Promise<void> {
+	await storePassword(session, password, null)
+}
+
+/** Stores the password when `current` is still the hash of the one it replaces. */
+async function storePassword(
+	{ id, user }: Session,
+	password: string,
+	current: string | null,
+): Promise<void> {
+	const stored = await userRepository.replacePassword(user.id, {
+		current,
+		hashedPassword: await hashNewPassword(password),
+		sessionId: id,
+	})
+
+	if (stored) return
+
+	throw current
+		? wrongPassword()
+		: new AuthError('password_exists', 'Your account already has a password. Type it to change it')
+}
+
+const wrongPassword = () => new AuthError('password_rejected', 'That password is not correct')
+
+/** Returns the hash that `password` matches, or refuses it. */
+async function checkPassword(session: Session, password: string, ip: string): Promise<string> {
+	const hash = await getHash(session)
+
+	if (hash && (await verify(hash, password))) return hash
+
+	return refuse(session, ip, wrongPassword())
+}
+
+/**
+ * Counts the wrong try and refuses it. The fifth ends the session, so someone
+ * who holds a stolen session can't guess the password with it.
+ */
+async function refuse(session: Session, ip: string, refusal: AuthError): Promise<never> {
+	reportEvent({ type: 'login_failed', ip, details: { user_id: session.user.id } })
+
+	if (await sessionRepository.failSecondStep(session.id, MAX_FAILED_STEPS)) {
+		throw new AuthError('sign_in_expired', 'Too many tries. Sign in again')
+	}
+
+	throw refusal
+}
