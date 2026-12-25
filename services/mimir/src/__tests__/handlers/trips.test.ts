@@ -17,7 +17,14 @@ vi.mock('../../lib/storage.js', async (original) => ({
 }))
 
 import { addPlace, listPlaces } from '../../handlers/places.js'
-import { createTrip, listTrips, MAX_TRIPS, removeTrip, updateTrip } from '../../handlers/trips.js'
+import {
+	createTrip,
+	listTrips,
+	MAX_TRIPS,
+	orderTrip,
+	removeTrip,
+	updateTrip,
+} from '../../handlers/trips.js'
 import { MAX_PLACE_VISITS, type PlaceDraft, type TripDraft } from '../../lib/schemas.js'
 import { documents } from './documents-mock.js'
 import { photo, read, saved, USER } from './photo-keys.js'
@@ -203,6 +210,61 @@ describe('trips', () => {
 			await updateTrip(USER, trip.id, { ...draft, photos: [photo('b')] })
 
 			expect(mockDeletePhotos).toHaveBeenCalledExactlyOnceWith([saved('a')])
+		})
+	})
+
+	describe('ordering', () => {
+		async function tripWithTwoVisits() {
+			const { trip, places } = await createTrip(USER, {
+				...draft,
+				stops: ['Cafe', 'Museum'].map((name) => ({
+					place: { ...place, name, visits: [visitOn('2026-09-26')] },
+				})),
+			})
+
+			const [cafe = '', museum = ''] = places.map((added) => added.visits[0]?.id)
+
+			return { trip, cafe, museum }
+		}
+
+		it('keeps the visits in the order given', async () => {
+			const { trip, cafe, museum } = await tripWithTwoVisits()
+
+			const ordered = await orderTrip(USER, trip.id, [museum, cafe])
+
+			expect(ordered).toEqual({ ...trip, visitOrder: [museum, cafe] })
+
+			expect(await listTrips(USER)).toEqual([ordered])
+		})
+
+		it('leaves out a repeated id and an id of no visit on the trip', async () => {
+			const { trip, cafe, museum } = await tripWithTwoVisits()
+
+			const home = await addPlace(USER, place)
+
+			const ordered = await orderTrip(USER, trip.id, [
+				museum,
+				home.visits[0]?.id ?? '',
+				'gone',
+				museum,
+				cafe,
+			])
+
+			expect(ordered.visitOrder).toEqual([museum, cafe])
+		})
+
+		it('keeps the order when the trip is replaced', async () => {
+			const { trip, cafe, museum } = await tripWithTwoVisits()
+
+			await orderTrip(USER, trip.id, [museum, cafe])
+
+			const updated = await updateTrip(USER, trip.id, { ...draft, name: 'Steel City' })
+
+			expect(updated).toMatchObject({ name: 'Steel City', visitOrder: [museum, cafe] })
+		})
+
+		it('refuses a trip that is not there', async () => {
+			await expect(orderTrip(USER, 'nope', [])).rejects.toMatchObject({ status: 404 })
 		})
 	})
 

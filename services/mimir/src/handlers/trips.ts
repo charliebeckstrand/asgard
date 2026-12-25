@@ -148,7 +148,7 @@ export async function createTrip(
 }
 
 /**
- * Replaces a trip, keeping its id and when it was added. Refuses days that
+ * Replaces a trip, keeping its id, when it was added and the order of its visits. Refuses days that
  * would leave one of its visits outside. A 404 where no trip carries that id.
  */
 export async function updateTrip(userId: string, id: string, draft: TripDraft): Promise<Trip> {
@@ -166,11 +166,49 @@ export async function updateTrip(userId: string, id: string, draft: TripDraft): 
 			)
 		}
 
-		const updated: StoredTrip = { ...draft, id, createdAt: held.createdAt }
+		const updated: StoredTrip = {
+			...draft,
+			id,
+			createdAt: held.createdAt,
+			visitOrder: held.visitOrder,
+		}
 
 		return {
 			result: updated,
 			trips: trips.map((record) => (hasId(record, id) ? updated : record)),
+		}
+	})
+
+	return presentTrip(trip)
+}
+
+/**
+ * Puts the visits of a trip in an order. The trip keeps the order and not the
+ * visits: a visit is on the trip by its own `tripId`. So the order leaves out an
+ * id that names no visit of the trip, such as one deleted since the caller read
+ * it. A 404 where no trip carries that id.
+ */
+export async function orderTrip(userId: string, id: string, visitIds: string[]): Promise<Trip> {
+	const trip = await changeTravel(userId, [], (places, trips) => {
+		const held = trips.map(readTrip).find((stored) => stored?.id === id)
+
+		if (held === undefined) throw noTrip()
+
+		const onIt = new Set(
+			places
+				.flatMap((record) => readPlace(record)?.visits ?? [])
+				.filter((visit) => visit.tripId === id)
+				.map((visit) => visit.id),
+		)
+
+		const ordered: StoredTrip = {
+			...held,
+			visitOrder: [...new Set(visitIds)].filter((visitId) => onIt.has(visitId)),
+		}
+
+		return {
+			result: ordered,
+			trips: trips.map((record) => (hasId(record, id) ? ordered : record)),
 		}
 	})
 

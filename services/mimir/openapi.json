@@ -320,6 +320,13 @@
 								"items": {
 									"$ref": "#/components/schemas/Photo"
 								}
+							},
+							"visitOrder": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								},
+								"description": "The ids of the trip’s visits in the order the user put them, for the visits of one day. It can name a visit that has left the trip, and leave out one that joined since."
 							}
 						},
 						"required": [
@@ -695,6 +702,24 @@
 							"photos"
 						]
 					}
+				]
+			},
+			"TripOrder": {
+				"type": "object",
+				"properties": {
+					"visitIds": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 64
+						},
+						"maxItems": 1000,
+						"description": "The ids of visits of the trip, first to last"
+					}
+				},
+				"required": [
+					"visitIds"
 				]
 			},
 			"PhotoUpload": {
@@ -1411,7 +1436,7 @@
 					"Trips"
 				],
 				"summary": "Replace a trip",
-				"description": "Keeps its id, when it was added, and its visits.",
+				"description": "Keeps its id, when it was added, its visits, and their order.",
 				"parameters": [
 					{
 						"schema": {
@@ -1520,6 +1545,90 @@
 				"responses": {
 					"204": {
 						"description": "Trip removed"
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "No user role, or email not verified",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No trip with that id",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/trips/{id}/order": {
+			"put": {
+				"tags": [
+					"Trips"
+				],
+				"summary": "Order the visits of a trip",
+				"description": "Replaces the trip’s `visitOrder`. An id that names no visit of the trip is left out.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"minLength": 1,
+							"description": "The id of the trip"
+						},
+						"required": true,
+						"description": "The id of the trip",
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/TripOrder"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Visits ordered",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Trip"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid order",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
 					},
 					"401": {
 						"description": "Not signed in",
