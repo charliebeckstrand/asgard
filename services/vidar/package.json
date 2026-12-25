@@ -26,10 +26,10 @@
 	},
 	"packageManager": "pnpm@12.29.0",
 	"dependencies": {
-		"@hono/node-server": "^2.1.11",
-		"@hono/zod-openapi": "^1.6.4",
+		"@hono/node-server": "^2.1.13",
+		"@hono/zod-openapi": "^1.6.5",
 		"grid": "workspace:*",
-		"hono": "^5.0.0",
+		"hono": "^5.0.5",
 		"saga": "workspace:*",
 		"skuld": "workspace:*",
 		"zod": "^4.6.7"
