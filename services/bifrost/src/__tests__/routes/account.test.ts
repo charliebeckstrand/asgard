@@ -44,8 +44,6 @@ const mockStartEmailChange = vi.mocked(auth.startEmailChange)
 
 const mockConfirmEmailChange = vi.mocked(auth.confirmEmailChange)
 
-const mockSendEmailChangedNotice = vi.mocked(auth.sendEmailChangedNotice)
-
 const mockRecordActivity = vi.mocked(auth.recordActivity)
 
 const mockDeleteUser = vi.mocked(userRepository.deleteUser)
@@ -88,8 +86,6 @@ beforeEach(() => {
 	mockDeleteUser.mockResolvedValue(user)
 
 	mockSendAccountDeletedEmail.mockResolvedValue(undefined)
-
-	mockSendEmailChangedNotice.mockResolvedValue(undefined)
 
 	mockRecordActivity.mockResolvedValue(undefined)
 })
@@ -392,14 +388,10 @@ describe('PATCH /auth/account', () => {
 })
 
 describe('POST /auth/account/email', () => {
-	it.each([true, false])('says whether the current email got a code (%s)', async (required) => {
-		mockStartEmailChange.mockResolvedValue(required)
-
+	it('starts the change', async () => {
 		const res = await sendJson('POST', '/auth/account/email', { email: 'new@example.com' })
 
-		expect(res.status).toBe(200)
-
-		expect(await res.json()).toEqual({ current_code_required: required })
+		expect(res.status).toBe(204)
 
 		expect(mockStartEmailChange).toHaveBeenCalledWith(session, 'new@example.com', ORIGIN)
 	})
@@ -407,11 +399,9 @@ describe('POST /auth/account/email', () => {
 	it('lets a user with an unverified email correct it', async () => {
 		mockFindSession.mockResolvedValue({ ...session, user: { ...user, is_verified: false } })
 
-		mockStartEmailChange.mockResolvedValue(false)
-
 		const res = await sendJson('POST', '/auth/account/email', { email: 'new@example.com' })
 
-		expect(res.status).toBe(200)
+		expect(res.status).toBe(204)
 	})
 })
 
@@ -419,41 +409,26 @@ describe('POST /auth/account/email/confirm', () => {
 	const changed = { ...user, email: 'new@example.com' }
 
 	beforeEach(() => {
-		mockConfirmEmailChange.mockResolvedValue(user.email)
+		mockConfirmEmailChange.mockResolvedValue()
 
 		mockGetUserById.mockResolvedValue(changed)
 	})
 
-	it('returns the changed account, records it and tells the old email', async () => {
-		const res = await sendJson('POST', '/auth/account/email/confirm', {
-			code: '123456',
-			current_code: '654321',
-		})
+	it('returns the changed account and records it', async () => {
+		const res = await sendJson('POST', '/auth/account/email/confirm', { code: '123456' })
 
 		expect(res.status).toBe(200)
 
 		expect(await res.json()).toEqual(changed)
 
-		expect(mockConfirmEmailChange).toHaveBeenCalledWith(session, '123456', '654321')
+		expect(mockConfirmEmailChange).toHaveBeenCalledWith(session, '123456', ORIGIN)
 
 		expect(mockRecordActivity).toHaveBeenCalledWith(
 			expect.objectContaining({ userId: user.id, action: 'email_changed' }),
 		)
-
-		expect(mockSendEmailChangedNotice).toHaveBeenCalledWith(user.email, changed.email)
 	})
 
-	it('tells an old email that was never verified nothing', async () => {
-		mockFindSession.mockResolvedValue({ ...session, user: { ...user, is_verified: false } })
-
-		const res = await sendJson('POST', '/auth/account/email/confirm', { code: '123456' })
-
-		expect(res.status).toBe(200)
-
-		expect(mockSendEmailChangedNotice).not.toHaveBeenCalled()
-	})
-
-	it('changes nothing when a code is wrong', async () => {
+	it('records nothing when the code is wrong', async () => {
 		mockConfirmEmailChange.mockRejectedValue(new auth.AuthError('code_rejected', 'No'))
 
 		const res = await sendJson('POST', '/auth/account/email/confirm', { code: '000000' })
@@ -461,7 +436,5 @@ describe('POST /auth/account/email/confirm', () => {
 		expect(res.status).toBe(400)
 
 		expect(mockRecordActivity).not.toHaveBeenCalled()
-
-		expect(mockSendEmailChangedNotice).not.toHaveBeenCalled()
 	})
 })

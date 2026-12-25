@@ -2,6 +2,7 @@ import { sql } from 'saga'
 import { dockerAvailable } from 'vali/containers'
 import type { EmailLimits, EmailTokenRepository } from '../email-token-repository.js'
 import { createEmailTokenRepository } from '../email-token-repository.js'
+import { createOAuthRepository } from '../oauth-repository.js'
 import type { UserRepository } from '../user-repository.js'
 import { createUserRepository } from '../user-repository.js'
 import { startTestDb, type TestDb } from './test-db.js'
@@ -189,7 +190,10 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 				sql`INSERT INTO sessions (id, user_id, expires_at) VALUES ('s1', ${userId}, now() + interval '1 day')`,
 			)
 
-			expect(await tokens.resetPassword('t1', 'new-hash')).toBe(userId)
+			expect(await tokens.resetPassword('t1', 'new-hash')).toEqual({
+				userId,
+				emailRestored: false,
+			})
 
 			expect(await getUser(userId)).toEqual({ hashed_password: 'new-hash', is_verified: true })
 
@@ -365,15 +369,25 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 					sessionId: 's1',
 					email: 'new@x.dev',
 					codeHash: 'new-code',
-					currentCodeHash: 'current-code',
 					expiresAt: inAnHour(),
 					...overrides,
 				},
 				link,
 			)
 
-		const confirm = (codeHash = 'new-code', currentCodeHash: string | null = 'current-code') =>
-			tokens.confirmEmailChange({ userId, sessionId: 's1', codeHash, currentCodeHash }, LIMIT)
+		/** Checks the code and applies the change, with the undo link `undo`. */
+		const confirm = async (codeHash = 'new-code', undo: string | null = null) => {
+			const change = { userId, sessionId: 's1' }
+
+			const email = await tokens.checkEmailChange({ ...change, codeHash }, LIMIT)
+
+			if (!email) return false
+
+			return tokens.applyEmailChange(
+				{ ...change, email },
+				undo ? { id: undo, expiresAt: inAnHour() } : null,
+			)
+		}
 
 		const emailOf = (id: string) =>
 			testDb.db.val<string>(sql`SELECT email FROM users WHERE id = ${id}`)
@@ -393,7 +407,7 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 
 			await ask()
 
-			expect(await confirm()).toBe('old@x.dev')
+			expect(await confirm()).toBe(true)
 
 			expect(await emailOf(userId)).toBe('new@x.dev')
 
@@ -405,33 +419,15 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 
 			expect(await testDb.db.many(sql`SELECT id FROM sessions`)).toEqual([{ id: 's1' }])
 
-			expect(await confirm()).toBeNull()
-		})
-
-		it('need both codes when the current email got one', async () => {
-			await ask()
-
-			expect(await confirm('new-code', null)).toBeNull()
-
-			expect(await confirm('wrong')).toBeNull()
-
-			expect(await emailOf(userId)).toBe('old@x.dev')
-
-			expect(await confirm()).toBe('old@x.dev')
-		})
-
-		it('need one code when the current email got none', async () => {
-			await ask({ currentCodeHash: null })
-
-			expect(await confirm('new-code', null)).toBe('old@x.dev')
+			expect(await confirm()).toBe(false)
 		})
 
 		it('end after too many wrong codes', async () => {
 			await ask()
 
-			for (let i = 0; i < LIMIT; i++) expect(await confirm('wrong')).toBeNull()
+			for (let i = 0; i < LIMIT; i++) expect(await confirm('wrong')).toBe(false)
 
-			expect(await confirm()).toBeNull()
+			expect(await confirm()).toBe(false)
 
 			expect(await emailOf(userId)).toBe('old@x.dev')
 		})
@@ -441,7 +437,7 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 
 			await ask({ sessionId: 's2' })
 
-			expect(await confirm()).toBeNull()
+			expect(await confirm()).toBe(false)
 
 			expect(await emailOf(userId)).toBe('old@x.dev')
 		})
@@ -449,7 +445,7 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 		it('stop working when they expire', async () => {
 			await ask({ expiresAt: new Date(Date.now() - 1000) })
 
-			expect(await confirm()).toBeNull()
+			expect(await confirm()).toBe(false)
 
 			expect(await tokens.deleteExpiredEmailChanges()).toBe(1)
 		})
@@ -459,7 +455,7 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 
 			const other = await testDb.insertUser({ email: 'new@x.dev' })
 
-			expect(await confirm()).toBeNull()
+			expect(await confirm()).toBe(false)
 
 			expect([await emailOf(userId), await emailOf(other)]).toEqual(['old@x.dev', 'new@x.dev'])
 		})
@@ -477,9 +473,9 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 
 			expect(await testDb.db.val(sql`SELECT failed_tries FROM email_changes`)).toBe(0)
 
-			expect(await confirm()).toBeNull()
+			expect(await confirm()).toBe(false)
 
-			expect(await confirm('second')).toBe('old@x.dev')
+			expect(await confirm('second')).toBe(true)
 		})
 
 		it('can be asked for again at once after a delete', async () => {
@@ -490,21 +486,115 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 			expect(await ask()).toBe('created')
 		})
 
-		it('store nothing when the second email has no room', async () => {
-			const change = {
-				userId,
-				sessionId: 's1',
-				email: 'new@x.dev',
-				codeHash: 'h',
-				currentCodeHash: 'c',
-				expiresAt: inAnHour(),
+		it('change nothing when the change is not the one that was checked', async () => {
+			await ask()
+
+			const change = { userId, sessionId: 's1', email: 'else@x.dev' }
+
+			expect(await tokens.applyEmailChange(change, null)).toBe(false)
+
+			expect(await emailOf(userId)).toBe('old@x.dev')
+		})
+
+		describe('with an undo link', () => {
+			/** Changes the email to `email`, with the undo link `undo`. */
+			async function changeTo(email: string, undo: string) {
+				await tokens.deleteEmailChange(userId)
+
+				await ask({ email })
+
+				expect(await confirm('new-code', undo)).toBe(true)
 			}
 
-			const also = { ...link, limits: { ...link.limits, recipient: 0 } }
+			it('give the old email back, with a new password and no other way in', async () => {
+				await changeTo('new@x.dev', 'undo')
 
-			expect(await tokens.createEmailChange(change, { ...link, also })).toBe('over_budget')
+				await testDb.db.exec(sql`
+					INSERT INTO passkeys (id, user_id, public_key, counter, transports)
+					VALUES ('pk', ${userId}, ${Buffer.from([1])}, 0, '{}')
+				`)
 
-			expect(await testDb.db.many(sql`SELECT 1 FROM email_changes`)).toEqual([])
+				expect(await tokens.resetPassword('undo', 'new-hash')).toEqual({
+					userId,
+					emailRestored: true,
+				})
+
+				expect(await emailOf(userId)).toBe('old@x.dev')
+
+				expect(await getUser(userId)).toEqual({ hashed_password: 'new-hash', is_verified: true })
+
+				expect(await testDb.db.many(sql`SELECT 1 FROM sessions`)).toEqual([])
+
+				expect(await testDb.db.many(sql`SELECT 1 FROM passkeys`)).toEqual([])
+
+				expect(await tokens.resetPassword('undo', 'again')).toBeNull()
+			})
+
+			it('undo the changes that came after, whose links then stop working', async () => {
+				await changeTo('thief@x.dev', 'first')
+
+				await changeTo('thief-2@x.dev', 'second')
+
+				await tokens.resetPassword('first', 'new-hash')
+
+				expect(await emailOf(userId)).toBe('old@x.dev')
+
+				expect(await tokens.resetPassword('second', 'thief-hash')).toBeNull()
+			})
+
+			it('keep the first link when a later one was used', async () => {
+				await changeTo('thief@x.dev', 'first')
+
+				await changeTo('thief-2@x.dev', 'second')
+
+				await tokens.resetPassword('second', 'thief-hash')
+
+				expect(await tokens.resetPassword('first', 'new-hash')).not.toBeNull()
+
+				expect(await emailOf(userId)).toBe('old@x.dev')
+			})
+
+			it('hold the old email, so no one else can take it', async () => {
+				await changeTo('new@x.dev', 'undo')
+
+				expect(await users.insertUser('old@x.dev', 'h')).toBeNull()
+
+				const identity = { provider: 'github', subject: '1', email: 'old@x.dev' } as const
+
+				expect(await createOAuthRepository(testDb.db).createUserWithIdentity(identity)).toBe(
+					'email_exists',
+				)
+
+				const other = await testDb.insertUser({ email: 'other@x.dev' })
+
+				await insertSession('s-other', other)
+
+				const change = { userId: other, sessionId: 's-other', email: 'old@x.dev' }
+
+				await ask(change)
+
+				expect(await tokens.applyEmailChange(change, null)).toBe(false)
+			})
+
+			it('let the user take the old email again', async () => {
+				await changeTo('new@x.dev', 'undo')
+
+				await changeTo('old@x.dev', 'undo-2')
+
+				expect(await emailOf(userId)).toBe('old@x.dev')
+			})
+
+			it('stop working when they expire, and free the old email', async () => {
+				await changeTo('new@x.dev', 'undo')
+
+				await testDb.db.exec(sql`UPDATE email_reversals SET expires_at = now()`)
+
+				expect(await tokens.resetPassword('undo', 'new-hash')).toBeNull()
+
+				expect(await users.insertUser('old@x.dev', 'h')).not.toBeNull()
+
+				expect(await tokens.deleteExpiredEmailReversals()).toBe(1)
+			})
 		})
 	})
 

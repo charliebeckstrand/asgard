@@ -8,6 +8,7 @@ import {
 	deleteExpiredDevices,
 	deleteExpiredEmailChanges,
 	deleteExpiredEmailCodes,
+	deleteExpiredEmailReversals,
 	deleteExpiredEmailTokens,
 	deleteExpiredOAuthStates,
 	deleteExpiredSessions,
@@ -63,6 +64,7 @@ const sweeps = {
 	'email links': deleteExpiredEmailTokens,
 	'email codes': deleteExpiredEmailCodes,
 	'email changes': deleteExpiredEmailChanges,
+	'email change undo links': deleteExpiredEmailReversals,
 	'email counts': deleteOldSentEmails,
 	activity: deleteOldActivity,
 }

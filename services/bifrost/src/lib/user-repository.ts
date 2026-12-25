@@ -17,12 +17,18 @@ const network = (ip: string) =>
 
 export function createUserRepository(db: Db) {
 	return {
-		/** Returns null, and inserts nothing, when a user already has the email. */
+		/**
+		 * Returns null, and inserts nothing, when a user already has the email, or had
+		 * it until a change that they can still undo.
+		 */
 		async insertUser(email: string, hashedPassword: string, name: string | null = null) {
 			return db.first<User>(
 				sql`
 					INSERT INTO users (email, hashed_password, name)
-					VALUES (${email}, ${hashedPassword}, ${name})
+					SELECT ${email}, ${hashedPassword}, ${name}
+					WHERE NOT EXISTS (
+						SELECT 1 FROM email_reversals WHERE email = ${email} AND expires_at > now()
+					)
 					ON CONFLICT (email) DO NOTHING
 					RETURNING ${userColumns}
 				`,

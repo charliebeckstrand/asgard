@@ -57,16 +57,11 @@ async function countSent(
 	return true
 }
 
-interface CountedEmail {
-	email: { to: string; verified: boolean }
-	limits: EmailLimits
-}
-
-interface SendOptions extends CountedEmail {
+interface SendOptions {
 	/** The least seconds since the last one. */
 	interval: number
-	/** A second email that goes with the first. */
-	also?: CountedEmail
+	email: { to: string; verified: boolean }
+	limits: EmailLimits
 }
 
 interface EmailChange {
@@ -75,8 +70,6 @@ interface EmailChange {
 	sessionId: string
 	email: string
 	codeHash: string
-	/** The hash of the code sent to the email the user has now, or null when none was. */
-	currentCodeHash: string | null
 	expiresAt: Date
 }
 
@@ -90,7 +83,7 @@ function storeAndCount(
 	db: Db,
 	recent: SqlFragment,
 	store: SqlFragment,
-	{ interval, email, limits, also }: SendOptions,
+	{ interval, email, limits }: SendOptions,
 ) {
 	return db.tx(async (tx) => {
 		// Taken before the checks, so two emails can't both pass them.
@@ -104,14 +97,37 @@ function storeAndCount(
 
 		if (!(await countSent(tx, email.to, email.verified, limits))) return 'over_budget' as const
 
-		if (also && !(await countSent(tx, also.email.to, also.email.verified, also.limits))) {
-			return 'over_budget' as const
-		}
-
 		await tx.exec(store)
 
 		return 'created' as const
 	})
+}
+
+/**
+ * Uses the live link that undoes an email change: gives the user that email
+ * back, and deletes the links of the changes that came after it, which went to
+ * whoever made them. Returns null when `id` is no such link.
+ */
+async function reverseEmailChange(tx: Queryable, id: string): Promise<{ user_id: string } | null> {
+	const reversal = await tx.first<{ user_id: string; email: string; created_at: string }>(
+		sql`
+			DELETE FROM email_reversals
+			WHERE id = ${id} AND expires_at > now()
+			RETURNING user_id, email, created_at::text
+		`,
+	)
+
+	if (!reversal) return null
+
+	const { user_id, email, created_at } = reversal
+
+	await tx.exec(
+		sql`DELETE FROM email_reversals WHERE user_id = ${user_id} AND created_at > ${created_at}::timestamptz`,
+	)
+
+	await tx.exec(sql`UPDATE users SET email = ${email} WHERE id = ${user_id}`)
+
+	return { user_id }
 }
 
 export function createEmailTokenRepository(db: Db) {
@@ -189,45 +205,32 @@ export function createEmailTokenRepository(db: Db) {
 				sql`SELECT 1 FROM email_changes WHERE user_id = ${change.userId}`,
 				sql`
 					INSERT INTO email_changes
-						(user_id, session_id, email, code_hash, current_code_hash, expires_at)
+						(user_id, session_id, email, code_hash, expires_at)
 					VALUES (
 						${change.userId}, ${change.sessionId}, ${change.email}, ${change.codeHash},
-						${change.currentCodeHash}, ${change.expiresAt}
+						${change.expiresAt}
 					)
 					ON CONFLICT (user_id) DO UPDATE
 					SET session_id = EXCLUDED.session_id, email = EXCLUDED.email,
-						code_hash = EXCLUDED.code_hash, current_code_hash = EXCLUDED.current_code_hash,
-						failed_tries = 0, created_at = now(), expires_at = EXCLUDED.expires_at
+						code_hash = EXCLUDED.code_hash, failed_tries = 0, created_at = now(), expires_at = EXCLUDED.expires_at
 				`,
 				options,
 			)
 		},
 
 		/**
-		 * Finishes the email change that the session asked for: sets the email, marks
-		 * it verified, and deletes the user's other sessions and the links and codes
-		 * sent to the old email. Returns the old email, or null when a code is wrong,
-		 * the change is not live, or another user has the email. The `limit`th wrong
-		 * try deletes the change.
+		 * Returns the email that the session asked to change to, or null when the
+		 * code is wrong or the change is not live. The `limit`th wrong try deletes
+		 * the change.
 		 */
-		async confirmEmailChange(
-			{
-				userId,
-				sessionId,
-				codeHash,
-				currentCodeHash,
-			}: Pick<EmailChange, 'userId' | 'sessionId' | 'codeHash' | 'currentCodeHash'>,
+		async checkEmailChange(
+			{ userId, sessionId, codeHash }: Pick<EmailChange, 'userId' | 'sessionId' | 'codeHash'>,
 			limit: number,
 		) {
 			return db.tx(async (tx) => {
-				const change = await tx.first<{
-					email: string
-					code_hash: string
-					current_code_hash: string | null
-					failed_tries: number
-				}>(
+				const change = await tx.first<{ email: string; code_hash: string; failed_tries: number }>(
 					sql`
-						SELECT email, code_hash, current_code_hash, failed_tries
+						SELECT email, code_hash, failed_tries
 						FROM email_changes
 						WHERE user_id = ${userId} AND session_id = ${sessionId} AND expires_at > now()
 						FOR UPDATE
@@ -236,33 +239,63 @@ export function createEmailTokenRepository(db: Db) {
 
 				if (!change) return null
 
-				const correct =
-					change.code_hash === codeHash &&
-					(change.current_code_hash === null || change.current_code_hash === currentCodeHash)
+				if (change.code_hash === codeHash) return change.email
 
-				if (!correct && change.failed_tries + 1 < limit) {
-					await tx.exec(
-						sql`UPDATE email_changes SET failed_tries = failed_tries + 1 WHERE user_id = ${userId}`,
-					)
+				await tx.exec(
+					change.failed_tries + 1 < limit
+						? sql`UPDATE email_changes SET failed_tries = failed_tries + 1 WHERE user_id = ${userId}`
+						: sql`DELETE FROM email_changes WHERE user_id = ${userId}`,
+				)
 
-					return null
-				}
+				return null
+			})
+		},
 
-				await tx.exec(sql`DELETE FROM email_changes WHERE user_id = ${userId}`)
+		/**
+		 * Finishes the email change that {@link checkEmailChange} accepted: sets the
+		 * email, marks it verified, and deletes the user's other sessions and the
+		 * links and codes sent to the old email. `reversal` is the link that gives
+		 * the old email back, or null for none. Returns false, and changes no email,
+		 * when the change is gone or the email belongs to someone else.
+		 */
+		async applyEmailChange(
+			{ userId, sessionId, email }: Pick<EmailChange, 'userId' | 'sessionId' | 'email'>,
+			reversal: { id: string; expiresAt: Date } | null,
+		) {
+			return db.tx(async (tx) => {
+				const live = await tx.exec(
+					sql`
+						DELETE FROM email_changes
+						WHERE user_id = ${userId} AND session_id = ${sessionId} AND email = ${email}
+					`,
+				)
 
-				if (!correct) return null
+				if (live === 0) return false
 
 				const changed = await tx.first<{ old_email: string }>(
 					sql`
-						UPDATE users SET email = ${change.email}, is_verified = true
+						UPDATE users SET email = ${email}, is_verified = true
 						FROM (SELECT email FROM users WHERE id = ${userId}) old
 						WHERE id = ${userId}
-						AND NOT EXISTS (SELECT 1 FROM users WHERE email = ${change.email})
+						AND NOT EXISTS (SELECT 1 FROM users WHERE email = ${email})
+						AND NOT EXISTS (
+							SELECT 1 FROM email_reversals
+							WHERE email = ${email} AND user_id <> ${userId} AND expires_at > now()
+						)
 						RETURNING old.email AS old_email
 					`,
 				)
 
-				if (!changed) return null
+				if (!changed) return false
+
+				if (reversal) {
+					await tx.exec(
+						sql`
+							INSERT INTO email_reversals (id, user_id, email, expires_at)
+							VALUES (${reversal.id}, ${userId}, ${changed.old_email}, ${reversal.expiresAt})
+						`,
+					)
+				}
 
 				await tx.exec(sql`DELETE FROM email_tokens WHERE user_id = ${userId}`)
 
@@ -270,8 +303,12 @@ export function createEmailTokenRepository(db: Db) {
 
 				await tx.exec(sql`DELETE FROM sessions WHERE user_id = ${userId} AND id <> ${sessionId}`)
 
-				return changed.old_email
+				return true
 			})
+		},
+
+		async deleteExpiredEmailReversals() {
+			return db.exec(sql`DELETE FROM email_reversals WHERE expires_at <= now()`)
 		},
 
 		/** Forgets an email change whose email failed, so the user can ask again at once. */
@@ -309,7 +346,11 @@ export function createEmailTokenRepository(db: Db) {
 		 * clears the failed logins of the email, and deletes the user's sessions and
 		 * other links. With `removeSignIns`, also deletes every passkey, authenticator
 		 * app, recovery code and connected account, so one someone else added can't
-		 * outlive the reset. Returns the user's id, or null when the link is not live.
+		 * outlive the reset.
+		 *
+		 * The link that undoes an email change works here too. It first gives the old
+		 * email back, and always removes the sign-ins, since its owner says that
+		 * someone else got in. Returns null when the link is not live.
 		 */
 		async resetPassword(
 			id: string,
@@ -317,13 +358,17 @@ export function createEmailTokenRepository(db: Db) {
 			{ removeSignIns = false }: { removeSignIns?: boolean } = {},
 		) {
 			return db.tx(async (tx) => {
-				const used = await tx.first<{ user_id: string }>(
-					sql`
-						DELETE FROM email_tokens
-						WHERE id = ${id} AND purpose = 'reset_password' AND expires_at > now()
-						RETURNING user_id
-					`,
-				)
+				const reversed = await reverseEmailChange(tx, id)
+
+				const used =
+					reversed ??
+					(await tx.first<{ user_id: string }>(
+						sql`
+							DELETE FROM email_tokens
+							WHERE id = ${id} AND purpose = 'reset_password' AND expires_at > now()
+							RETURNING user_id
+						`,
+					))
 
 				if (!used) return null
 
@@ -343,7 +388,7 @@ export function createEmailTokenRepository(db: Db) {
 
 				await tx.exec(sql`DELETE FROM sessions WHERE user_id = ${used.user_id}`)
 
-				if (removeSignIns) {
+				if (removeSignIns || reversed) {
 					for (const table of [
 						sql`passkeys`,
 						sql`totp_secrets`,
@@ -354,7 +399,7 @@ export function createEmailTokenRepository(db: Db) {
 					}
 				}
 
-				return used.user_id
+				return { userId: used.user_id, emailRestored: reversed !== null }
 			})
 		},
 

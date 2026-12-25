@@ -353,7 +353,7 @@ const resetPasswordRoute = createRoute({
 	tags: ['Auth'],
 	summary: 'Set a new password',
 	description:
-		'Uses the token of a reset link to set a new password, marks the email verified, and ends every session of the user. With `remove_sign_ins`, also removes every other way to sign in.',
+		'Uses the token of a reset link to set a new password, marks the email verified, and ends every session of the user. With `remove_sign_ins`, also removes every other way to sign in. The token that undoes an email change also gives the old email back, and always removes the other ways to sign in.',
 	request: {
 		body: jsonRequest(NewPasswordRequestSchema),
 	},
@@ -500,11 +500,17 @@ export const authRoutes = createRouter<SessionEnv>()
 	.openapi(resetPasswordRoute, async (c) => {
 		const { token, password, remove_sign_ins } = c.req.valid('json')
 
-		const userId = await resetPassword(token, password, { removeSignIns: remove_sign_ins })
+		const { userId, emailRestored } = await resetPassword(token, password, {
+			removeSignIns: remove_sign_ins,
+		})
+
+		if (emailRestored) {
+			await record(c, { userId, actorId: userId, action: 'email_restored' })
+		}
 
 		await record(c, { userId, actorId: userId, action: 'password_reset' })
 
-		if (remove_sign_ins) {
+		if (remove_sign_ins || emailRestored) {
 			await record(c, { userId, actorId: userId, action: 'second_factors_reset' })
 		}
 

@@ -68,14 +68,18 @@ export function createOAuthRepository(db: Db) {
 
 		/**
 		 * Makes a user with no password, marked verified, and gives it the identity.
-		 * Refuses when a user already has the email.
+		 * Refuses when a user already has the email, or had it until a change that
+		 * they can still undo.
 		 */
 		async createUserWithIdentity({ provider, subject, email }: OAuthIdentity & { email: string }) {
 			return db.tx(async (tx) => {
 				const user = await tx.first<{ id: string }>(
 					sql`
 						INSERT INTO users (email, hashed_password, is_verified)
-						VALUES (${email}, NULL, true)
+						SELECT ${email}, NULL, true
+						WHERE NOT EXISTS (
+							SELECT 1 FROM email_reversals WHERE email = ${email} AND expires_at > now()
+						)
 						ON CONFLICT (email) DO NOTHING
 						RETURNING id
 					`,

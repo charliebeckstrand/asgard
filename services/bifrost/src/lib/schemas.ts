@@ -28,6 +28,7 @@ const ActivityActionSchema = z
 		'signed_out_elsewhere',
 		'email_verified',
 		'email_changed',
+		'email_restored',
 		'password_reset',
 		'password_added',
 		'password_changed',

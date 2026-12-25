@@ -24,11 +24,11 @@ import {
 	resetPassword,
 	sendAccountDeletedEmail,
 	sendAccountExistsEmail,
-	sendEmailChangedNotice,
 	sendEmailCode,
 	sendSecurityNotice,
 	sendVerificationEmail,
 	startEmailChange,
+	UNDO_EMAIL_CHANGE_TTL_SECONDS,
 	VERIFY_EMAIL_TTL_SECONDS,
 	verifyEmail,
 } from '../email.js'
@@ -63,7 +63,10 @@ beforeEach(() => {
 
 	emailTokenRepository.verifyEmail.mockResolvedValue('user-1')
 
-	emailTokenRepository.resetPassword.mockResolvedValue('user-1')
+	emailTokenRepository.resetPassword.mockResolvedValue({
+		userId: 'user-1',
+		emailRestored: false,
+	})
 
 	emailTokenRepository.countSentEmail.mockResolvedValue(true)
 
@@ -487,55 +490,36 @@ describe('startEmailChange', () => {
 		userRepository.getCredentialsByEmail.mockResolvedValue(null)
 	})
 
-	/** The code in the one email sent to `to`, hashed. */
-	function sentCode(to: string): string {
-		const email = sendEmail.mock.calls.map(([sent]) => sent).find((sent) => sent.to === to)
+	it('emails a code to the new email alone', async () => {
+		const session = makeSession()
 
-		return hashToken(email?.text.match(/\b\d{6}\b/)?.[0] as string)
-	}
+		await startEmailChange(session, ' New@Example.com ', ORIGIN)
 
-	const stored = () =>
-		emailTokenRepository.createEmailChange.mock.calls[0] as Parameters<
+		const [change, options] = emailTokenRepository.createEmailChange.mock.calls[0] as Parameters<
 			EmailTokenRepository['createEmailChange']
 		>
 
-	it('emails a code to the new email and one to the current email', async () => {
-		const session = makeSession()
+		expect(sendEmail).toHaveBeenCalledOnce()
 
-		expect(await startEmailChange(session, ' New@Example.com ', ORIGIN)).toBe(true)
+		const [{ to, text }] = sendEmail.mock.calls[0] as [Email]
 
-		const [change, options] = stored()
+		expect(to).toBe(NEW)
 
 		expect(change).toMatchObject({
 			userId: USER_ID,
 			sessionId: session.id,
 			email: NEW,
-			codeHash: sentCode(NEW),
-			currentCodeHash: sentCode('alice@example.com'),
+			codeHash: hashToken(text.match(/\b\d{6}\b/)?.[0] as string),
 		})
-
-		expect(change.codeHash).not.toBe(change.currentCodeHash)
 
 		expect(options).toEqual({
 			interval: EMAIL_INTERVAL_SECONDS,
 			email: { to: NEW, verified: false },
 			limits: LINK_LIMITS,
-			also: { email: { to: 'alice@example.com', verified: true }, limits: CODE_LIMITS },
 		})
 	})
 
-	it.each([
-		['passed the second step', makeSession({ two_step: true })],
-		['has an unverified email', makeSession({ user: makeUser({ is_verified: false }) })],
-	])('asks for no code from the current email when the user %s', async (_, session) => {
-		expect(await startEmailChange(session, NEW, ORIGIN)).toBe(false)
-
-		expect(stored()[0].currentCodeHash).toBeNull()
-
-		expect(sendEmail).toHaveBeenCalledOnce()
-	})
-
-	it('gives the same answer for a taken email, and a code to no one', async () => {
+	it('tells the owner of a taken email, with a code to no one', async () => {
 		userRepository.getCredentialsByEmail.mockResolvedValue({
 			id: 'other',
 			hashed_password: 'h',
@@ -543,13 +527,13 @@ describe('startEmailChange', () => {
 			is_verified: true,
 		})
 
-		expect(await startEmailChange(makeSession(), NEW, ORIGIN)).toBe(true)
+		await startEmailChange(makeSession(), NEW, ORIGIN)
 
-		const email = sendEmail.mock.calls.map(([sent]) => sent).find((sent) => sent.to === NEW)
+		const [email] = sendEmail.mock.calls[0] as [Email]
 
-		expect(email?.subject).toBe('You already have an account')
+		expect(email).toMatchObject({ to: NEW, subject: 'You already have an account' })
 
-		expect(email?.text).not.toMatch(/\b\d{6}\b/)
+		expect(email.text).not.toMatch(/\b\d{6}\b/)
 	})
 
 	it('refuses the email that the user has', async () => {
@@ -581,47 +565,99 @@ describe('startEmailChange', () => {
 })
 
 describe('confirmEmailChange', () => {
-	it('checks the hashes of the codes on the session', async () => {
-		emailTokenRepository.confirmEmailChange.mockResolvedValue('alice@example.com')
+	const NEW = 'new@example.com'
 
-		const session = makeSession()
+	const session = makeSession()
 
-		expect(await confirmEmailChange(session, '123456', '654321')).toBe('alice@example.com')
+	const change = { userId: USER_ID, sessionId: session.id }
 
-		expect(emailTokenRepository.confirmEmailChange).toHaveBeenCalledWith(
-			{
-				userId: USER_ID,
-				sessionId: session.id,
-				codeHash: hashToken('123456'),
-				currentCodeHash: hashToken('654321'),
-			},
+	beforeEach(() => {
+		emailTokenRepository.checkEmailChange.mockResolvedValue(NEW)
+
+		emailTokenRepository.applyEmailChange.mockResolvedValue(true)
+	})
+
+	it('changes the email, after the old one got a link that undoes it', async () => {
+		await confirmEmailChange(session, '123456', ORIGIN)
+
+		expect(emailTokenRepository.checkEmailChange).toHaveBeenCalledWith(
+			{ ...change, codeHash: hashToken('123456') },
 			MAX_EMAIL_CHANGE_TRIES,
+		)
+
+		expect(emailTokenRepository.countSentEmail).toHaveBeenCalledWith(
+			'alice@example.com',
+			true,
+			NOTICE_LIMITS,
+		)
+
+		expect(sendEmail).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({
+				to: 'alice@example.com',
+				text: expect.stringContaining(NEW),
+			}),
+		)
+
+		const [applied, reversal] = emailTokenRepository.applyEmailChange.mock.calls[0] as Parameters<
+			EmailTokenRepository['applyEmailChange']
+		>
+
+		expect(applied).toEqual({ ...change, email: NEW })
+
+		expect(reversal?.id).toBe(hashToken(sentToken('/reset-password')))
+
+		expect(reversal?.expiresAt.getTime()).toBeCloseTo(
+			Date.now() + UNDO_EMAIL_CHANGE_TTL_SECONDS * 1000,
+			-4,
 		)
 	})
 
-	it('refuses a wrong code', async () => {
-		emailTokenRepository.confirmEmailChange.mockResolvedValue(null)
+	it('tells an old email that was never verified nothing', async () => {
+		const unverified = makeSession({ user: makeUser({ is_verified: false }) })
 
-		await expect(confirmEmailChange(makeSession(), '000000')).rejects.toMatchObject({
+		await confirmEmailChange(unverified, '123456', ORIGIN)
+
+		expect(sendEmail).not.toHaveBeenCalled()
+
+		expect(emailTokenRepository.applyEmailChange).toHaveBeenCalledWith(
+			{ ...change, email: NEW },
+			null,
+		)
+	})
+
+	it.each([
+		[
+			'has no room today',
+			() => emailTokenRepository.countSentEmail.mockResolvedValue(false),
+			'We have sent all the email we can today',
+		],
+		['fails', () => sendEmail.mockRejectedValue(new Error('mail down')), 'mail down'],
+	])('changes nothing when the email to the old address %s', async (_, arrange, message) => {
+		arrange()
+
+		await expect(confirmEmailChange(session, '123456', ORIGIN)).rejects.toThrow(message)
+
+		expect(emailTokenRepository.applyEmailChange).not.toHaveBeenCalled()
+	})
+
+	it('refuses a wrong code, and tells no one', async () => {
+		emailTokenRepository.checkEmailChange.mockResolvedValue(null)
+
+		await expect(confirmEmailChange(session, '000000', ORIGIN)).rejects.toMatchObject({
 			code: 'code_rejected',
 			status: 400,
 		})
+
+		expect(sendEmail).not.toHaveBeenCalled()
+
+		expect(emailTokenRepository.applyEmailChange).not.toHaveBeenCalled()
 	})
-})
 
-it('tells the old email where the account moved', async () => {
-	await sendEmailChangedNotice('alice@example.com', 'new@example.com')
+	it('refuses a change that is gone, or whose email someone else took', async () => {
+		emailTokenRepository.applyEmailChange.mockResolvedValue(false)
 
-	expect(sendEmail).toHaveBeenCalledExactlyOnceWith(
-		expect.objectContaining({
-			to: 'alice@example.com',
-			text: expect.stringContaining('new@example.com'),
-		}),
-	)
-
-	expect(emailTokenRepository.countSentEmail).toHaveBeenCalledWith(
-		'alice@example.com',
-		true,
-		NOTICE_LIMITS,
-	)
+		await expect(confirmEmailChange(session, '123456', ORIGIN)).rejects.toMatchObject({
+			code: 'code_rejected',
+		})
+	})
 })
