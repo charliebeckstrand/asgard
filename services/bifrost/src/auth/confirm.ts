@@ -10,11 +10,6 @@ import { verifyPasskey } from './passkeys.js'
 
 export type SignInProof = { password: string } | { passkey: AuthenticationResponseJSON }
 
-/** Whether the user can sign in with a password. An account made with GitHub or Google starts with none. */
-export async function hasPassword(session: Session): Promise<boolean> {
-	return (await getHash(session)) !== null
-}
-
 async function getHash({ user }: Session): Promise<string | null> {
 	return (await userRepository.getCredentialsByEmail(user.email))?.hashed_password ?? null
 }

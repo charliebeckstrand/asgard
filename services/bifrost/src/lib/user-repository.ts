@@ -53,6 +53,16 @@ export function createUserRepository(db: Db) {
 			)
 		},
 
+		/** Whether the user has a password, and when they last set it, null when unknown. */
+		async getPasswordState(id: string) {
+			return db.one<{ has_password: boolean; password_changed_at: string | null }>(
+				sql`
+					SELECT hashed_password IS NOT NULL AS has_password, password_changed_at
+					FROM users WHERE id = ${id}
+				`,
+			)
+		},
+
 		async getUsers() {
 			return db.many<User>(sql`SELECT ${userColumns} FROM users ORDER BY created_at`)
 		},

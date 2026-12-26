@@ -92,6 +92,47 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 		})
 	})
 
+	describe('getPasswordState', () => {
+		/** Moves the time of the password into the past, which no write of a password does. */
+		const age = (id: string) =>
+			testDb.db.exec(sql`UPDATE users SET password_changed_at = '2026-01-02' WHERE id = ${id}`)
+
+		it('follows each password that the user sets, and no other change', async () => {
+			const id = await testDb.insertUser({ email: 'alice@x.dev', hashedPassword: 'old' })
+
+			const first = await repo.getPasswordState(id)
+
+			expect(first).toEqual({ has_password: true, password_changed_at: expect.any(String) })
+
+			await age(id)
+
+			await repo.setUserName(id, 'Alice')
+
+			const aged = await repo.getPasswordState(id)
+
+			expect(aged.password_changed_at).toContain('2026-01-0')
+
+			await repo.replacePassword(id, { current: 'old', hashedPassword: 'new', sessionId: 'this' })
+
+			const changed = (await repo.getPasswordState(id)).password_changed_at as string
+
+			expect(Date.parse(changed)).toBeGreaterThanOrEqual(
+				Date.parse(first.password_changed_at as string),
+			)
+		})
+
+		it('has no time without a password', async () => {
+			const id = await testDb.insertUser()
+
+			await testDb.db.exec(sql`UPDATE users SET hashed_password = NULL WHERE id = ${id}`)
+
+			expect(await repo.getPasswordState(id)).toEqual({
+				has_password: false,
+				password_changed_at: null,
+			})
+		})
+	})
+
 	describe('getUsers', () => {
 		it('returns all users ordered by created_at', async () => {
 			await insertNew('a@example.com', 'h')
