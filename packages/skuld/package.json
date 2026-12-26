@@ -22,16 +22,16 @@
 		"test:watch": "vitest",
 		"test:coverage": "vitest run --coverage"
 	},
-	"packageManager": "pnpm@12.29.0",
+	"packageManager": "pnpm@12.30.1",
 	"dependencies": {
 		"@hono/zod-openapi": "^1.6.4",
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "^2.6.10",
+		"@biomejs/biome": "^2.6.12",
 		"@types/node": "^26.6.12",
 		"tsup": "^9.0.0",
-		"typescript": "^7.0.2",
+		"typescript": "^7.1.2",
 		"vali": "workspace:*",
 		"vitest": "^5.1.2"
 	}
