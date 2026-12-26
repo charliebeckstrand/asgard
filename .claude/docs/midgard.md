@@ -54,7 +54,7 @@ Bifrost's OpenAPI spec is committed at `services/bifrost/openapi.json`, and Mimi
 
 ## Account
 
-The account page reads `GET /auth/account`, which gives the user and `has_password`: whether to offer "change" or "set" for the password.
+The account page reads `GET /auth/account`, which gives the user and `has_password`: whether to offer "change" or "set" for the password. `password_changed_at` is when it was last set, `null` without a password or when bifrost doesn't know.
 
 - `PATCH /auth/account` takes `{ name }`, `null` for none, and answers the user.
 - `POST /auth/account/email` takes `{ email }`, sends a code to it, and answers 204. `POST /auth/account/email/confirm` takes `{ code }` on the same session, within ten minutes, and answers the user. A wrong or expired code answers 400 with `code_rejected`, and the fifth wrong try ends the change, so the page needs a way to start again. The email they already have answers 409 with `email_unchanged`. The answer never says that another account has the email.

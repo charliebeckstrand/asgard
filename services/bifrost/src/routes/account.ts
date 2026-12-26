@@ -9,7 +9,6 @@ import {
 	confirmEmailChange,
 	getActivity,
 	getPasskeys,
-	hasPassword,
 	removePassword,
 	sendAccountDeletedEmail,
 	startEmailChange,
@@ -80,6 +79,10 @@ const AccountSchema = z
 		user: UserSchema,
 		has_password: z.boolean().openapi({
 			description: 'Whether a password signs in. An account made with GitHub or Google has none',
+		}),
+		password_changed_at: TimestampSchema.nullable().openapi({
+			description:
+				'When the password was last set. Null without a password, or when that was not recorded',
 		}),
 	})
 	.openapi('Account')
@@ -265,9 +268,9 @@ export const accountRoutes = createRouter<SessionEnv>()
 		)
 	})
 	.openapi(getAccountRoute, async (c) => {
-		const current = requireSession(c)
+		const { user } = requireSession(c)
 
-		return c.json({ user: current.user, has_password: await hasPassword(current) }, 200)
+		return c.json({ user, ...(await userRepository.getPasswordState(user.id)) }, 200)
 	})
 	.openapi(changePasswordRoute, async (c) => {
 		const { password, current_password } = c.req.valid('json')

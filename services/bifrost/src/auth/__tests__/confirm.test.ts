@@ -12,13 +12,7 @@ import { reportEvent } from 'vidar/client'
 import { makeSession, USER_ID } from '../../__tests__/fixtures.js'
 import { isBreachedPassword } from '../../lib/breached-passwords.js'
 import * as repositories from '../../lib/repositories.js'
-import {
-	addPassword,
-	changePassword,
-	confirmSession,
-	hasPassword,
-	removePassword,
-} from '../confirm.js'
+import { addPassword, changePassword, confirmSession, removePassword } from '../confirm.js'
 import { verifyPasskey } from '../passkeys.js'
 
 const IP = '203.0.113.1'
@@ -56,17 +50,6 @@ beforeEach(() => {
 	sessionRepository.failSecondStep.mockResolvedValue(false)
 
 	vi.mocked(isBreachedPassword).mockResolvedValue(false)
-})
-
-describe('hasPassword', () => {
-	it.each([
-		['a password', () => hashed, true],
-		['only GitHub or Google', () => null, false],
-	])('is right for an account with %s', async (_, stored, expected) => {
-		storePassword(stored())
-
-		await expect(hasPassword(session)).resolves.toBe(expected)
-	})
 })
 
 describe('confirmSession', () => {

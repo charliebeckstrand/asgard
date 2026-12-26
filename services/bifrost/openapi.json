@@ -564,11 +564,19 @@
 					"has_password": {
 						"type": "boolean",
 						"description": "Whether a password signs in. An account made with GitHub or Google has none"
+					},
+					"password_changed_at": {
+						"type": "string",
+						"nullable": true,
+						"format": "date-time",
+						"description": "When the password was last set. Null without a password, or when that was not recorded",
+						"example": "2026-01-01T00:00:00.000Z"
 					}
 				},
 				"required": [
 					"user",
-					"has_password"
+					"has_password",
+					"password_changed_at"
 				]
 			},
 			"PasswordChange": {
