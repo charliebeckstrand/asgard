@@ -121,7 +121,8 @@
 							"url": {
 								"type": "string",
 								"maxLength": 2000,
-								"format": "uri"
+								"description": "The website, as the user typed it. It can leave out the scheme, and a link to it then opens `https://`",
+								"example": "katzs.com"
 							},
 							"visits": {
 								"type": "array",
@@ -505,7 +506,8 @@
 							"url": {
 								"type": "string",
 								"maxLength": 2000,
-								"format": "uri"
+								"description": "The website, as the user typed it. It can leave out the scheme, and a link to it then opens `https://`",
+								"example": "katzs.com"
 							},
 							"visits": {
 								"type": "array",

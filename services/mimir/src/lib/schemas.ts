@@ -32,11 +32,29 @@ const text = (field: string) =>
 const optionalText = (field: string) =>
 	z.string().trim().max(MAX_TEXT, `\`${field}\` must be at most ${MAX_TEXT} characters.`).optional()
 
-// It becomes a link in the page, so only http(s) passes.
+/**
+ * Whether a string is an http or https address, or one typed without a scheme,
+ * such as `katzs.com/menu`. Without a scheme the host needs a top-level domain,
+ * which refuses other schemes (`javascript:alert(1)` leaves no valid host),
+ * and it can't carry a user name, which refuses an email address.
+ */
+function isWebAddress(value: string): boolean {
+	if (/^https?:/i.test(value)) return URL.canParse(value)
+
+	const url = URL.parse(`https://${value}`)
+
+	return (
+		url !== null && url.username === '' && /\.(?:[a-z]{2,}|xn--[a-z0-9-]+)$/i.test(url.hostname)
+	)
+}
+
+// It becomes a link in the page, so no other scheme passes. The stored text is what the user typed.
 const webAddress = (field: string) =>
 	z
-		.url({ protocol: /^https?$/, error: `\`${field}\` must be an http or https address.` })
+		.string()
+		.trim()
 		.max(MAX_TEXT, `\`${field}\` must be at most ${MAX_TEXT} characters.`)
+		.refine(isWebAddress, `\`${field}\` must be a web address.`)
 
 const coordinate = (field: string, limit: number) =>
 	z
@@ -172,7 +190,11 @@ export type StoredVisit = z.infer<typeof StoredVisitSchema>
 const placeFields = {
 	name: text('name').openapi({ description: 'The business or place name' }),
 	category: PlaceCategorySchema,
-	url: webAddress('url').optional(),
+	url: webAddress('url').optional().openapi({
+		description:
+			'The website, as the user typed it. It can leave out the scheme, and a link to it then opens `https://`',
+		example: 'katzs.com',
+	}),
 }
 
 export const PlaceDraftSchema = LocationSchema.extend({
