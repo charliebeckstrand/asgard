@@ -654,6 +654,22 @@ describe('trips', () => {
 		expect(mockCreateTrip).toHaveBeenCalledWith(USER_ID, { ...trip, stops })
 	})
 
+	it('adds a trip with no location', async () => {
+		const { address: _address, latitude: _latitude, longitude: _longitude, ...placeless } = trip
+
+		const { address: _a, latitude: _b, longitude: _c, ...answer } = stored
+
+		mockCreateTrip.mockResolvedValue({ trip: answer, places: [] })
+
+		const res = await send('POST', '/api/trips', placeless)
+
+		expect(res.status).toBe(201)
+
+		expect(await res.json()).toEqual({ trip: answer, places: [] })
+
+		expect(mockCreateTrip).toHaveBeenCalledWith(USER_ID, placeless)
+	})
+
 	it('takes the key an upload gave, beside the key of a kept photo', async () => {
 		mockUploadUrl.mockResolvedValue('https://bucket.test/upload')
 
@@ -684,6 +700,7 @@ describe('trips', () => {
 
 	it.each([
 		['ends before it starts', { ...trip, endsOn: '2026-09-24' }, '`endsOn` must be on or after'],
+		['has an address and no position', { ...trip, latitude: undefined }, 'go together'],
 		['has a photo address', { ...trip, photos: ['https://example.com/a.jpg'] }, 'A photo must be'],
 		[
 			'has a new place with two visits',

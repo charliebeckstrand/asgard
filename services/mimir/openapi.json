@@ -286,7 +286,7 @@
 			"Trip": {
 				"allOf": [
 					{
-						"$ref": "#/components/schemas/Location"
+						"$ref": "#/components/schemas/TripLocation"
 					},
 					{
 						"type": "object",
@@ -340,6 +340,41 @@
 						]
 					}
 				]
+			},
+			"TripLocation": {
+				"type": "object",
+				"properties": {
+					"address": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 2000,
+						"description": "The address of the location that an older trip has of its own, on one line. It comes with a latitude and a longitude, or not at all. A new trip has none: its places say where it goes."
+					},
+					"city": {
+						"type": "string",
+						"maxLength": 2000
+					},
+					"state": {
+						"type": "string",
+						"maxLength": 2000,
+						"description": "The state the geocoder named, for places the map outline leaves out and for the state filter"
+					},
+					"country": {
+						"type": "string",
+						"maxLength": 2000,
+						"description": "The country the geocoder named, for the country filter"
+					},
+					"latitude": {
+						"type": "number",
+						"minimum": -90,
+						"maximum": 90
+					},
+					"longitude": {
+						"type": "number",
+						"minimum": -180,
+						"maximum": 180
+					}
+				}
 			},
 			"SeasonPicks": {
 				"type": "object",
@@ -663,7 +698,7 @@
 			"TripDraft": {
 				"allOf": [
 					{
-						"$ref": "#/components/schemas/Location"
+						"$ref": "#/components/schemas/TripLocation"
 					},
 					{
 						"type": "object",
