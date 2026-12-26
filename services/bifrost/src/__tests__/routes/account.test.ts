@@ -99,14 +99,18 @@ function deleteAccount() {
 }
 
 describe('GET /auth/account', () => {
-	it.each([true, false])('says whether a password signs in: %s', async (has) => {
-		vi.mocked(auth.hasPassword).mockResolvedValue(has)
+	it('returns the user and the state of their password', async () => {
+		const state = { has_password: true, password_changed_at: '2026-01-02T00:00:00.000Z' }
+
+		vi.mocked(userRepository.getPasswordState).mockResolvedValue(state)
 
 		const res = await app.request('/auth/account', { headers })
 
 		expect(res.status).toBe(200)
 
-		expect(await res.json()).toEqual({ user, has_password: has })
+		expect(await res.json()).toEqual({ user, ...state })
+
+		expect(userRepository.getPasswordState).toHaveBeenCalledWith(user.id)
 	})
 })
 
