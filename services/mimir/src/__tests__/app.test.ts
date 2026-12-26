@@ -354,14 +354,34 @@ describe('writes', () => {
 		})
 	})
 
-	it('refuses an address that is not http or https', async () => {
-		const res = await post({ ...draft, url: 'javascript:alert(1)' })
+	it.each([
+		'katzs.com',
+		'www.katzs.com:8080/menu?day=1',
+		'münchen.de',
+		'https://katzs.com',
+		'http://localhost:3000',
+	])('keeps the website %s as the user typed it', async (url) => {
+		mockAddPlace.mockResolvedValue(place)
+
+		expect((await post({ ...draft, url })).status).toBe(201)
+
+		expect(mockAddPlace).toHaveBeenCalledWith(USER_ID, expect.objectContaining({ url }))
+	})
+
+	it.each([
+		'javascript:alert(1)',
+		'data:text/html,katzs.com',
+		'ftp://katzs.com',
+		'mailto:me@katzs.com',
+		'me@katzs.com',
+		'katzs',
+		'https://',
+	])('refuses %s as a website', async (url) => {
+		const res = await post({ ...draft, url })
 
 		expect(res.status).toBe(400)
 
-		expect(await res.json()).toMatchObject({
-			message: '`url` must be an http or https address.',
-		})
+		expect(await res.json()).toMatchObject({ message: '`url` must be a web address.' })
 	})
 
 	it('removes a place', async () => {
