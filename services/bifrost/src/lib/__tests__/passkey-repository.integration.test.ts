@@ -151,6 +151,36 @@ describe.skipIf(!dockerAvailable)('createPasskeyRepository (integration)', () =>
 			expect(await passkeys.findPasskey(id)).toBeNull()
 		})
 
+		it('keeps the last passkey of a user with no other way to sign in', async () => {
+			const userId = await insertUser()
+
+			const ids = [await addPasskey(userId), await addPasskey(userId)]
+
+			const strangers = await addPasskey(await insertUser())
+
+			await users.removePassword(userId, 'this')
+
+			// Both at once: only one may go.
+			const results = await Promise.all(ids.map((id) => passkeys.deletePasskey(id, userId)))
+
+			expect(results.toSorted()).toEqual(['deleted', 'last_sign_in'])
+
+			expect(await passkeys.deletePasskey(strangers, userId)).toBe('not_found')
+		})
+
+		it('keeps a way to sign in when the password and the passkey go at once', async () => {
+			const userId = await insertUser()
+
+			const id = await addPasskey(userId)
+
+			const results = await Promise.all([
+				users.removePassword(userId, 'this'),
+				passkeys.deletePasskey(id, userId),
+			])
+
+			expect(results.filter((result) => result === 'deleted')).toHaveLength(1)
+		})
+
 		it('deletes the passkeys with their user', async () => {
 			const userId = await insertUser()
 

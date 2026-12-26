@@ -124,6 +124,7 @@ const deletePasskeyRoute = createRoute({
 		401: errorResponse('Not authenticated'),
 		403: errorResponse('Sign in again'),
 		404: errorResponse('Passkey not found'),
+		409: errorResponse('It is the only way to sign in'),
 	},
 })
 

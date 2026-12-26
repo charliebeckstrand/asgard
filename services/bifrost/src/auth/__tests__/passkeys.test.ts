@@ -306,12 +306,13 @@ describe('renamePasskey', () => {
 })
 
 describe('deletePasskey', () => {
-	it('reports a passkey that is not there', async () => {
-		vi.mocked(passkeyRepository.deletePasskey).mockResolvedValue('not_found')
+	it.each([
+		['not_found', 'passkey_not_found'],
+		['last_sign_in', 'last_sign_in'],
+	] as const)('refuses when the repository answers %s', async (result, code) => {
+		vi.mocked(passkeyRepository.deletePasskey).mockResolvedValue(result)
 
-		await expect(deletePasskey(USER_ID, 'credential-1')).rejects.toMatchObject({
-			code: 'passkey_not_found',
-		})
+		await expect(deletePasskey(USER_ID, 'credential-1')).rejects.toMatchObject({ code })
 	})
 
 	it("deletes only among the user's own passkeys", async () => {

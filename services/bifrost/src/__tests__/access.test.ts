@@ -63,6 +63,7 @@ const PENDING = [
 
 /** The routes that change how a user signs in. */
 const SIGN_IN_CHANGES = [
+	'DELETE /auth/account/password',
 	'DELETE /auth/mfa/email',
 	'DELETE /auth/mfa/totp',
 	'DELETE /auth/oauth/identities/{provider}',

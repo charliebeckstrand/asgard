@@ -5,6 +5,7 @@ export {
 	changePassword,
 	confirmSession,
 	hasPassword,
+	removePassword,
 	type SignInProof,
 } from './confirm.js'
 export {

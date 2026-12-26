@@ -1,5 +1,6 @@
 import { type Db, sql } from 'saga'
 import type { Passkey } from './schemas.js'
+import { isLastSignIn, lockSignInWays } from './sign-in-ways.js'
 
 /** A passkey with what a ceremony needs: its public key, signature counter and transports. */
 export interface StoredPasskey {
@@ -78,16 +79,17 @@ export function createPasskeyRepository(db: Db) {
 			)
 		},
 
-		/** Refuses to delete the last second factor of an admin. */
+		/** Deletes the passkey, unless the user then has no way to sign in. */
 		async deletePasskey(id: string, userId: string) {
-			return db.tx((tx) =>
-				removeSecondFactor(
-					tx,
-					userId,
-					sql`SELECT 1 FROM passkeys WHERE id = ${id} AND user_id = ${userId}`,
-					sql`DELETE FROM passkeys WHERE id = ${id}`,
-				),
-			)
+			return db.tx(async (tx) => {
+				const owned = sql`SELECT 1 FROM passkeys WHERE id = ${id} AND user_id = ${userId}`
+
+				const ways = await lockSignInWays(tx, userId)
+
+				if (ways && isLastSignIn(ways) && (await tx.first(owned))) return 'last_sign_in' as const
+
+				return removeSecondFactor(tx, userId, owned, sql`DELETE FROM passkeys WHERE id = ${id}`)
+			})
 		},
 
 		/** `userId` binds the challenge to adding a passkey; null means signing in. */

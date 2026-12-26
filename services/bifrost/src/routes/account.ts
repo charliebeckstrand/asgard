@@ -10,6 +10,7 @@ import {
 	getActivity,
 	getPasskeys,
 	hasPassword,
+	removePassword,
 	sendAccountDeletedEmail,
 	startEmailChange,
 } from '../auth/index.js'
@@ -120,6 +121,22 @@ const changePasswordRoute = createRoute({
 		403: errorResponse('Second step, a new sign-in or a verified email needed'),
 		409: errorResponse('The account has a password, so the current one is needed'),
 		410: errorResponse('Too many tries; the session ended'),
+	},
+})
+
+const removePasswordRoute = createRoute({
+	method: 'delete',
+	path: '/password',
+	tags: ['Account'],
+	summary: 'Remove your password',
+	description:
+		'Removes the password of a user who has a passkey, ends every other session, and emails the owner. Needs the second step, a verified email, and a sign-in or a confirmation from the last ten minutes. A password reset link still sets a new one.',
+	responses: {
+		204: { description: 'Password removed' },
+		401: errorResponse('Not authenticated'),
+		403: errorResponse('Second step, a new sign-in or a verified email needed'),
+		404: errorResponse('The account has no password'),
+		409: errorResponse('The account has no passkey'),
 	},
 })
 
@@ -270,6 +287,20 @@ export const accountRoutes = createRouter<SessionEnv>()
 		await addPassword(current, password)
 
 		await recordChange(c, current.user.id, 'password_added', 'A password was added to your account')
+
+		return c.body(null, 204)
+	})
+	.openapi(removePasswordRoute, async (c) => {
+		const current = await authorizeSignInChange(c)
+
+		await removePassword(current)
+
+		await recordChange(
+			c,
+			current.user.id,
+			'password_removed',
+			'The password was removed from your account',
+		)
 
 		return c.body(null, 204)
 	})
