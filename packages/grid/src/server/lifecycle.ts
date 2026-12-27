@@ -1,3 +1,4 @@
+import type { ServerResponse } from 'node:http'
 import type { Server } from 'node:net'
 import type { Logger } from '../log/logger.js'
 
@@ -44,6 +45,12 @@ export function setupLifecycle({ server, logger, onShutdown }: LifecycleOptions)
 
 			process.exit(1)
 		}, SHUTDOWN_TIMEOUT_MS).unref()
+
+		// A busy client reuses its connection, which would keep the server open. Each
+		// answer from here on asks it to close the connection.
+		server.prependListener('request', (_req: unknown, res: ServerResponse) => {
+			res.setHeader('Connection', 'close')
+		})
 
 		await server[Symbol.asyncDispose]()
 
