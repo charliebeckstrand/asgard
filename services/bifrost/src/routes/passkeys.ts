@@ -10,6 +10,7 @@ import {
 	renamePasskey,
 } from '../auth/index.js'
 import { recordChange } from '../lib/activity.js'
+import { environment } from '../lib/env.js'
 import { sessionRepository } from '../lib/repositories.js'
 import { PasskeySchema, TextSchema } from '../lib/schemas.js'
 import {
@@ -47,6 +48,12 @@ const PasskeyNameSchema = TextSchema.trim()
 	.min(1)
 	.max(64)
 	.openapi({ description: 'What the user calls the passkey', example: 'Work laptop' })
+
+// What a page needs to tell the browser that the passkey is gone, so password
+// managers stop offering it (WebAuthn's `signalUnknownCredential`).
+const PasskeyRemovedSchema = z
+	.object({ rp_id: z.string().openapi({ description: 'The domain that the passkey was for' }) })
+	.openapi('PasskeyRemoved')
 
 const PasskeyListSchema = createListSchema(PasskeySchema, 'PasskeyList')
 
@@ -118,7 +125,7 @@ const deletePasskeyRoute = createRoute({
 		params: z.object({ id: TextSchema }),
 	},
 	responses: {
-		204: { description: 'Passkey removed' },
+		200: jsonResponse(PasskeyRemovedSchema, 'Passkey removed'),
 		401: errorResponse('Not authenticated'),
 		403: errorResponse('Sign in again'),
 		404: errorResponse('Passkey not found'),
@@ -177,7 +184,7 @@ passkeysRoutes.openapi(deletePasskeyRoute, async (c) => {
 		'A passkey was removed from your account',
 	)
 
-	return c.body(null, 204)
+	return c.json({ rp_id: environment().PASSKEY_DOMAIN }, 200)
 })
 
 export { passkeysRoutes }

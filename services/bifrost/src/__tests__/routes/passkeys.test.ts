@@ -287,10 +287,12 @@ describe('Passkeys routes', () => {
 		expect(mockDeletePasskey).not.toHaveBeenCalled()
 	})
 
-	it('removes one of your passkeys', async () => {
+	it('removes one of your passkeys, and names its domain for the browser', async () => {
 		const res = await app.request('/auth/passkeys/credential-1', { method: 'DELETE', headers })
 
-		expect(res.status).toBe(204)
+		expect(res.status).toBe(200)
+
+		expect(await res.json()).toEqual({ rp_id: 'localhost' })
 
 		expect(mockDeletePasskey).toHaveBeenCalledWith(USER_ID, 'credential-1')
 	})
