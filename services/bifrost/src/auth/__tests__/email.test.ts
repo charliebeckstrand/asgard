@@ -467,11 +467,11 @@ describe('resetPassword', () => {
 	it('keeps the other ways to sign in unless asked to remove them', async () => {
 		await resetPassword('token', 'new password')
 
-		await resetPassword('token', 'new password', { removeSignIns: true })
+		await resetPassword('token', 'new password', { removeSignIns: true, device: 'device-token' })
 
 		expect(emailTokenRepository.resetPassword.mock.calls.map((call) => call[2])).toEqual([
 			{ removeSignIns: false },
-			{ removeSignIns: true },
+			{ removeSignIns: true, deviceId: hashToken('device-token') },
 		])
 	})
 

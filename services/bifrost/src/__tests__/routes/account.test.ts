@@ -59,7 +59,7 @@ const session = makeSession({ created_at: new Date().toISOString(), user })
 
 const headers = {
 	'Content-Type': 'application/json',
-	Cookie: '__Host-session=token',
+	Cookie: '__Host-session=token; __Host-device=device-token',
 	Origin: ORIGIN,
 }
 
@@ -143,6 +143,7 @@ describe('PUT /auth/account/password', () => {
 			'a-new-password',
 			'correct-password',
 			expect.any(String),
+			'device-token',
 		)
 
 		expect(mockRecordActivity).toHaveBeenCalledWith(
@@ -187,7 +188,7 @@ describe('PUT /auth/account/password', () => {
 
 		expect(res.status).toBe(204)
 
-		expect(auth.addPassword).toHaveBeenCalledWith(session, 'a-new-password')
+		expect(auth.addPassword).toHaveBeenCalledWith(session, 'a-new-password', 'device-token')
 
 		expect(mockRecordActivity).toHaveBeenCalledWith(
 			expect.objectContaining({ action: 'password_added' }),
@@ -211,7 +212,7 @@ describe('DELETE /auth/account/password', () => {
 
 		expect(res.status).toBe(204)
 
-		expect(auth.removePassword).toHaveBeenCalledWith(session)
+		expect(auth.removePassword).toHaveBeenCalledWith(session, 'device-token')
 
 		expect(mockRecordActivity).toHaveBeenCalledWith(
 			expect.objectContaining({ action: 'password_removed' }),

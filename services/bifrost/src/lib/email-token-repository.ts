@@ -1,5 +1,6 @@
 import { type Db, type Queryable, type SqlFragment, sql } from 'saga'
 import { isEmailFree } from './free-email.js'
+import { forgetDevices } from './known-devices.js'
 
 export type EmailPurpose = 'verify_email' | 'reset_password'
 
@@ -346,8 +347,8 @@ export function createEmailTokenRepository(db: Db) {
 
 		/**
 		 * Uses a live reset link: sets the password, marks the email verified,
-		 * clears the failed logins of the email, and deletes the user's sessions and
-		 * other links. With `removeSignIns`, also deletes every passkey, authenticator
+		 * clears the failed logins of the email, and deletes the user's sessions,
+		 * other links, and known browsers but `deviceId`. With `removeSignIns`, also deletes every passkey, authenticator
 		 * app, recovery code and connected account, so one someone else added can't
 		 * outlive the reset.
 		 *
@@ -358,7 +359,7 @@ export function createEmailTokenRepository(db: Db) {
 		async resetPassword(
 			id: string,
 			hashedPassword: string,
-			{ removeSignIns = false }: { removeSignIns?: boolean } = {},
+			{ removeSignIns = false, deviceId }: { removeSignIns?: boolean; deviceId?: string } = {},
 		) {
 			return db.tx(async (tx) => {
 				const reversed = await reverseEmailChange(tx, id)
@@ -390,6 +391,8 @@ export function createEmailTokenRepository(db: Db) {
 				await tx.exec(sql`DELETE FROM email_tokens WHERE user_id = ${used.user_id}`)
 
 				await tx.exec(sql`DELETE FROM sessions WHERE user_id = ${used.user_id}`)
+
+				await forgetDevices(tx, used.user_id, deviceId)
 
 				if (removeSignIns || reversed) {
 					for (const table of [

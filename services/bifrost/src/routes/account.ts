@@ -37,6 +37,7 @@ import {
 	authorizeSignInChange,
 	clearSessionCookie,
 	endingSession,
+	getDeviceToken,
 	requireSession,
 	type SessionEnv,
 } from '../middleware/session.js'
@@ -281,7 +282,10 @@ export const accountRoutes = createRouter<SessionEnv>()
 		if (current_password !== undefined) {
 			const current = await authorizePasswordChange(c)
 
-			await endingSession(c, changePassword(current, password, current_password, getIpAddress(c)))
+			await endingSession(
+				c,
+				changePassword(current, password, current_password, getIpAddress(c), getDeviceToken(c)),
+			)
 
 			await recordChange(c, current.user.id, 'password_changed', 'Your password was changed')
 
@@ -290,7 +294,7 @@ export const accountRoutes = createRouter<SessionEnv>()
 
 		const current = await authorizeSignInChange(c)
 
-		await addPassword(current, password)
+		await addPassword(current, password, getDeviceToken(c))
 
 		await recordChange(c, current.user.id, 'password_added', 'A password was added to your account')
 
@@ -299,7 +303,7 @@ export const accountRoutes = createRouter<SessionEnv>()
 	.openapi(removePasswordRoute, async (c) => {
 		const current = await authorizeSignInChange(c)
 
-		await removePassword(current)
+		await removePassword(current, getDeviceToken(c))
 
 		await recordChange(
 			c,

@@ -119,6 +119,20 @@ describe.skipIf(!dockerAvailable)('createSessionRepository (integration)', () =>
 			expect(await sessionIds(userId)).not.toContain(first)
 		})
 
+		it('never pushes out a live session with ones that wait for a second step', async () => {
+			const userId = await insertUser()
+
+			await testDb.db.exec(sql`UPDATE users SET email_codes = true WHERE id = ${userId}`)
+
+			const live = await openSession(userId, { limit: 2, twoStep: true })
+
+			const waiting = []
+
+			for (let i = 0; i < 3; i++) waiting.push(await openSession(userId, { limit: 2 }))
+
+			expect(await sessionIds(userId)).toEqual([live, ...waiting.slice(1)])
+		})
+
 		it('holds the limit under concurrent sign-ins', async () => {
 			const userId = await insertUser()
 
@@ -194,7 +208,7 @@ describe.skipIf(!dockerAvailable)('createSessionRepository (integration)', () =>
 		it('marks the session as past its second step and clears its wrong tries', async () => {
 			const id = await openSession(await insertUser())
 
-			await sessions.failSecondStep(id, 5)
+			await sessions.countTry(id, 5)
 
 			await sessions.passSecondStep(id)
 
@@ -219,32 +233,6 @@ describe.skipIf(!dockerAvailable)('createSessionRepository (integration)', () =>
 			expect(session?.confirmed_at).not.toBeNull()
 
 			expect(session?.two_step).toBe(false)
-		})
-	})
-
-	describe('failSecondStep', () => {
-		it('keeps the session until the wrong tries reach the limit', async () => {
-			const id = await openSession(await insertUser())
-
-			expect(await sessions.failSecondStep(id, 2)).toBe(false)
-
-			expect(await sessions.findSession(id)).not.toBeNull()
-
-			expect(await sessions.failSecondStep(id, 2)).toBe(true)
-
-			expect(await sessions.findSession(id)).toBeNull()
-		})
-
-		it('lets concurrent wrong tries end the session only once', async () => {
-			const id = await openSession(await insertUser())
-
-			const ended = await Promise.all(
-				Array.from({ length: 10 }, () => sessions.failSecondStep(id, 5)),
-			)
-
-			expect(ended.filter(Boolean)).toHaveLength(1)
-
-			expect(await sessions.findSession(id)).toBeNull()
 		})
 	})
 

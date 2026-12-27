@@ -176,6 +176,10 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 				await testDb.db.exec(
 					sql`INSERT INTO sessions (id, user_id, expires_at) VALUES (${id}, ${userId}, now() + interval '1 day')`,
 				)
+
+				await testDb.db.exec(
+					sql`INSERT INTO known_devices (id, user_id, expires_at) VALUES (${`d-${id}`}, ${userId}, now() + interval '1 year')`,
+				)
 			}
 
 			for (const purpose of ['reset_password', 'verify_email']) {
@@ -189,18 +193,27 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 
 		const sessionIds = () => ids(testDb.db.many(sql`SELECT id FROM sessions ORDER BY id`))
 
+		const deviceIds = () => ids(testDb.db.many(sql`SELECT id FROM known_devices ORDER BY id`))
+
 		it('replaces the password, and ends the other sessions and the reset links', async () => {
 			const userId = await testDb.insertUser({ email: 'alice@x.dev', hashedPassword: 'old' })
 
 			await addSignIns(userId)
 
-			const change = { current: 'old', hashedPassword: 'new', sessionId: 'this' }
+			const change = {
+				current: 'old',
+				hashedPassword: 'new',
+				sessionId: 'this',
+				deviceId: 'd-this',
+			}
 
 			expect(await repo.replacePassword(userId, change)).toBe(true)
 
 			expect((await repo.getCredentialsByEmail('alice@x.dev'))?.hashed_password).toBe('new')
 
 			expect(await sessionIds()).toEqual(['this'])
+
+			expect(await deviceIds()).toEqual(['d-this'])
 
 			expect(await ids(testDb.db.many(sql`SELECT id FROM email_tokens`))).toEqual(['verify_email'])
 		})
@@ -228,15 +241,19 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 				sql`INSERT INTO passkeys (id, user_id, public_key) VALUES ('p1', ${userId}, '\\x01')`,
 			)
 
-			expect(await repo.removePassword(userId, 'this')).toBe('deleted')
+			expect(await repo.removePassword(userId, { sessionId: 'this', deviceId: 'd-this' })).toBe(
+				'deleted',
+			)
 
 			expect((await repo.getCredentialsByEmail('alice@x.dev'))?.hashed_password).toBeNull()
 
 			expect(await sessionIds()).toEqual(['this'])
 
+			expect(await deviceIds()).toEqual(['d-this'])
+
 			expect(await ids(testDb.db.many(sql`SELECT id FROM email_tokens`))).toEqual(['verify_email'])
 
-			expect(await repo.removePassword(userId, 'this')).toBe('not_found')
+			expect(await repo.removePassword(userId, { sessionId: 'this' })).toBe('not_found')
 		})
 
 		it('keeps the password of a user with only a connected account', async () => {
@@ -248,7 +265,7 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 				sql`INSERT INTO identities (user_id, provider, subject) VALUES (${userId}, 'github', 'gh-1')`,
 			)
 
-			expect(await repo.removePassword(userId, 'this')).toBe('passkey_needed')
+			expect(await repo.removePassword(userId, { sessionId: 'this' })).toBe('passkey_needed')
 
 			expect((await repo.getCredentialsByEmail('alice@x.dev'))?.hashed_password).toBe('old')
 

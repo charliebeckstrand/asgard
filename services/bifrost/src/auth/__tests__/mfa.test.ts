@@ -37,6 +37,7 @@ import {
 } from '../mfa.js'
 import { hashToken } from '../sessions.js'
 import { encryptSecret, totpCode, totpStep } from '../totp.js'
+import { MAX_SESSION_TRIES } from '../tries.js'
 
 const IP = '203.0.113.1'
 
@@ -86,7 +87,7 @@ beforeEach(() => {
 
 	mfaRepository.countFailedStep.mockResolvedValue(true)
 
-	sessionRepository.failSecondStep.mockResolvedValue(false)
+	sessionRepository.countTry.mockResolvedValue(1)
 })
 
 describe('secondFactorMethods', () => {
@@ -145,7 +146,7 @@ describe('verifySession', () => {
 
 		expect(sessionRepository.passSecondStep).toHaveBeenCalledWith('session-1')
 
-		expect(sessionRepository.failSecondStep).not.toHaveBeenCalled()
+		expect(sessionRepository.deleteSession).not.toHaveBeenCalled()
 
 		expect(mfaRepository.clearFailedSteps).toHaveBeenCalledWith(USER_ID)
 	})
@@ -191,7 +192,7 @@ describe('verifySession', () => {
 			code: 'code_rejected',
 		})
 
-		expect(sessionRepository.failSecondStep).toHaveBeenCalledWith('session-1', MAX_FAILED_STEPS)
+		expect(sessionRepository.countTry).toHaveBeenCalledWith('session-1', MAX_SESSION_TRIES)
 
 		expect(reportEvent).toHaveBeenCalledWith({
 			type: 'login_failed',
@@ -200,12 +201,24 @@ describe('verifySession', () => {
 		})
 	})
 
-	it('asks to sign in again when a wrong try ends the session', async () => {
-		sessionRepository.failSecondStep.mockResolvedValueOnce(true)
+	it('ends the session at the last wrong try', async () => {
+		sessionRepository.countTry.mockResolvedValueOnce(MAX_SESSION_TRIES)
 
 		await expect(verifySession(session, { totp: '000000' }, IP)).rejects.toMatchObject({
 			code: 'sign_in_expired',
 		})
+
+		expect(sessionRepository.deleteSession).toHaveBeenCalledWith('session-1')
+	})
+
+	it('checks no try past the limit, even with a right code', async () => {
+		sessionRepository.countTry.mockResolvedValueOnce(null)
+
+		await expect(
+			verifySession(session, { totp: totpCode(secret, totpStep()) }, IP),
+		).rejects.toMatchObject({ code: 'sign_in_expired' })
+
+		expect(mfaRepository.useTotpStep).not.toHaveBeenCalled()
 	})
 
 	it('refuses an authenticator code when the app is not confirmed', async () => {
@@ -237,7 +250,7 @@ describe('verifySession', () => {
 			code: 'code_rejected',
 		})
 
-		expect(sessionRepository.failSecondStep).toHaveBeenCalledWith('session-1', MAX_FAILED_STEPS)
+		expect(sessionRepository.countTry).toHaveBeenCalledWith('session-1', MAX_SESSION_TRIES)
 	})
 
 	it('uses a recovery code whatever its case and dashes', async () => {
@@ -302,7 +315,7 @@ describe('verifySession', () => {
 			code: 'no_second_factor',
 		})
 
-		expect(sessionRepository.failSecondStep).not.toHaveBeenCalled()
+		expect(sessionRepository.countTry).not.toHaveBeenCalled()
 
 		expect(mfaRepository.countFailedStep).not.toHaveBeenCalled()
 	})

@@ -226,20 +226,22 @@ export async function sendAccountExistsEmail(email: string, origin: string): Pro
 
 /**
  * Sets a new password with a reset link, and signs the user out everywhere. The
- * link reached their inbox, so their email counts as verified. With
- * `removeSignIns`, it also removes every other way to sign in, for an owner who
- * thinks someone else got in. The link that undoes an email change also gives
- * the old email back.
+ * link reached their inbox, so their email counts as verified. Their known
+ * browsers are forgotten, except the one that resets (`device`, the token of its
+ * `__Host-device` cookie). With `removeSignIns`, it also removes every other way
+ * to sign in, for an owner who thinks someone else got in. The link that undoes
+ * an email change also gives the old email back.
  */
 export async function resetPassword(
 	token: string,
 	password: string,
-	{ removeSignIns = false }: { removeSignIns?: boolean } = {},
+	{ removeSignIns = false, device }: { removeSignIns?: boolean; device?: string } = {},
 ): Promise<{ userId: string; emailRestored: boolean }> {
 	const hashedPassword = await hashNewPassword(password)
 
 	const reset = await emailTokenRepository.resetPassword(hashToken(token), hashedPassword, {
 		removeSignIns,
+		deviceId: device && hashToken(device),
 	})
 
 	if (!reset) {

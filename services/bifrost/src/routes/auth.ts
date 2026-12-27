@@ -503,6 +503,7 @@ export const authRoutes = createRouter<SessionEnv>()
 
 		const { userId, emailRestored } = await resetPassword(token, password, {
 			removeSignIns: remove_sign_ins,
+			device: getDeviceToken(c),
 		})
 
 		if (emailRestored) {

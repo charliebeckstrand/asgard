@@ -158,7 +158,7 @@ describe.skipIf(!dockerAvailable)('createPasskeyRepository (integration)', () =>
 
 			const strangers = await addPasskey(await insertUser())
 
-			await users.removePassword(userId, 'this')
+			await users.removePassword(userId, { sessionId: 'this' })
 
 			// Both at once: only one may go.
 			const results = await Promise.all(ids.map((id) => passkeys.deletePasskey(id, userId)))
@@ -174,7 +174,7 @@ describe.skipIf(!dockerAvailable)('createPasskeyRepository (integration)', () =>
 			const id = await addPasskey(userId)
 
 			const results = await Promise.all([
-				users.removePassword(userId, 'this'),
+				users.removePassword(userId, { sessionId: 'this' }),
 				passkeys.deletePasskey(id, userId),
 			])
 
