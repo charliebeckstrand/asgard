@@ -6,10 +6,22 @@ vi.mock('../auth/index.js', { spy: true })
 
 vi.mock('../lib/repositories.js')
 
-vi.mock('vidar/client', () => import('./vidar-client-mock.js'))
+const BANNED = '203.0.113.66'
+
+vi.mock('vidar/client', async () => ({
+	...(await import('./vidar-client-mock.js')),
+	banCheck: (): MiddlewareHandler => async (c, next) => {
+		if (getIpAddress(c) === BANNED) throw new HTTPException(403, { message: 'Banned' })
+
+		await next()
+	},
+}))
 
 vi.mock('../lib/db.js', () => import('./db-mock.js'))
 
+import { HTTPException } from 'grid'
+import { getIpAddress } from 'grid/middleware'
+import type { MiddlewareHandler } from 'hono'
 import { reportEvent } from 'vidar/client'
 import { createBifrostApp } from '../app.js'
 import { ORIGIN } from './fixtures.js'
@@ -31,6 +43,33 @@ async function flood(method: string, path: string, ip: string, count: number) {
 
 	return status
 }
+
+describe('ban check', () => {
+	it.each([
+		['POST', '/auth/login'],
+		['POST', '/auth/login/passkey'],
+		['POST', '/auth/session/verify'],
+		['POST', '/auth/session/confirm'],
+		['GET', '/auth/oauth/google/start'],
+		['GET', '/auth/oauth/google/callback'],
+		['POST', '/auth/register'],
+		['POST', '/auth/verify-email'],
+		['POST', '/auth/reset-password'],
+		['POST', '/auth/reset-password/confirm'],
+		['POST', '/auth/account/email'],
+		['POST', '/auth/account/email/confirm'],
+		['POST', '/auth/account/password'],
+	])('refuses %s %s from a banned address', async (method, path) => {
+		const res = await createBifrostApp().request(path, {
+			method,
+			headers: { 'do-connecting-ip': BANNED, origin: ORIGIN },
+		})
+
+		expect(res.status).toBe(403)
+
+		await expect(res.json()).resolves.toMatchObject({ message: 'Banned' })
+	})
+})
 
 describe('rate limit reports', () => {
 	beforeEach(() => {
