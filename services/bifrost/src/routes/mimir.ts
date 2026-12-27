@@ -16,9 +16,9 @@ const RESPONSE_HEADERS = ['content-type', 'cache-control', 'retry-after']
 
 const READ_TIMEOUT_MS = 10_000
 
-// A save copies and resizes its new photos one at a time, about a second each. It
-// gets as long as Midgard's proxy waits (Next's default), because a save cut off
-// here still commits in Mimir, and a user who tries again would store it twice.
+// A save copies its new photos before it answers. It gets as long as Midgard's
+// proxy waits (Next's default), because a save cut off here still commits in
+// Mimir, and a user who tries again would store it twice.
 const WRITE_TIMEOUT_MS = 30_000
 
 /**

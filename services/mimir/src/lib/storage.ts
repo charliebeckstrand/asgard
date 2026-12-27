@@ -3,14 +3,17 @@ import {
 	CopyObjectCommand,
 	DeleteObjectCommand,
 	GetObjectCommand,
+	HeadObjectCommand,
 	ListObjectsV2Command,
 	NoSuchKey,
+	NotFound,
 	PutObjectCommand,
 	S3Client,
 } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { HTTPException } from 'grid'
 import sharp from 'sharp'
+import { eachAtOnce } from './each-at-once.js'
 import { environment } from './env.js'
 import { logger } from './log.js'
 import type { PhotoType } from './schemas.js'
@@ -23,9 +26,10 @@ import type { PhotoType } from './schemas.js'
  * A browser uploads under `uploads/`, where a lifecycle rule on the bucket
  * deletes whatever is left after a day. The save that keeps a photo copies it
  * to `users/{userId}/{photoId}/original.{ext}`, so an upload no save keeps
- * cleans itself up. Beside the original, the save writes `view.webp`: the
- * photo at most {@link VIEW_SIZE} px on its long side, which the apps show. A
- * browser that paints a large original again on each frame drops frames.
+ * cleans itself up. Beside the original sits `view.webp`: the photo at most
+ * {@link VIEW_SIZE} px on its long side, which the apps show. A browser that
+ * paints a large original again on each frame drops frames. The save makes the
+ * view a copy of the original, and resizes it after it has answered.
  */
 
 /** How long an upload URL lasts. */
@@ -48,21 +52,29 @@ const VIEW_SIZE = 2048
 const VIEW_QUALITY = 80
 
 /**
- * The most pixels a photo may have for its view, 50 megapixels, well above any
- * phone camera's. A file that decodes to more, such as a small image made to
- * unpack into gigabytes, gets no view of its own.
+ * The most pixels a photo may have for its view, just above the 50 megapixels
+ * of a phone's full-resolution photo, which can be 8160 by 6144. A file that
+ * decodes to more, such as a small image made to unpack into gigabytes, gets no
+ * view of its own.
  */
-const MAX_INPUT_PIXELS = 50_000_000
+const MAX_INPUT_PIXELS = 51_000_000
 
 /**
- * The photos kept at once across the process. Each holds its original and its
- * decoded pixels in memory, so this, not the rate limit, bounds the memory
+ * The photos resized at once across the process. Each holds its original and
+ * its decoded pixels in memory, so this, not the rate limit, bounds the memory
  * that saves use.
  */
-const KEEPS_AT_ONCE = 2
+const RESIZES_AT_ONCE = 2
 
 /** The deletes in flight at once, so removing a place with many photos isn't thousands of requests together. */
 const DELETES_AT_ONCE = 10
+
+/**
+ * How long a request to the bucket may wait to connect, and then with nothing
+ * sent or received. The client has no limit of its own, so a stalled request
+ * would hold its place among the {@link RESIZES_AT_ONCE} until Mimir restarts.
+ */
+const TIMEOUTS = { connectionTimeout: 3_000, socketTimeout: 10_000 }
 
 type Bucket = { client: S3Client; name: string }
 
@@ -97,6 +109,7 @@ function configuredBucket(): Bucket | null {
 			// upload URL, which a browser's plain PUT can't satisfy.
 			requestChecksumCalculation: 'WHEN_REQUIRED',
 			responseChecksumValidation: 'WHEN_REQUIRED',
+			requestHandler: TIMEOUTS,
 		}),
 		name: SPACES_BUCKET,
 	}
@@ -188,41 +201,31 @@ export function photoUrl(key: string): Promise<string> {
 }
 
 /**
- * The photo at most {@link VIEW_SIZE} px on its long side, as WebP, turned as
- * its EXIF orientation says and in its own color profile. A photo the
- * resizer can't read is its own view, so each saved photo has one.
- */
-async function view(body: Uint8Array, contentType: string | undefined, key: string) {
-	try {
-		const data = await sharp(body, { limitInputPixels: MAX_INPUT_PIXELS })
-			.rotate()
-			.resize({ width: VIEW_SIZE, height: VIEW_SIZE, fit: 'inside', withoutEnlargement: true })
-			.keepIccProfile()
-			.webp({ quality: VIEW_QUALITY })
-			.toBuffer()
-
-		return { body: data, contentType: 'image/webp' }
-	} catch (err) {
-		logger().warn({ err, key }, 'photo view failed, the original stands in')
-
-		return { body, contentType }
-	}
-}
-
-/**
- * Copies an upload to its saved key, and writes its view beside it. `false` where the photo isn't
- * there: an upload that never finished, or that the lifecycle rule deleted.
+ * Copies an upload to its saved key and to its view, then queues the view to be
+ * resized. `false` where the photo isn't there: an upload that never finished,
+ * or that the lifecycle rule deleted.
  */
 export async function keepPhoto(key: string): Promise<boolean> {
 	const { client, name } = bucket()
 
-	await keeping.acquire()
+	const saved = savedKey(key)
+
+	const copy = (to: string | undefined) =>
+		client.send(
+			new CopyObjectCommand({ Bucket: name, CopySource: `${name}/${encodeURI(key)}`, Key: to }),
+		)
 
 	try {
-		return await copyWithView(client, name, key)
-	} finally {
-		keeping.release()
+		await Promise.all([copy(saved), copy(viewKey(saved))])
+	} catch (err) {
+		if (err instanceof NoSuchKey) return false
+
+		throw err
 	}
+
+	queueResize(saved)
+
+	return true
 }
 
 /** Lets `limit` callers in at once, and the rest wait their turn. */
@@ -252,43 +255,70 @@ function createSemaphore(limit: number) {
 	}
 }
 
-const keeping = createSemaphore(KEEPS_AT_ONCE)
+const resizing = createSemaphore(RESIZES_AT_ONCE)
 
-async function copyWithView(client: S3Client, name: string, key: string): Promise<boolean> {
-	let original: Uint8Array
+/** The resizes queued or running. */
+const resizes = new Set<Promise<void>>()
 
-	let contentType: string | undefined
+/**
+ * Resizes the view of a saved photo in the background. A resize that fails, or
+ * that a restart cuts off, leaves the original as the view.
+ */
+function queueResize(saved: string): void {
+	const resize = resizeView(saved)
+		.catch((err: unknown) => {
+			logger().warn({ err, key: saved }, 'photo resize failed, the original stands in')
+		})
+		.finally(() => resizes.delete(resize))
+
+	resizes.add(resize)
+}
+
+/** Waits for the queued resizes, so a shutdown can let them finish. */
+export async function resizesDone(): Promise<void> {
+	await Promise.all(resizes)
+}
+
+/**
+ * Writes the view of a saved photo: at most {@link VIEW_SIZE} px on its long
+ * side, as WebP, turned as its EXIF orientation says and in its own color profile.
+ */
+async function resizeView(saved: string): Promise<void> {
+	const { client, name } = bucket()
+
+	const view = viewKey(saved)
+
+	await resizing.acquire()
 
 	try {
-		const object = await client.send(new GetObjectCommand({ Bucket: name, Key: key }))
+		const object = await client.send(new GetObjectCommand({ Bucket: name, Key: saved }))
 
-		original = await (object.Body as NonNullable<typeof object.Body>).transformToByteArray()
+		const original = await (object.Body as NonNullable<typeof object.Body>).transformToByteArray()
 
-		contentType = object.ContentType
+		const resized = await sharp(original, { limitInputPixels: MAX_INPUT_PIXELS })
+			.rotate()
+			.resize({ width: VIEW_SIZE, height: VIEW_SIZE, fit: 'inside', withoutEnlargement: true })
+			.keepIccProfile()
+			.webp({ quality: VIEW_QUALITY })
+			.toBuffer()
+
+		await client.send(
+			new PutObjectCommand({ Bucket: name, Key: view, Body: resized, ContentType: 'image/webp' }),
+		)
+
+		// A photo deleted during the resize would leave this view behind, even past
+		// the deletion of its owner's account.
+		await client.send(new HeadObjectCommand({ Bucket: name, Key: saved }))
 	} catch (err) {
-		if (err instanceof NoSuchKey) return false
+		// Deleted since the save, with nothing left to show.
+		if (err instanceof NoSuchKey) return
 
-		throw err
+		if (!(err instanceof NotFound)) throw err
+
+		await client.send(new DeleteObjectCommand({ Bucket: name, Key: view }))
+	} finally {
+		resizing.release()
 	}
-
-	const saved = savedKey(key)
-
-	const resized = await view(original, contentType, key)
-
-	await client.send(
-		new PutObjectCommand({
-			Bucket: name,
-			Key: viewKey(saved),
-			Body: resized.body,
-			ContentType: resized.contentType,
-		}),
-	)
-
-	await client.send(
-		new CopyObjectCommand({ Bucket: name, CopySource: `${name}/${encodeURI(key)}`, Key: saved }),
-	)
-
-	return true
 }
 
 /**
@@ -313,15 +343,9 @@ async function deleteObjects(keys: string[]): Promise<void> {
 
 	const { client, name } = configured
 
-	const queue = [...keys]
-
-	const worker = async () => {
-		for (let key = queue.shift(); key !== undefined; key = queue.shift()) {
-			await client.send(new DeleteObjectCommand({ Bucket: name, Key: key }))
-		}
-	}
-
-	await Promise.all(Array.from({ length: Math.min(DELETES_AT_ONCE, queue.length) }, worker))
+	await eachAtOnce(DELETES_AT_ONCE, keys, (key) =>
+		client.send(new DeleteObjectCommand({ Bucket: name, Key: key })),
+	)
 }
 
 /**

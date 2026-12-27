@@ -411,14 +411,4 @@ describe('registerUser', () => {
 
 		expect(mockRepo.countSignUp).not.toHaveBeenCalled()
 	})
-
-	it('reports the sign-up to Vidar', async () => {
-		await registerUser('new@example.com', 'password123', '1.2.3.4')
-
-		expect(reportEvent).toHaveBeenCalledWith({
-			type: 'registration',
-			ip: '1.2.3.4',
-			details: { email: emailDigest('new@example.com') },
-		})
-	})
 })

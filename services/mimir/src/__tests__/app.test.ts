@@ -335,6 +335,20 @@ describe('writes', () => {
 		expect(message).toContain('`visitedAt` must be a YYYY-MM-DD day.')
 	})
 
+	it.each([
+		['a NUL', { ...draft, name: 'Cafe\0' }, '`name`'],
+		['half an emoji', { ...draft, city: '\ud83c' }, '`city`'],
+		['half an emoji in a website', { ...draft, url: 'https://katzs.com/\ud83c' }, '`url`'],
+	])('refuses text with %s, which Postgres can’t store', async (_, body, field) => {
+		const res = await post(body)
+
+		expect(res.status).toBe(400)
+
+		expect(((await res.json()) as { message: string }).message).toContain(field)
+
+		expect(mockAddPlace).not.toHaveBeenCalled()
+	})
+
 	it('takes a half-step rating and refuses any other fraction', async () => {
 		const visit = (rating: number) => ({
 			...draft,

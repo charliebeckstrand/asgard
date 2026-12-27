@@ -87,13 +87,45 @@ describe.skipIf(!dockerAvailable)('evaluateRules (integration)', () => {
 
 			expect(await threats()).toHaveLength(1)
 		})
+
+		it('makes one threat of a burst that lands while an evaluation waits its turn', async () => {
+			const waiting = () =>
+				db.val<number>(
+					sql`SELECT count(*)::int FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`,
+				)
+
+			await insertEvents(IP, 'login_failed', 5)
+
+			const evaluations: Promise<void>[] = []
+
+			await db.tx(async (tx) => {
+				await tx.exec(sql`SELECT pg_advisory_xact_lock(hashtext(${IP}))`)
+
+				evaluations.push(evaluateRules(IP, 'login_failed'))
+
+				await vi.waitFor(async () => expect(await waiting()).toBe(1))
+
+				await insertEvents(IP, 'login_failed', 10)
+
+				evaluations.push(evaluateRules(IP, 'login_failed'))
+
+				await vi.waitFor(async () => expect(await waiting()).toBe(2))
+			})
+
+			await Promise.all(evaluations)
+
+			expect(await threats()).toHaveLength(1)
+		})
 	})
 
 	describe('credential_stuffing', () => {
-		it('bans for a day across ten accounts', async () => {
-			await insertEvents(IP, 'login_failed', 15, { email: (n) => `user${n % 10}@example.com` })
+		it('bans for a day at the tenth failure across eight accounts', async () => {
+			// Evaluated after each event, as they come from bifrost.
+			for (let n = 0; n < 10; n++) {
+				await insertEvents(IP, 'login_failed', 1, { email: () => `user${n % 8}@example.com` })
 
-			await evaluateRules(IP, 'login_failed')
+				await evaluateRules(IP, 'login_failed')
+			}
 
 			expect((await threats()).map((t) => t.threat_type)).toEqual([
 				'brute_force',
@@ -104,8 +136,8 @@ describe.skipIf(!dockerAvailable)('evaluateRules (integration)', () => {
 		})
 
 		it('does not count events that name no account', async () => {
-			await insertEvents(IP, 'login_failed', 15, {
-				email: (n) => (n < 9 ? `user${n}@example.com` : undefined),
+			await insertEvents(IP, 'login_failed', 10, {
+				email: (n) => (n < 7 ? `user${n}@example.com` : undefined),
 			})
 
 			await evaluateRules(IP, 'login_failed')

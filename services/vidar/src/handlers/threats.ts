@@ -1,4 +1,4 @@
-import { type Queryable, type SqlFragment, sql } from 'saga'
+import { type Queryable, sql } from 'saga'
 import type { RuleSeverity } from 'skuld'
 import { toList } from 'skuld'
 import { db } from '../lib/db.js'
@@ -33,19 +33,11 @@ export async function createThreat(
 	)
 }
 
-export async function listThreats(options?: {
-	resolved?: boolean
-	ip?: string
-}): Promise<{ data: ThreatRow[]; total: number }> {
-	const conditions: SqlFragment[] = []
-
-	if (options?.resolved !== undefined) {
-		conditions.push(sql`resolved = ${options.resolved}`)
-	}
-
-	if (options?.ip) {
-		conditions.push(sql`ip = ${options.ip}`)
-	}
+/** The newest threats, optionally only resolved or only open ones. */
+export async function listThreats(
+	resolved?: boolean,
+): Promise<{ data: ThreatRow[]; total: number }> {
+	const conditions = resolved === undefined ? [] : [sql`resolved = ${resolved}`]
 
 	const rows = await db.many<ThreatRow>(
 		sql`

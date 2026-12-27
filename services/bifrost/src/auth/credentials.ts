@@ -162,11 +162,5 @@ export async function registerUser(
 		)
 	}
 
-	const user = await userRepository.insertUser(normalizedEmail, hashedPassword, name)
-
-	if (user) {
-		reportEvent({ type: 'registration', ip, details: { email: emailDigest(normalizedEmail) } })
-	}
-
-	return user
+	return userRepository.insertUser(normalizedEmail, hashedPassword, name)
 }

@@ -6,6 +6,7 @@ import { readDocument } from './documents.js'
 import {
 	changeTravel,
 	checkVisitsOnTrips,
+	findPlace,
 	hasId,
 	presentPlace,
 	readPlace,
@@ -102,7 +103,7 @@ export async function updatePlace(userId: string, id: string, draft: PlaceDraft)
 	const place = await changeTravel(userId, draftPhotos(draft), (places, trips) => {
 		checkVisitsOnTrips(draft.visits, trips)
 
-		const held = places.map(readPlace).find((stored) => stored?.id === id)
+		const held = findPlace(places, id)
 
 		if (held === undefined) throw noPlace()
 

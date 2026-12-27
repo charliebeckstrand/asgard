@@ -18,30 +18,26 @@ export type DocumentName = 'places' | 'trips' | 'visits' | 'predictions' | 'numb
  */
 export type Change<T> = { result: T; value?: unknown }
 
-function select(q: Queryable, userId: string, name: DocumentName): Promise<unknown> {
-	return q
-		.first<{ value: unknown }>(
-			sql`SELECT value FROM documents WHERE user_id = ${userId} AND name = ${name}`,
-		)
-		.then((row) => row?.value)
-}
-
 /**
  * Reads one document, or `undefined` where it doesn't exist yet. A read inside
  * a change passes its transaction `q`, so it needs no second connection.
  */
-export function readDocument(
+export async function readDocument(
 	userId: string,
 	name: DocumentName,
 	q: Queryable = db,
 ): Promise<unknown> {
-	return select(q, userId, name)
+	const row = await q.first<{ value: unknown }>(
+		sql`SELECT value FROM documents WHERE user_id = ${userId} AND name = ${name}`,
+	)
+
+	return row?.value
 }
 
 /**
  * Reads one document, gives it to `change`, and writes the value `change` gives
- * back, in one transaction. `change` also gets the transaction, for a write to
- * another table that must commit with the document.
+ * back, in one transaction. `change` also gets the transaction, for a read
+ * of another document.
  */
 export function changeDocument<T>(
 	userId: string,
@@ -81,7 +77,7 @@ export function changeDocuments<T>(
 
 		const documents: unknown[] = []
 
-		for (const name of names) documents.push(await select(tx, userId, name))
+		for (const name of names) documents.push(await readDocument(userId, name, tx))
 
 		const { result, values } = await change(documents, tx)
 
