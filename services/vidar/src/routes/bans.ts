@@ -1,6 +1,6 @@
 import { createRoute, z } from '@hono/zod-openapi'
 import { createRouter, errorResponse, HTTPException, jsonResponse } from 'grid'
-import { BanListSchema, IpAddressSchema, MessageSchema } from 'skuld'
+import { BanListSchema, IpAddressSchema } from 'skuld'
 import { listActiveBans, removeBan } from '../handlers/bans.js'
 
 const listBansRoute = createRoute({
@@ -29,15 +29,13 @@ const removeBanRoute = createRoute({
 		}),
 	},
 	responses: {
-		200: jsonResponse(MessageSchema, 'Ban removed'),
+		204: { description: 'Ban removed' },
 		401: errorResponse('Unauthorized'),
 		404: errorResponse('Ban not found'),
 	},
 })
 
-const app = createRouter()
-
-export const bans = app
+export const bans = createRouter()
 	.openapi(listBansRoute, async (c) => {
 		const result = await listActiveBans()
 
@@ -46,11 +44,9 @@ export const bans = app
 	.openapi(removeBanRoute, async (c) => {
 		const { ip } = c.req.valid('param')
 
-		const removed = await removeBan(ip)
-
-		if (!removed) {
+		if (!(await removeBan(ip))) {
 			throw new HTTPException(404, { message: `No active ban found for IP ${ip}` })
 		}
 
-		return c.json({ message: `Ban removed for IP ${ip}` }, 200)
+		return c.body(null, 204)
 	})

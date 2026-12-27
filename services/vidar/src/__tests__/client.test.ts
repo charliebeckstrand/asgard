@@ -71,7 +71,7 @@ describe('banCheck middleware', () => {
 		})
 
 		it('blocks the request with 403 when Vidar reports banned', async () => {
-			fetchMock.mockResolvedValueOnce(jsonResponse({ banned: true, reason: 'brute-force' }))
+			fetchMock.mockResolvedValueOnce(jsonResponse({ banned: true }))
 
 			const res = await makeApp().request('/test')
 
@@ -177,7 +177,7 @@ describe('reportEvent', () => {
 	})
 
 	it('reports an IPv6 address as its /64', async () => {
-		fetchMock.mockResolvedValueOnce(new Response(null, { status: 200 }))
+		fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
 
 		reportEvent({ type: 'login_failed', ip: '2001:db8:1:2::77' })
 
@@ -187,7 +187,7 @@ describe('reportEvent', () => {
 	})
 
 	it('posts the event payload to /vidar/events', async () => {
-		fetchMock.mockResolvedValueOnce(new Response(null, { status: 200 }))
+		fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
 
 		reportEvent({ type: 'login_failed', ip: '1.2.3.4', details: { user_id: 'u1' } })
 
@@ -255,7 +255,7 @@ describe('admin calls', () => {
 	})
 
 	it('lifts a ban', async () => {
-		fetchMock.mockResolvedValueOnce(jsonResponse({ message: 'Ban removed' }))
+		fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
 
 		expect(await removeBan('203.0.113.7')).toBe(true)
 

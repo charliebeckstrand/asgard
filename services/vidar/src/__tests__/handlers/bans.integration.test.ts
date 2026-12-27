@@ -19,19 +19,19 @@ describe.skipIf(!dockerAvailable)('bans (integration)', () => {
 	it('reads an active ban as banned', async () => {
 		await insertBan(IP, '1 hour')
 
-		expect(await isIpBanned(IP)).toMatchObject({ banned: true, reason: 'Test' })
+		expect(await isIpBanned(IP)).toBe(true)
 	})
 
-	it('reads a permanent ban as banned with no expiry', async () => {
+	it('reads a permanent ban as banned', async () => {
 		await insertBan(IP, null)
 
-		expect(await isIpBanned(IP)).toEqual({ banned: true, reason: 'Test', expires_at: undefined })
+		expect(await isIpBanned(IP)).toBe(true)
 	})
 
 	it('reads an expired ban as not banned', async () => {
 		await insertBan(IP, '-1 minute')
 
-		expect(await isIpBanned(IP)).toEqual({ banned: false })
+		expect(await isIpBanned(IP)).toBe(false)
 	})
 
 	it('cleans only the expired bans', async () => {
@@ -43,9 +43,9 @@ describe.skipIf(!dockerAvailable)('bans (integration)', () => {
 
 		expect(await cleanExpiredBans()).toBe(1)
 
-		expect(await isIpBanned('203.0.113.43')).toMatchObject({ banned: true })
+		expect(await isIpBanned('203.0.113.43')).toBe(true)
 
-		expect(await isIpBanned('203.0.113.44')).toMatchObject({ banned: true })
+		expect(await isIpBanned('203.0.113.44')).toBe(true)
 	})
 
 	it('lifts a ban in force', async () => {
@@ -53,7 +53,7 @@ describe.skipIf(!dockerAvailable)('bans (integration)', () => {
 
 		expect(await removeBan(IP)).toBe(true)
 
-		expect(await isIpBanned(IP)).toEqual({ banned: false })
+		expect(await isIpBanned(IP)).toBe(false)
 	})
 
 	it('lists only the bans in force', async () => {

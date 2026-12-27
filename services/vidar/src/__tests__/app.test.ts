@@ -137,61 +137,36 @@ describe('address validation', () => {
 
 describe('GET /vidar/check-ip', () => {
 	it('answers whether the address is banned', async () => {
-		vi.mocked(isIpBanned).mockResolvedValue({
-			banned: true,
-			reason: 'brute_force',
-			expires_at: '2026-09-25T13:00:00.000Z',
-		})
+		vi.mocked(isIpBanned).mockResolvedValue(true)
 
 		const res = await app.request('/vidar/check-ip?ip=203.0.113.42', { headers: auth })
 
 		expect(res.status).toBe(200)
 
-		expect(await res.json()).toEqual({
-			banned: true,
-			reason: 'brute_force',
-			expires_at: '2026-09-25T13:00:00.000Z',
-		})
+		expect(await res.json()).toEqual({ banned: true })
 
 		expect(isIpBanned).toHaveBeenCalledWith('203.0.113.42')
 	})
 })
 
 describe('POST /vidar/events', () => {
-	it('stores the event and answers 201 with it', async () => {
+	it('stores the event', async () => {
 		const event = {
-			id: '550e8400-e29b-41d4-a716-446655440001',
 			ip: '203.0.113.42',
 			event_type: 'login_failed',
 			details: { email: 'a@example.com' },
 			service: 'bifrost',
-			account: 'a@example.com',
-			created_at: '2026-09-25T12:00:00.000Z',
 		}
-
-		vi.mocked(ingestEvent).mockResolvedValue(event)
 
 		const res = await app.request('/vidar/events', {
 			method: 'POST',
 			headers: { ...auth, 'Content-Type': 'application/json' },
-			body: JSON.stringify({
-				ip: event.ip,
-				event_type: event.event_type,
-				details: event.details,
-				service: event.service,
-			}),
+			body: JSON.stringify(event),
 		})
 
-		expect(res.status).toBe(201)
+		expect(res.status).toBe(204)
 
-		expect(await res.json()).toEqual(event)
-
-		expect(ingestEvent).toHaveBeenCalledWith({
-			ip: event.ip,
-			event_type: event.event_type,
-			details: event.details,
-			service: event.service,
-		})
+		expect(ingestEvent).toHaveBeenCalledWith(event)
 	})
 })
 
@@ -213,7 +188,7 @@ describe('DELETE /vidar/bans/:ip', () => {
 
 		const res = await app.request('/vidar/bans/203.0.113.42', { method: 'DELETE', headers: auth })
 
-		expect(res.status).toBe(200)
+		expect(res.status).toBe(204)
 
 		expect(removeBan).toHaveBeenCalledWith('203.0.113.42')
 	})

@@ -22,9 +22,9 @@ function readSeason(season: unknown): SeasonPicks {
 	const weeks: SeasonPicks = {}
 
 	for (const [week, picks] of Object.entries(season)) {
-		const parsed = WeekPicksSchema.safeParse(picks)
+		const { data } = WeekPicksSchema.safeParse(picks)
 
-		if (parsed.success) weeks[week] = parsed.data
+		if (data) weeks[week] = data
 	}
 
 	return weeks

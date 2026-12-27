@@ -30,16 +30,19 @@ export async function changeDocuments<T>(
 	names: string[],
 	change: (documents: unknown[], tx: typeof transaction) => Change<T> | Promise<Change<T>>,
 ): Promise<T> {
+	const held = names.map((name) => documents.get(`${userId}:${name}`))
+
 	changing++
 
-	const { result, values } = await Promise.resolve(
-		change(
-			names.map((name) => documents.get(`${userId}:${name}`)),
-			transaction,
-		),
-	).finally(() => {
+	let changed: Change<T>
+
+	try {
+		changed = await change(held, transaction)
+	} finally {
 		changing--
-	})
+	}
+
+	const { result, values } = changed
 
 	for (const [index, name] of names.entries()) {
 		if (values[index] !== undefined) documents.set(`${userId}:${name}`, values[index])
