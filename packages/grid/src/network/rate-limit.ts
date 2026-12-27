@@ -114,9 +114,11 @@ export function rateLimit({
 		if (!bucket.consume(id)) {
 			onLimited?.(id)
 
-			throw new HTTPException(429, {
-				message: 'Too many requests',
-				res: rate > 0 ? new Response(null, { headers: { 'Retry-After': retryAfter } }) : undefined,
+			const res =
+				rate > 0 ? new Response(null, { headers: { 'Retry-After': retryAfter } }) : undefined
+
+			throw Object.assign(new HTTPException(429, { message: 'Too many requests', res }), {
+				code: 'too_many_requests',
 			})
 		}
 

@@ -127,6 +127,18 @@ describe('rateLimit', () => {
 		expect((await app.request('/x', from('203.0.113.7'))).status).toBe(429)
 	})
 
+	it('names the refusal, for a client to act on', async () => {
+		const app = buildApp()
+
+		app.onError((err, c) => c.json({ code: 'code' in err ? err.code : null }, 429))
+
+		await app.request('/x', from('203.0.113.7'))
+
+		const res = await app.request('/x', from('203.0.113.7'))
+
+		expect(await res.json()).toEqual({ code: 'too_many_requests' })
+	})
+
 	it('says when to retry', async () => {
 		const app = new Hono()
 

@@ -26,7 +26,7 @@ interface CreateAppOptions {
 	logger: Logger
 }
 
-const MAX_BODY_BYTES = 64 * 1024
+const MAX_BODY_BYTES = 256 * 1024
 
 /**
  * A router whose invalid requests get the shared error body. Hono applies the
@@ -51,12 +51,14 @@ export function createApp<E extends Env = BlankEnv>(
 	app.use('*', secureHeaders())
 
 	// Bodies are read into memory before validation, so an unbounded one could
-	// exhaust the process. Every service takes small JSON bodies.
+	// exhaust the process. The largest are Mimir's: this holds a new trip with 100
+	// stops, or a place with 150 visits, each with photos and a short review.
 	app.use(
 		'*',
 		bodyLimit({
 			maxSize: MAX_BODY_BYTES,
-			onError: (c) => c.json(errorBody(413, 'Request body too large'), 413),
+			onError: (c) =>
+				c.json(errorBody(413, 'Request body too large', { code: 'body_too_large' }), 413),
 		}),
 	)
 
