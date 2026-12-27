@@ -2,18 +2,13 @@ import { createApp } from 'grid'
 import { rateLimit } from 'grid/middleware'
 import { bearerAuth } from 'hono/bearer-auth'
 import { except } from 'hono/combine'
-
+import { apps } from './apps/index.ts'
 import { environment } from './lib/env.ts'
 import { logger } from './lib/log.ts'
 import { forwardedUser, type UserEnv, userKey } from './middleware/user.ts'
 import { accountRoutes } from './routes/account.ts'
 import { health } from './routes/health.ts'
-import { numbersRoutes } from './routes/numbers.ts'
 import { photosRoutes } from './routes/photos.ts'
-import { placesRoutes } from './routes/places.ts'
-import { predictionsRoutes } from './routes/predictions.ts'
-import { tripsRoutes } from './routes/trips.ts'
-import { vinylRoutes } from './routes/vinyl.ts'
 
 // The same base path as bifrost, which forwards `/api/places`, `/api/trips`,
 // `/api/photos`, `/api/predictions`, `/api/games` and `/api/vinyl` here
@@ -47,13 +42,13 @@ export function createMimirApp() {
 		rateLimit({ rate: UPLOADS_A_DAY / 86_400, burst: UPLOADS_A_DAY, key: userKey }),
 	)
 
+	app.route(BASE_PATH, health)
+
+	app.route(BASE_PATH, accountRoutes)
+
+	app.route(BASE_PATH, photosRoutes)
+
+	for (const { routes } of apps) app.route(BASE_PATH, routes)
+
 	return app
-		.route(BASE_PATH, health)
-		.route(BASE_PATH, accountRoutes)
-		.route(BASE_PATH, placesRoutes)
-		.route(BASE_PATH, tripsRoutes)
-		.route(BASE_PATH, photosRoutes)
-		.route(BASE_PATH, predictionsRoutes)
-		.route(BASE_PATH, numbersRoutes)
-		.route(BASE_PATH, vinylRoutes)
 }

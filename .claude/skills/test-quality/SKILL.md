@@ -31,7 +31,7 @@ Apply these rules every time a test file is authored or modified. They reflect t
 
 ## File layout
 
-- Colocate tests under `src/__tests__/` (or `src/<area>/__tests__/`) mirroring the source path.
+- Colocate tests under `src/__tests__/` (or `src/<area>/__tests__/`) mirroring the source path. An app's tests in Mimir are in `src/apps/<app>/__tests__/`.
 - Naming: `<source>.test.ts` for unit/route tests, `<source>.integration.test.ts` for tests that need a real Postgres testcontainer.
 - Import source with relative paths ending in `.ts` (`../../handlers/rules.ts`).
 
@@ -72,7 +72,7 @@ Write a factory only to keep part of a module (`importOriginal`) or to give a mo
 
 ### Who may call a route
 
-`services/bifrost/src/__tests__/access.test.ts` checks every route of Bifrost's spec for a missing signature or session, a missing second step, an old sign-in, an unverified email and a missing role. Don't repeat those in a route's own test. A new route joins the lists there.
+`services/bifrost/src/__tests__/access.test.ts` checks every route of Bifrost's spec for a missing signature or session, a missing second step, an old sign-in, an unverified email and a missing role. Don't repeat those in a route's own test. A new route joins the lists there. Mimir's `src/__tests__/app.test.ts` does the same for the role and the verified email of every write in its spec.
 
 ### Handlers and repositories against a real database
 
@@ -86,6 +86,18 @@ const users = createUserRepository(db)
 describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
     // ...
 })
+```
+
+### Mimir's shared mocks and client
+
+A test of an app's routes mocks the app's own functions and sends requests with `send` from `services/mimir/src/__tests__/client.ts`, which adds the API key and a verified user, and starts each request with a full rate limit. `documents-mock.ts` and `storage-mock.ts`, beside it, stand in for the documents and the photo bucket in a test of the functions.
+
+```ts
+vi.mock('../picks.ts')
+
+import { send, USER_ID } from '../../../__tests__/client.ts'
+
+const res = await send('PUT', '/api/predictions/2026/5', { picks })
 ```
 
 ### Bifrost's shared mocks and fixtures

@@ -60,7 +60,7 @@ export function userKey(c: Context<UserEnv>): string {
 export function requireUser(c: Context<UserEnv>): ForwardedUser {
 	const user = c.get('user')
 
-	if (!user) throw new DataError('not_authenticated', 'Not authenticated')
+	if (!user) throw new DataError(401, 'not_authenticated', 'Not authenticated')
 
 	return user
 }
@@ -75,11 +75,11 @@ export function requireRole(role: Exclude<Role, 'admin'>): MiddlewareHandler<Use
 		const user = requireUser(c)
 
 		if (!user.roles.includes(role)) {
-			throw new DataError('role_required', `The ${role} role is required`)
+			throw new DataError(403, 'role_required', `The ${role} role is required`)
 		}
 
 		if (!user.is_verified) {
-			throw new DataError('email_unverified', 'Verify your email to make changes')
+			throw new DataError(403, 'email_unverified', 'Verify your email to make changes')
 		}
 
 		await next()
