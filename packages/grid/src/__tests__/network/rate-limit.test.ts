@@ -81,19 +81,26 @@ describe('createTokenBucket', () => {
 		expect(bucket.consume('key-b')).toBe(true)
 	})
 
-	it('evicts stale entries after the sweep interval', () => {
-		const bucket = createTokenBucket({ rate: 5, burst: 10 })
+	it('keeps the count of an idle key until its tokens are all back', () => {
+		const bucket = createTokenBucket({ rate: 24 / 86_400, burst: 24 })
 
-		bucket.consume('stale-key')
+		const drain = () => {
+			let taken = 0
 
-		vi.advanceTimersByTime(3_600_001 + 300_001)
+			while (bucket.consume('key1')) taken++
 
-		bucket.consume('trigger-sweep')
-
-		// stale-key was evicted, gets fresh bucket
-		for (let i = 0; i < 10; i++) {
-			expect(bucket.consume('stale-key')).toBe(true)
+			return taken
 		}
+
+		expect(drain()).toBe(24)
+
+		vi.advanceTimersByTime(2 * 3_600_000)
+
+		expect(drain()).toBe(2)
+
+		vi.advanceTimersByTime(25 * 3_600_000)
+
+		expect(drain()).toBe(24)
 	})
 })
 
@@ -118,6 +125,18 @@ describe('rateLimit', () => {
 		expect((await app.request('/x', from('203.0.113.7'))).status).toBe(200)
 
 		expect((await app.request('/x', from('203.0.113.7'))).status).toBe(429)
+	})
+
+	it('names the refusal, for a client to act on', async () => {
+		const app = buildApp()
+
+		app.onError((err, c) => c.json({ code: 'code' in err ? err.code : null }, 429))
+
+		await app.request('/x', from('203.0.113.7'))
+
+		const res = await app.request('/x', from('203.0.113.7'))
+
+		expect(await res.json()).toEqual({ code: 'too_many_requests' })
 	})
 
 	it('says when to retry', async () => {

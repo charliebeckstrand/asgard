@@ -4,7 +4,14 @@ import { HTTPException } from 'hono/http-exception'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import type { RequestLoggerEnv } from './request-logger.js'
 
-export function errorBody(status: number, message: string, error?: string, code?: string) {
+interface ErrorNames {
+	/** What went wrong, in words. Defaults to the name of the status. */
+	error?: string
+	/** A stable name that a client can act on without matching the message. */
+	code?: string
+}
+
+export function errorBody(status: number, message: string, { error, code }: ErrorNames = {}) {
 	return {
 		error: error ?? STATUS_CODES[status] ?? 'Error',
 		message,
@@ -28,7 +35,7 @@ export function errorHandler<E extends RequestLoggerEnv>(err: Error, c: Context<
 		// Hono's own middleware, such as bearerAuth, throws with no message.
 		const message = err.message || (STATUS_CODES[status] ?? 'Error')
 
-		const res = c.json(errorBody(status, message, undefined, code), status)
+		const res = c.json(errorBody(status, message, { code }), status)
 
 		// An exception built around a response, such as bearerAuth's, keeps its
 		// headers (`WWW-Authenticate`, `Retry-After`). The body stays JSON.
@@ -45,5 +52,7 @@ export function errorHandler<E extends RequestLoggerEnv>(err: Error, c: Context<
 }
 
 export function notFoundHandler<E extends Env>(c: Context<E>) {
-	return c.json(errorBody(404, `Route ${c.req.method} ${c.req.path} not found`), 404)
+	const message = `Route ${c.req.method} ${c.req.path} not found`
+
+	return c.json(errorBody(404, message, { code: 'route_not_found' }), 404)
 }

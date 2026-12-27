@@ -59,6 +59,7 @@ type ErrorResponse = {
 	error: string
 	message: string
 	statusCode: number
+	code?: string
 }
 
 describe('errorHandler', () => {
@@ -171,6 +172,8 @@ describe('notFoundHandler', () => {
 		expect(body.message).toContain('/does-not-exist')
 
 		expect(body.statusCode).toBe(404)
+
+		expect(body.code).toBe('route_not_found')
 	})
 
 	it('includes correct method in not found message', async () => {

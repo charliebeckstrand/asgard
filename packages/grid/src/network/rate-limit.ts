@@ -27,7 +27,6 @@ interface BucketEntry {
 	lastRefill: number
 }
 
-const EVICT_AFTER_MS = 3_600_000 // 1 hour
 const SWEEP_INTERVAL_MS = 300_000 // 5 minutes
 
 /**
@@ -39,6 +38,9 @@ export const MAX_KEYS = 50_000
 export function createTokenBucket({ rate, burst }: { rate: number; burst: number }): TokenBucket {
 	const buckets = new Map<string, BucketEntry>()
 
+	// A bucket idle this long is full again, so dropping it forgets nothing.
+	const refillMs = (burst / rate) * 1000
+
 	let lastSweep = Date.now()
 
 	return {
@@ -49,7 +51,7 @@ export function createTokenBucket({ rate, burst }: { rate: number; burst: number
 				lastSweep = now
 
 				for (const [k, v] of buckets) {
-					if (now - v.lastRefill > EVICT_AFTER_MS) {
+					if (now - v.lastRefill > refillMs) {
 						buckets.delete(k)
 					}
 				}
@@ -112,9 +114,11 @@ export function rateLimit({
 		if (!bucket.consume(id)) {
 			onLimited?.(id, c)
 
-			throw new HTTPException(429, {
-				message: 'Too many requests',
-				res: rate > 0 ? new Response(null, { headers: { 'Retry-After': retryAfter } }) : undefined,
+			const res =
+				rate > 0 ? new Response(null, { headers: { 'Retry-After': retryAfter } }) : undefined
+
+			throw Object.assign(new HTTPException(429, { message: 'Too many requests', res }), {
+				code: 'too_many_requests',
 			})
 		}
 
