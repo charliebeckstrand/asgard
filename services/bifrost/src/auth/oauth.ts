@@ -3,7 +3,7 @@ import { reportEvent } from 'vidar/client'
 import { environment } from '../lib/env.js'
 import type { OAuthIdentity, OAuthProvider, StoredOAuthState } from '../lib/oauth-repository.js'
 import { oauthRepository, userRepository } from '../lib/repositories.js'
-import { normalizeEmail } from '../lib/schemas.js'
+import { normalizeEmail, type Session } from '../lib/schemas.js'
 import { emailDigest } from './credentials.js'
 import { AuthError } from './errors.js'
 import { expiresIn, hashToken, randomToken } from './sessions.js'
@@ -108,13 +108,13 @@ export function safeReturnTo(value: string | undefined, fallback: string): strin
 }
 
 /**
- * Starts a sign-in with the provider, or connects its account to `linkUserId`.
+ * Starts a sign-in with the provider, or connects its account to the user of `linkTo`.
  * Returns the `state` for the browser's cookie and the provider URL to go to.
  * The state and the PKCE verifier stay in the database for five minutes.
  */
 export async function startOAuth(
 	provider: OAuthProvider,
-	options: { origin: string; returnTo: string; linkUserId?: string },
+	options: { origin: string; returnTo: string; linkTo?: Session },
 ): Promise<{ state: string; url: string }> {
 	const { clientId } = client(provider)
 
@@ -129,7 +129,8 @@ export async function startOAuth(
 			verifier,
 			origin: options.origin,
 			return_to: options.returnTo,
-			user_id: options.linkUserId ?? null,
+			user_id: options.linkTo?.user.id ?? null,
+			session_id: options.linkTo?.id ?? null,
 		},
 		expiresIn(OAUTH_STATE_TTL_SECONDS),
 	)
@@ -151,7 +152,8 @@ export async function startOAuth(
 
 /**
  * Finishes the sign-in that `state` started: trades the code for a token, reads
- * the account, and finds, makes, or connects its user.
+ * the account, and finds, makes, or connects its user. Without a `code`, the
+ * user canceled at the provider.
  *
  * @remarks
  * An account whose email already belongs to a user never signs in as that
@@ -162,13 +164,17 @@ export async function startOAuth(
 export async function completeOAuth(
 	provider: OAuthProvider,
 	state: string,
-	code: string,
+	code: string | undefined,
 	ip: string,
 ): Promise<OAuthOutcome> {
 	const stored = await oauthRepository.useState(hashToken(state))
 
 	if (!stored || stored.provider !== provider) {
 		throw new OAuthFailure('oauth_failed', 'The sign-in expired. Please try again.')
+	}
+
+	if (!code) {
+		throw new OAuthFailure('oauth_failed', 'The sign-in was canceled', stored.user_id !== null)
 	}
 
 	const identity = await fetchIdentity(provider, code, stored).catch((err: unknown) => {
@@ -180,7 +186,14 @@ export async function completeOAuth(
 	})
 
 	if (stored.user_id) {
-		const result = await oauthRepository.linkIdentity(stored.user_id, identity)
+		const result = await oauthRepository.linkIdentity(
+			{ userId: stored.user_id, sessionId: stored.session_id },
+			identity,
+		)
+
+		if (result === 'session_ended') {
+			throw new OAuthFailure('oauth_failed', 'You signed out. Sign in and try again.')
+		}
 
 		if (result === 'in_use') {
 			throw new OAuthFailure('identity_in_use', 'That account is connected to another user', true)

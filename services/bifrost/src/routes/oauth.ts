@@ -154,18 +154,12 @@ oauthRoutes.get('/:provider/start', async (c) => {
 	const origin = requireAppOrigin(c)
 
 	try {
-		let linkUserId: string | undefined
-
-		if (linking) {
-			const session = await authorizeSignInChange(c)
-
-			linkUserId = session.user.id
-		}
+		const linkTo = linking ? await authorizeSignInChange(c) : undefined
 
 		const { state, url } = await startOAuth(provider.data, {
 			origin,
 			returnTo: safeReturnTo(c.req.query('return_to'), fallback),
-			linkUserId,
+			linkTo,
 		})
 
 		setStateCookie(c, state)
@@ -195,8 +189,8 @@ oauthRoutes.get('/:provider/callback', async (c) => {
 
 	deleteCookie(c, STATE_COOKIE_NAME, { prefix: 'host', secure: true, path: '/' })
 
-	// The user canceled at the provider, or the callback is not from this browser's sign-in.
-	if (!code || !state || !cookie || !safeEqual(cookie, state)) {
+	// The callback is not from this browser's sign-in.
+	if (!state || !cookie || !safeEqual(cookie, state)) {
 		return c.redirect(withError('/login', 'oauth_failed'), 302)
 	}
 

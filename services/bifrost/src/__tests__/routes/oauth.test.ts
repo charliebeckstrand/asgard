@@ -132,7 +132,7 @@ describe('OAuth routes', () => {
 			expect(mockStartOAuth).toHaveBeenCalledWith('google', {
 				origin: ORIGIN,
 				returnTo: '/users',
-				linkUserId: undefined,
+				linkTo: undefined,
 			})
 
 			const [stateCookie] = cookies(res)
@@ -183,7 +183,7 @@ describe('OAuth routes', () => {
 		})
 
 		describe('with link=1', () => {
-			it('binds the sign-in to the signed-in user', async () => {
+			it('binds the sign-in to the session', async () => {
 				signedIn()
 
 				await app.request('/auth/oauth/google/start?link=1', {
@@ -193,7 +193,7 @@ describe('OAuth routes', () => {
 				expect(mockStartOAuth).toHaveBeenCalledWith('google', {
 					origin: ORIGIN,
 					returnTo: '/account',
-					linkUserId: USER_ID,
+					linkTo: expect.objectContaining({ id: 'session-hash' }),
 				})
 			})
 
@@ -317,13 +317,23 @@ describe('OAuth routes', () => {
 		it.each([
 			['a state that differs from the cookie', 'code=c&state=other', '__Host-oauth=the-state'],
 			['no state cookie', 'code=c&state=the-state', ''],
-			['a cancel at the provider', 'error=access_denied&state=the-state', undefined],
+			['no state', 'code=c', undefined],
 		])('refuses %s', async (_case, query, cookie) => {
 			const res = await callback(query, cookie)
 
 			expect(res.headers.get('Location')).toBe('/login?error=oauth_failed')
 
 			expect(mockCompleteOAuth).not.toHaveBeenCalled()
+		})
+
+		it('passes a cancel at the provider on without a code', async () => {
+			mockCompleteOAuth.mockRejectedValue(new OAuthFailure('oauth_failed', 'Canceled', true))
+
+			const res = await callback('error=access_denied&state=the-state')
+
+			expect(mockCompleteOAuth).toHaveBeenCalledWith('google', 'the-state', undefined, 'unknown')
+
+			expect(res.headers.get('Location')).toBe('/account?error=oauth_failed')
 		})
 
 		it.each([
