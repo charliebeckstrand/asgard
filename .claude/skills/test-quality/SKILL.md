@@ -97,7 +97,7 @@ vi.mock('../picks.ts')
 
 import { send, USER_ID } from '../../../__tests__/client.ts'
 
-const res = await send('PUT', '/api/predictions/2026/5', { picks })
+const res = await send('PUT', '/api/picks/2026/5', { picks })
 ```
 
 ### Bifrost's shared mocks and fixtures

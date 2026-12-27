@@ -49,21 +49,17 @@ afterEach(() => {
 describe('Mimir routes', () => {
 	it.each([
 		['GET', '/api/places'],
-		['POST', '/api/places'],
 		['PUT', '/api/places/abc'],
-		['DELETE', '/api/places/abc'],
-		['GET', '/api/trips'],
-		['POST', '/api/trips'],
-		['PUT', '/api/trips/abc'],
-		['DELETE', '/api/trips/abc'],
-		['POST', '/api/photos/uploads'],
-		['GET', '/api/predictions/2026'],
-		['PUT', '/api/predictions/2026/5'],
-		['DELETE', '/api/predictions/2026/5'],
-		['GET', '/api/games/numbers/stats?today=20261116'],
-		['POST', '/api/games/numbers/results'],
+		['POST', '/api/places/trips'],
+		['DELETE', '/api/picks/2026/5'],
+		['GET', '/api/numbers/stats?today=20261116'],
 		['GET', '/api/vinyl'],
 		['PUT', '/api/vinyl/folders/order'],
+		['POST', '/api/photos/uploads'],
+		// Until Midgard calls none of these.
+		['GET', '/api/trips'],
+		['PUT', '/api/predictions/2026/5'],
+		['POST', '/api/games/numbers/results'],
 	])('forwards %s %s to the same path on Mimir', async (method, path) => {
 		await app.request(path, { method, headers, body: method === 'GET' ? undefined : '{}' })
 
@@ -90,7 +86,9 @@ describe('Mimir routes', () => {
 	})
 
 	it("sends the request's own id, so both services log the same one", async () => {
-		await app.request('/api/places', { headers: { ...headers, 'X-Request-Id': 'incoming-42' } })
+		await app.request('/api/places', {
+			headers: { ...headers, 'X-Request-Id': 'incoming-42' },
+		})
 
 		const init = fetchMock.mock.calls[0][1] as RequestInit
 
@@ -138,7 +136,11 @@ describe('Mimir routes', () => {
 			),
 		)
 
-		const res = await app.request('/api/places', { method: 'POST', headers, body: '{}' })
+		const res = await app.request('/api/places', {
+			method: 'POST',
+			headers,
+			body: '{}',
+		})
 
 		expect(res.status).toBe(409)
 
@@ -190,8 +192,8 @@ describe('Mimir routes', () => {
 		expect(res.status).toBe(503)
 	})
 
-	it('leaves other paths alone', async () => {
-		const res = await app.request('/api/placesx', { headers })
+	it.each(['/api/placesx', '/api/account'])('leaves %s alone', async (path) => {
+		const res = await app.request(path, { method: 'DELETE', headers })
 
 		expect(res.status).toBe(404)
 

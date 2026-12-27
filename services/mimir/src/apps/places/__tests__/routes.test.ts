@@ -164,7 +164,7 @@ describe('trips', () => {
 	it('lists your trips', async () => {
 		vi.mocked(listTrips).mockResolvedValue([stored])
 
-		const res = await send('GET', '/api/trips')
+		const res = await send('GET', '/api/places/trips')
 
 		expect(res.status).toBe(200)
 
@@ -178,7 +178,7 @@ describe('trips', () => {
 
 		const stops = [{ place: draft }, { placeId: 'place-1', visit: draft.visits[0] }]
 
-		const res = await send('POST', '/api/trips', { ...trip, stops })
+		const res = await send('POST', '/api/places/trips', { ...trip, stops })
 
 		expect(res.status).toBe(201)
 
@@ -192,7 +192,7 @@ describe('trips', () => {
 
 		vi.mocked(createTrip).mockResolvedValue({ trip: answer, places: [] })
 
-		const res = await send('POST', '/api/trips', placeless)
+		const res = await send('POST', '/api/places/trips', placeless)
 
 		expect(res.status).toBe(201)
 
@@ -217,7 +217,7 @@ describe('trips', () => {
 
 		const photos = [key, ...trip.photos]
 
-		expect((await send('POST', '/api/trips', { ...trip, photos })).status).toBe(201)
+		expect((await send('POST', '/api/places/trips', { ...trip, photos })).status).toBe(201)
 
 		expect(createTrip).toHaveBeenCalledWith(USER_ID, { ...trip, photos })
 
@@ -238,7 +238,7 @@ describe('trips', () => {
 			'A new place on a trip has one visit.',
 		],
 	])('refuses a trip that %s', async (_, body, message) => {
-		const res = await send('POST', '/api/trips', body)
+		const res = await send('POST', '/api/places/trips', body)
 
 		expect(res.status).toBe(400)
 
@@ -252,7 +252,7 @@ describe('trips', () => {
 			new DataError(409, 'trip-days-exclude-visits', 'The new days would leave out a visit'),
 		)
 
-		const res = await send('PUT', '/api/trips/trip-1', trip)
+		const res = await send('PUT', '/api/places/trips/trip-1', trip)
 
 		expect(res.status).toBe(409)
 
@@ -264,7 +264,7 @@ describe('trips', () => {
 
 		vi.mocked(orderTrip).mockResolvedValue({ ...stored, visitOrder: visitIds })
 
-		const res = await send('PUT', '/api/trips/trip-1/order', { visitIds })
+		const res = await send('PUT', '/api/places/trips/trip-1/order', { visitIds })
 
 		expect(res.status).toBe(200)
 
@@ -276,7 +276,7 @@ describe('trips', () => {
 	it('refuses an order of more than 1000 visits', async () => {
 		const visitIds = Array.from({ length: 1001 }, (_, index) => `visit-${index}`)
 
-		const res = await send('PUT', '/api/trips/trip-1/order', { visitIds })
+		const res = await send('PUT', '/api/places/trips/trip-1/order', { visitIds })
 
 		expect(res.status).toBe(400)
 
@@ -284,7 +284,7 @@ describe('trips', () => {
 	})
 
 	it('removes a trip', async () => {
-		const res = await send('DELETE', '/api/trips/trip-1')
+		const res = await send('DELETE', '/api/places/trips/trip-1')
 
 		expect(res.status).toBe(204)
 

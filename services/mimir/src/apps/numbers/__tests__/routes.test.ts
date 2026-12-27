@@ -25,7 +25,7 @@ describe('numbers', () => {
 	it.each(['', '?today=20261116'])('reads your stats with %j', async (query) => {
 		vi.mocked(readNumbersStats).mockResolvedValue(stats)
 
-		const res = await send('GET', `/api/games/numbers/stats${query}`)
+		const res = await send('GET', `/api/numbers/stats${query}`)
 
 		expect(res.status).toBe(200)
 
@@ -37,7 +37,7 @@ describe('numbers', () => {
 	it('counts a run and answers the new stats', async () => {
 		vi.mocked(recordNumbersResult).mockResolvedValue(stats)
 
-		const res = await send('POST', '/api/games/numbers/results', result)
+		const res = await send('POST', '/api/numbers/results', result)
 
 		expect(res.status).toBe(200)
 
@@ -50,7 +50,7 @@ describe('numbers', () => {
 	it('counts a run that comes with `today`, and leaves it out', async () => {
 		vi.mocked(recordNumbersResult).mockResolvedValue(stats)
 
-		const res = await send('POST', '/api/games/numbers/results', { ...result, today: '20261116' })
+		const res = await send('POST', '/api/numbers/results', { ...result, today: '20261116' })
 
 		expect(res.status).toBe(200)
 
@@ -64,7 +64,7 @@ describe('numbers', () => {
 		{ seed: 'K3X9Q2' },
 		{ beatCpu: 'yes' },
 	])('refuses a result with %j', async (change) => {
-		const res = await send('POST', '/api/games/numbers/results', { ...result, ...change })
+		const res = await send('POST', '/api/numbers/results', { ...result, ...change })
 
 		expect(res.status).toBe(400)
 

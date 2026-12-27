@@ -12,7 +12,7 @@ const invalidPlace = errorResponse(
 
 const listPlacesRoute = createRoute({
 	method: 'get',
-	path: '/places',
+	path: '/',
 	tags: ['Places'],
 	summary: 'List your places',
 	description: 'Newest visit first.',
@@ -24,7 +24,7 @@ const listPlacesRoute = createRoute({
 
 const addPlaceRoute = createRoute({
 	method: 'post',
-	path: '/places',
+	path: '/',
 	tags: ['Places'],
 	summary: 'Add a place',
 	middleware: [requireRole('user')] as const,
@@ -44,7 +44,7 @@ const addPlaceRoute = createRoute({
 
 const updatePlaceRoute = createRoute({
 	method: 'put',
-	path: '/places/{id}',
+	path: '/{id}',
 	tags: ['Places'],
 	summary: 'Replace a place',
 	description: 'Keeps its id and when it was added.',
@@ -67,7 +67,7 @@ const updatePlaceRoute = createRoute({
 
 const removePlaceRoute = createRoute({
 	method: 'delete',
-	path: '/places/{id}',
+	path: '/{id}',
 	tags: ['Places'],
 	summary: 'Remove a place',
 	middleware: [requireRole('user')] as const,

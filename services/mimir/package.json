@@ -7,7 +7,7 @@
 		"dev": "node --watch --env-file=.env src/index.ts",
 		"db:migrate": "saga migrate --env-file=.env",
 		"db:status": "saga status --env-file=.env",
-		"openapi": "vitest run --update src/__tests__/app.test.ts",
+		"openapi": "vitest run --update src/__tests__/app.test.ts -t OpenAPI",
 		"lint": "biome check .",
 		"lint:fix": "biome check --write .",
 		"test": "vitest run",

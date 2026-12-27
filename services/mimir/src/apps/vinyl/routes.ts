@@ -45,7 +45,7 @@ const noFolder = errorResponse('No folder with that id (`folder-not-found`)')
 
 const listFoldersRoute = createRoute({
 	method: 'get',
-	path: '/vinyl/folders',
+	path: '/folders',
 	tags,
 	summary: 'List your folders',
 	description: 'In the order you put them.',
@@ -57,7 +57,7 @@ const listFoldersRoute = createRoute({
 
 const addFolderRoute = createRoute({
 	method: 'post',
-	path: '/vinyl/folders',
+	path: '/folders',
 	tags,
 	summary: 'Add a folder',
 	description: 'It comes after the others. `recordIds` move into it in the same change.',
@@ -74,7 +74,7 @@ const addFolderRoute = createRoute({
 
 const orderFoldersRoute = createRoute({
 	method: 'put',
-	path: '/vinyl/folders/order',
+	path: '/folders/order',
 	tags,
 	summary: 'Order your folders',
 	description: 'A folder that the order leaves out comes last.',
@@ -90,7 +90,7 @@ const orderFoldersRoute = createRoute({
 
 const renameFolderRoute = createRoute({
 	method: 'put',
-	path: '/vinyl/folders/{id}',
+	path: '/folders/{id}',
 	tags,
 	summary: 'Rename a folder',
 	middleware: [requireRole('user')] as const,
@@ -106,7 +106,7 @@ const renameFolderRoute = createRoute({
 
 const removeFolderRoute = createRoute({
 	method: 'delete',
-	path: '/vinyl/folders/{id}',
+	path: '/folders/{id}',
 	tags,
 	summary: 'Remove a folder',
 	description: 'Its records stay, in no folder.',
@@ -122,7 +122,7 @@ const removeFolderRoute = createRoute({
 
 const listRecordsRoute = createRoute({
 	method: 'get',
-	path: '/vinyl',
+	path: '/',
 	tags,
 	summary: 'List your records',
 	description: 'Newest added first, without their tracks.',
@@ -134,7 +134,7 @@ const listRecordsRoute = createRoute({
 
 const addRecordRoute = createRoute({
 	method: 'post',
-	path: '/vinyl',
+	path: '/',
 	tags,
 	summary: 'Add a record',
 	middleware: [requireRole('user')] as const,
@@ -153,7 +153,7 @@ const addRecordRoute = createRoute({
 
 const moveRecordsRoute = createRoute({
 	method: 'post',
-	path: '/vinyl/move',
+	path: '/move',
 	tags,
 	summary: 'Move records to a folder',
 	description: 'All in one change.',
@@ -170,7 +170,7 @@ const moveRecordsRoute = createRoute({
 
 const removeRecordsRoute = createRoute({
 	method: 'post',
-	path: '/vinyl/remove',
+	path: '/remove',
 	tags,
 	summary: 'Remove records',
 	description: 'All in one change. Their photos are deleted.',
@@ -186,7 +186,7 @@ const removeRecordsRoute = createRoute({
 
 const readRecordRoute = createRoute({
 	method: 'get',
-	path: '/vinyl/{id}',
+	path: '/{id}',
 	tags,
 	summary: 'Get a record',
 	description: 'With its tracks.',
@@ -200,7 +200,7 @@ const readRecordRoute = createRoute({
 
 const updateRecordRoute = createRoute({
 	method: 'put',
-	path: '/vinyl/{id}',
+	path: '/{id}',
 	tags,
 	summary: 'Replace a record',
 	description: 'Keeps its id, its folder and when it was added.',
