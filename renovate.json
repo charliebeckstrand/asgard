@@ -26,6 +26,13 @@
 			"enabled": false
 		},
 		{
+			"description": "Local development runs the Postgres major that production does (.do/app.yaml), so a new major waits until the cluster is upgraded.",
+			"matchDatasources": ["docker"],
+			"matchPackageNames": ["postgres"],
+			"matchUpdateTypes": ["major"],
+			"enabled": false
+		},
+		{
 			"description": "The minor and patch tail as one pull request, merged once CI passes. Renovate merges it itself, since the repository has GitHub's auto-merge turned off. Its merge is a push, so the deploy follows.",
 			"groupName": "non-major",
 			"matchUpdateTypes": ["minor", "patch"],
