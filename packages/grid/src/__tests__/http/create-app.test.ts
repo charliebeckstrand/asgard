@@ -1,5 +1,5 @@
 import { pino } from 'pino'
-import { createApp } from '../../http/create-app.js'
+import { createApp } from '../../http/create-app.ts'
 
 const logger = pino({ level: 'silent' })
 

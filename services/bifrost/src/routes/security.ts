@@ -9,9 +9,9 @@ import {
 	ThreatSchema,
 } from 'skuld'
 import { listBans, listThreats, removeBan, resolveThreat } from 'vidar/client'
-import { AuthError } from '../auth/index.js'
-import { logger } from '../lib/log.js'
-import { requireRole, requireSession, type SessionEnv } from '../middleware/session.js'
+import { AuthError } from '../auth/index.ts'
+import { logger } from '../lib/log.ts'
+import { requireRole, requireSession, type SessionEnv } from '../middleware/session.ts'
 
 // Admins read and act on Vidar through here, so Vidar itself stays off the
 // internet and its API key never leaves the server.

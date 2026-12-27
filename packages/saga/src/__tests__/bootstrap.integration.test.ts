@@ -1,6 +1,6 @@
 import { Client } from 'pg'
 import { dockerAvailable, type StartedPostgreSqlContainer, startPostgres } from 'vali/containers'
-import { bootstrapDatabases } from '../bootstrap.js'
+import { bootstrapDatabases } from '../bootstrap.ts'
 
 let container: StartedPostgreSqlContainer
 

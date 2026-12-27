@@ -44,11 +44,11 @@ const AUTH_STATUS = {
 export type AuthErrorCode = keyof typeof AUTH_STATUS
 
 export class AuthError extends HTTPException {
-	constructor(
-		public readonly code: AuthErrorCode,
-		message: string,
-	) {
+	readonly code: AuthErrorCode
+
+	constructor(code: AuthErrorCode, message: string) {
 		super(AUTH_STATUS[code], { message })
+		this.code = code
 		this.name = 'AuthError'
 	}
 }

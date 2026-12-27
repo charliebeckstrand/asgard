@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { getManifestPort } from './manifest.js'
+import { getManifestPort } from './manifest.ts'
 
 /**
  * Required when NODE_ENV is production, so a lost setting fails the deploy, and

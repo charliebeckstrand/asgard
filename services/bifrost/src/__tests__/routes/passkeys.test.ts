@@ -2,19 +2,19 @@ import { stubServiceEnv } from 'vali/env'
 
 stubServiceEnv()
 
-vi.mock('../../auth/index.js', { spy: true })
+vi.mock('../../auth/index.ts', { spy: true })
 
-vi.mock('../../lib/repositories.js')
+vi.mock('../../lib/repositories.ts')
 
-vi.mock('vidar/client', () => import('../vidar-client-mock.js'))
+vi.mock('vidar/client', () => import('../vidar-client-mock.ts'))
 
-vi.mock('../../lib/db.js', () => import('../db-mock.js'))
+vi.mock('../../lib/db.ts', () => import('../db-mock.ts'))
 
 import type { PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/server'
-import { createBifrostApp } from '../../app.js'
-import * as auth from '../../auth/index.js'
-import { activityRepository, mfaRepository, sessionRepository } from '../../lib/repositories.js'
-import { makeFactors, makeSession, ORIGIN, USER_ID } from '../fixtures.js'
+import { createBifrostApp } from '../../app.ts'
+import * as auth from '../../auth/index.ts'
+import { activityRepository, mfaRepository, sessionRepository } from '../../lib/repositories.ts'
+import { makeFactors, makeSession, ORIGIN, USER_ID } from '../fixtures.ts'
 
 const mockFindSession = vi.mocked(auth.findSession)
 

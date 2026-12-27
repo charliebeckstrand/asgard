@@ -1,13 +1,13 @@
 import { randomInt } from 'node:crypto'
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server'
 import type { User } from 'skuld'
-import { environment } from '../lib/env.js'
-import type { Factors } from '../lib/mfa-repository.js'
-import { emailTokenRepository, mfaRepository, sessionRepository } from '../lib/repositories.js'
-import type { Session } from '../lib/schemas.js'
-import { AuthError } from './errors.js'
-import { verifyPasskey } from './passkeys.js'
-import { hashToken } from './sessions.js'
+import { environment } from '../lib/env.ts'
+import type { Factors } from '../lib/mfa-repository.ts'
+import { emailTokenRepository, mfaRepository, sessionRepository } from '../lib/repositories.ts'
+import type { Session } from '../lib/schemas.ts'
+import { AuthError } from './errors.ts'
+import { verifyPasskey } from './passkeys.ts'
+import { hashToken } from './sessions.ts'
 import {
 	base32Encode,
 	decryptSecret,
@@ -15,8 +15,8 @@ import {
 	generateTotpSecret,
 	matchTotp,
 	totpUri,
-} from './totp.js'
-import { checkTry } from './tries.js'
+} from './totp.ts'
+import { checkTry } from './tries.ts'
 
 /** Wrong second steps a user gets, across their sessions, before their tries are spaced out. */
 export const MAX_FAILED_STEPS = 5

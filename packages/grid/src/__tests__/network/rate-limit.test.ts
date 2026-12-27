@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
-import { clientIp } from '../../network/ip.js'
-import { createTokenBucket, MAX_KEYS, rateLimit } from '../../network/rate-limit.js'
+import { clientIp } from '../../network/ip.ts'
+import { createTokenBucket, MAX_KEYS, rateLimit } from '../../network/rate-limit.ts'
 
 describe('createTokenBucket', () => {
 	beforeEach(() => {

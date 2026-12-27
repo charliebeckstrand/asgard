@@ -1,6 +1,6 @@
 import type { ServerResponse } from 'node:http'
 import type { Server } from 'node:net'
-import type { Logger } from '../log/logger.js'
+import type { Logger } from '../log/logger.ts'
 
 export interface LifecycleOptions {
 	server: Server

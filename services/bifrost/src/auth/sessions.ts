@@ -1,6 +1,6 @@
 import { hash, randomBytes } from 'node:crypto'
-import { sessionRepository } from '../lib/repositories.js'
-import type { Session } from '../lib/schemas.js'
+import { sessionRepository } from '../lib/repositories.ts'
+import type { Session } from '../lib/schemas.ts'
 
 export const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60
 

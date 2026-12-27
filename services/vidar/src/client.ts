@@ -12,9 +12,9 @@ import {
 	ThreatSchema,
 } from 'skuld'
 
-import type { VidarApp } from './app.js'
-import { type CircuitBreaker, createCircuitBreaker } from './circuit-breaker.js'
-import { CheckIpResponseSchema } from './lib/schemas.js'
+import type { VidarApp } from './app.ts'
+import { type CircuitBreaker, createCircuitBreaker } from './circuit-breaker.ts'
+import { CheckIpResponseSchema } from './lib/schemas.ts'
 
 export interface VidarClientConfig {
 	vidarUrl?: string

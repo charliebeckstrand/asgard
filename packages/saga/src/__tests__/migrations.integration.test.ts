@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
 import { dockerAvailable, type StartedPostgreSqlContainer, startPostgres } from 'vali/containers'
 import { createTempDir } from 'vali/fixtures'
-import { createDb, type Db } from '../db.js'
-import { MigrationError, migrate, migrationStatus } from '../migrations.js'
-import { sql } from '../sql.js'
+import { createDb, type Db } from '../db.ts'
+import { MigrationError, migrate, migrationStatus } from '../migrations.ts'
+import { sql } from '../sql.ts'
 
 let container: StartedPostgreSqlContainer
 let db: Db

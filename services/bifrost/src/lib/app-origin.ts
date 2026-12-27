@@ -1,6 +1,6 @@
 import type { Context } from 'hono'
-import { AuthError } from '../auth/errors.js'
-import { environment } from './env.js'
+import { AuthError } from '../auth/errors.ts'
+import { environment } from './env.ts'
 
 /**
  * The app origin that the request came through, from the forwarded host. Only

@@ -1,7 +1,7 @@
 import type { Context, MiddlewareHandler } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 
-import { getClientNetwork } from './ip.js'
+import { getClientNetwork } from './ip.ts'
 
 export interface RateLimitOptions {
 	/** Tokens refilled per second */

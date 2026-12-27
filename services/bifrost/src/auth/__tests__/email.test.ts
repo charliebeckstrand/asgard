@@ -1,8 +1,8 @@
-vi.mock('../../lib/repositories.js')
+vi.mock('../../lib/repositories.ts')
 
-vi.mock('../../lib/mailer.js')
+vi.mock('../../lib/mailer.ts')
 
-vi.mock('../../lib/breached-passwords.js')
+vi.mock('../../lib/breached-passwords.ts')
 
 import { verify } from '@node-rs/argon2'
 import {
@@ -11,11 +11,11 @@ import {
 	makeSession,
 	makeUser,
 	USER_ID,
-} from '../../__tests__/fixtures.js'
-import { isBreachedPassword } from '../../lib/breached-passwords.js'
-import type { EmailTokenRepository } from '../../lib/email-token-repository.js'
-import { type Email, sendEmail as send } from '../../lib/mailer.js'
-import * as repositories from '../../lib/repositories.js'
+} from '../../__tests__/fixtures.ts'
+import { isBreachedPassword } from '../../lib/breached-passwords.ts'
+import type { EmailTokenRepository } from '../../lib/email-token-repository.ts'
+import { type Email, sendEmail as send } from '../../lib/mailer.ts'
+import * as repositories from '../../lib/repositories.ts'
 import {
 	ADMIN_CODE_LIMITS,
 	CODE_LIMITS,
@@ -38,8 +38,8 @@ import {
 	UNDO_EMAIL_CHANGE_TTL_SECONDS,
 	VERIFY_EMAIL_TTL_SECONDS,
 	verifyEmail,
-} from '../email.js'
-import { hashToken } from '../sessions.js'
+} from '../email.ts'
+import { hashToken } from '../sessions.ts'
 
 const ORIGIN = 'https://places.example.com'
 

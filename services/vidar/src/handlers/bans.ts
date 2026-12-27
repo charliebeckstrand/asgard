@@ -1,6 +1,6 @@
 import { type Queryable, sql } from 'saga'
 import { type Ban, type BanList, toList } from 'skuld'
-import { db } from '../lib/db.js'
+import { db } from '../lib/db.ts'
 
 /** A ban counts until it expires. One with no expiry is permanent. */
 const inForce = sql`(expires_at IS NULL OR expires_at > now())`

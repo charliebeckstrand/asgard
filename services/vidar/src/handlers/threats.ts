@@ -1,6 +1,6 @@
 import { type Queryable, sql } from 'saga'
 import { type RuleSeverity, type Threat, type ThreatList, toList } from 'skuld'
-import { db } from '../lib/db.js'
+import { db } from '../lib/db.ts'
 
 export async function createThreat(
 	q: Queryable,

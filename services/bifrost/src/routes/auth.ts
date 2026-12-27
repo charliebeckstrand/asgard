@@ -21,18 +21,18 @@ import {
 	turnstileSiteKey,
 	verifyEmail,
 	verifySession,
-} from '../auth/index.js'
-import { getRecentActivity, record } from '../lib/activity.js'
-import { requireAppOrigin } from '../lib/app-origin.js'
-import { logger } from '../lib/log.js'
-import { sessionRepository } from '../lib/repositories.js'
+} from '../auth/index.ts'
+import { getRecentActivity, record } from '../lib/activity.ts'
+import { requireAppOrigin } from '../lib/app-origin.ts'
+import { logger } from '../lib/log.ts'
+import { sessionRepository } from '../lib/repositories.ts'
 import {
 	ActivityListSchema,
 	LoginPasswordSchema,
 	NameSchema,
 	PasswordSchema,
 	SessionSchema,
-} from '../lib/schemas.js'
+} from '../lib/schemas.ts'
 import {
 	clearSessionCookie,
 	endingSession,
@@ -41,8 +41,8 @@ import {
 	requireSession,
 	type SessionEnv,
 	signIn,
-} from '../middleware/session.js'
-import { PasskeyCredentialSchema, PasskeyOptionsSchema } from './passkeys.js'
+} from '../middleware/session.ts'
+import { PasskeyCredentialSchema, PasskeyOptionsSchema } from './passkeys.ts'
 
 const LoginRequestSchema = z
 	.object({

@@ -1,14 +1,14 @@
 const { env } = vi.hoisted(() => ({ env: {} as Record<string, string | undefined> }))
 
-vi.mock('../../lib/env.js', () => ({ environment: () => env }))
+vi.mock('../../lib/env.ts', () => ({ environment: () => env }))
 
-vi.mock('../../lib/repositories.js')
+vi.mock('../../lib/repositories.ts')
 
 import { createHash } from 'node:crypto'
 import type { Mock } from 'vitest'
-import { makeSession, makeUser, USER_ID } from '../../__tests__/fixtures.js'
-import type { StoredOAuthState } from '../../lib/oauth-repository.js'
-import * as repositories from '../../lib/repositories.js'
+import { makeSession, makeUser, USER_ID } from '../../__tests__/fixtures.ts'
+import type { StoredOAuthState } from '../../lib/oauth-repository.ts'
+import * as repositories from '../../lib/repositories.ts'
 import {
 	completeOAuth,
 	enabledProviders,
@@ -16,8 +16,8 @@ import {
 	safeReturnTo,
 	startOAuth,
 	unlinkIdentity,
-} from '../oauth.js'
-import { hashToken } from '../sessions.js'
+} from '../oauth.ts'
+import { hashToken } from '../sessions.ts'
 
 const ORIGIN = 'https://admin.ivoryimage.dev'
 

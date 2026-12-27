@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createTempDir } from '../fixtures.js'
+import { createTempDir } from '../fixtures.ts'
 
 describe('createTempDir', () => {
 	let tmp: Awaited<ReturnType<typeof createTempDir>>

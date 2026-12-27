@@ -1,6 +1,6 @@
-import { isRecord } from '../lib/is-record.js'
-import { type SeasonPicks, type WeekPicks, WeekPicksSchema } from '../lib/schemas.js'
-import { changeDocument, readDocument } from './documents.js'
+import { isRecord } from '../lib/is-record.ts'
+import { type SeasonPicks, type WeekPicks, WeekPicksSchema } from '../lib/schemas.ts'
+import { changeDocument, readDocument } from './documents.ts'
 
 /**
  * The NFL picks of each user, in one document: the picks of each week, under

@@ -1,4 +1,4 @@
-import { stubServiceEnv, TEST_APP_ORIGINS, TEST_DATABASE_URL } from '../env.js'
+import { stubServiceEnv, TEST_APP_ORIGINS, TEST_DATABASE_URL } from '../env.ts'
 
 afterEach(() => {
 	vi.unstubAllEnvs()

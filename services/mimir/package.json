@@ -4,8 +4,7 @@
 	"description": "App data service: each user's places, trips, NFL picks and numbers results",
 	"type": "module",
 	"scripts": {
-		"dev": "tsx watch --env-file=.env src/index.ts",
-		"build": "tsup",
+		"dev": "node --watch --env-file=.env src/index.ts",
 		"db:migrate": "saga migrate --env-file=.env",
 		"db:status": "saga status --env-file=.env",
 		"openapi": "vitest run --update src/__tests__/app.test.ts",
@@ -30,8 +29,6 @@
 	"devDependencies": {
 		"@biomejs/biome": "^2.6.12",
 		"@types/node": "^26.6.12",
-		"tsup": "^9.0.0",
-		"tsx": "^4.23.15",
 		"typescript": "^7.0.2",
 		"vali": "workspace:*",
 		"vitest": "^5.1.2"

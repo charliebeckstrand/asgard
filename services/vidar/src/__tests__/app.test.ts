@@ -4,19 +4,19 @@ const API_KEY = 'test-vidar-api-key-that-is-at-least-32-chars'
 
 stubServiceEnv({ VIDAR_API_KEY: API_KEY })
 
-vi.mock('../lib/db.js')
+vi.mock('../lib/db.ts')
 
-vi.mock('../handlers/bans.js')
+vi.mock('../handlers/bans.ts')
 
-vi.mock('../handlers/events.js')
+vi.mock('../handlers/events.ts')
 
-vi.mock('../handlers/threats.js')
+vi.mock('../handlers/threats.ts')
 
-import { createVidarApp } from '../app.js'
-import { isIpBanned, listActiveBans, removeBan } from '../handlers/bans.js'
-import { ingestEvent } from '../handlers/events.js'
-import { listThreats, setThreatResolved } from '../handlers/threats.js'
-import { db } from '../lib/db.js'
+import { createVidarApp } from '../app.ts'
+import { isIpBanned, listActiveBans, removeBan } from '../handlers/bans.ts'
+import { ingestEvent } from '../handlers/events.ts'
+import { listThreats, setThreatResolved } from '../handlers/threats.ts'
+import { db } from '../lib/db.ts'
 
 const app = createVidarApp()
 

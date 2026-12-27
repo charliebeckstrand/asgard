@@ -2,7 +2,7 @@ import { EventEmitter, once } from 'node:events'
 import { Agent, createServer, get, type IncomingMessage } from 'node:http'
 import type { AddressInfo, Server } from 'node:net'
 import type { Logger } from 'pino'
-import { setupLifecycle } from '../../server/lifecycle.js'
+import { setupLifecycle } from '../../server/lifecycle.ts'
 
 function fakeServer(close: () => Promise<void> = async () => {}) {
 	return Object.assign(new EventEmitter(), {

@@ -1,5 +1,5 @@
 import { type Queryable, sql } from 'saga'
-import { db } from '../lib/db.js'
+import { db } from '../lib/db.ts'
 
 /**
  * Each user has one JSON document for each name, a row of `documents`.

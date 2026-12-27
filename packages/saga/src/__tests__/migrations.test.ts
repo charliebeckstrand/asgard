@@ -8,7 +8,7 @@ import {
 	type Migration,
 	MigrationError,
 	readMigrations,
-} from '../migrations.js'
+} from '../migrations.ts'
 
 let tmp: Awaited<ReturnType<typeof createTempDir>>
 

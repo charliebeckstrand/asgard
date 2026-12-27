@@ -4,26 +4,12 @@
 	"description": "Shared test utilities — vitest config, postgres testcontainers, and temp-dir helpers",
 	"type": "module",
 	"exports": {
-		"./fixtures": {
-			"types": "./src/fixtures.ts",
-			"default": "./dist/fixtures.js"
-		},
-		"./containers": {
-			"types": "./src/containers.ts",
-			"default": "./dist/containers.js"
-		},
-		"./config": {
-			"types": "./src/config.ts",
-			"default": "./dist/config.js"
-		},
-		"./env": {
-			"types": "./src/env.ts",
-			"default": "./dist/env.js"
-		}
+		"./fixtures": "./src/fixtures.ts",
+		"./containers": "./src/containers.ts",
+		"./config": "./src/config.ts",
+		"./env": "./src/env.ts"
 	},
 	"scripts": {
-		"build": "tsup",
-		"dev": "tsup --watch",
 		"lint": "biome check .",
 		"lint:fix": "biome check --write .",
 		"test": "vitest run",
@@ -38,7 +24,6 @@
 	"devDependencies": {
 		"@biomejs/biome": "^2.6.12",
 		"@types/node": "^26.6.12",
-		"tsup": "^9.0.0",
 		"typescript": "^7.0.2"
 	}
 }

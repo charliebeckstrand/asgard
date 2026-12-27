@@ -1,5 +1,5 @@
 // Vidar's client for tests of the app: the ban check lets every request through.
-// Use it with `vi.mock('vidar/client', () => import('../vidar-client-mock.js'))`.
+// Use it with `vi.mock('vidar/client', () => import('../vidar-client-mock.ts'))`.
 
 import type { MiddlewareHandler } from 'hono'
 

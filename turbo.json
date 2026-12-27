@@ -6,22 +6,19 @@
         "//#env:init": {
             "cache": false
         },
-        "build": {
-            "dependsOn": ["^build"],
-            "inputs": [
-                "$TURBO_DEFAULT$",
-                "$TURBO_ROOT$/tsup.config.ts",
-                "!src/**/__tests__/**"
-            ],
-            "outputs": ["dist/**"]
+        // Runs nothing. It makes a package's tests run again when the source of a
+        // package it depends on changes.
+        "source": {
+            "dependsOn": ["^source"],
+            "inputs": ["$TURBO_DEFAULT$", "!src/**/__tests__/**"]
         },
         "dev": {
-            "dependsOn": ["^build", "//#env:init"],
+            "dependsOn": ["//#env:init"],
             "cache": false,
             "persistent": true
         },
         "db:migrate": {
-            "dependsOn": ["^build", "//#env:init"],
+            "dependsOn": ["//#env:init"],
             "cache": false
         },
         "lint": {
@@ -31,10 +28,10 @@
             "dependsOn": ["^typecheck"]
         },
         "test": {
-            "dependsOn": ["^build"]
+            "dependsOn": ["^source"]
         },
         "test:coverage": {
-            "dependsOn": ["^build"],
+            "dependsOn": ["^source"],
             "outputs": ["coverage/**"]
         }
     }

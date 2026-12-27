@@ -7,8 +7,8 @@ import {
 	changeDocuments,
 	deleteDocuments,
 	readDocument,
-} from '../../handlers/documents.js'
-import { db } from '../../lib/db.js'
+} from '../../handlers/documents.ts'
+import { db } from '../../lib/db.ts'
 
 const migrationsDir = resolve(import.meta.dirname, '../../../migrations')
 

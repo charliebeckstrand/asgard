@@ -1,7 +1,7 @@
-import { eachAtOnce } from '../lib/each-at-once.js'
-import { DataError } from '../lib/errors.js'
-import { isRecord } from '../lib/is-record.js'
-import { logger } from '../lib/log.js'
+import { eachAtOnce } from '../lib/each-at-once.ts'
+import { DataError } from '../lib/errors.ts'
+import { isRecord } from '../lib/is-record.ts'
+import { logger } from '../lib/log.ts'
 import {
 	type Photo,
 	type Place,
@@ -11,7 +11,7 @@ import {
 	StoredTripSchema,
 	type StoredVisit,
 	type Trip,
-} from '../lib/schemas.js'
+} from '../lib/schemas.ts'
 import {
 	deletePhotos,
 	isOwnPhoto,
@@ -20,8 +20,8 @@ import {
 	photoUrl,
 	savedKey,
 	viewKey,
-} from '../lib/storage.js'
-import { changeDocuments, readDocument } from './documents.js'
+} from '../lib/storage.ts'
+import { changeDocuments, readDocument } from './documents.ts'
 
 /**
  * What places and trips share. A visit can name a trip, so a write of either

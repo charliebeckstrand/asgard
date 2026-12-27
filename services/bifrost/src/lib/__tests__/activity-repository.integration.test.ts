@@ -1,8 +1,8 @@
 import { sql } from 'saga'
 import { dockerAvailable } from 'vali/containers'
-import { createActivityRepository } from '../activity-repository.js'
-import { demote } from '../admins.js'
-import { setupTestDb } from './test-db.js'
+import { createActivityRepository } from '../activity-repository.ts'
+import { demote } from '../admins.ts'
+import { setupTestDb } from './test-db.ts'
 
 const { db, insertUser } = setupTestDb()
 

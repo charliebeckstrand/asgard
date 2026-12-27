@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { createEnvironment, requiredInProduction } from '../../env/environment.js'
+import { createEnvironment, requiredInProduction } from '../../env/environment.ts'
 
 describe('createEnvironment', () => {
 	beforeEach(() => {

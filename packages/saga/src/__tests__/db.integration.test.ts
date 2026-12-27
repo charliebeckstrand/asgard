@@ -1,6 +1,6 @@
 import { dockerAvailable, type StartedPostgreSqlContainer, startPostgres } from 'vali/containers'
-import { createDb, type Db, NoRowsError } from '../db.js'
-import { sql } from '../sql.js'
+import { createDb, type Db, NoRowsError } from '../db.ts'
+import { sql } from '../sql.ts'
 
 let container: StartedPostgreSqlContainer
 let db: Db

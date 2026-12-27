@@ -9,22 +9,22 @@ const { webauthn } = vi.hoisted(() => ({
 
 vi.mock('@simplewebauthn/server', () => webauthn)
 
-vi.mock('../../lib/env.js', () => ({
+vi.mock('../../lib/env.ts', () => ({
 	environment: () => ({
 		PASSKEY_DOMAIN: 'ivoryimage.dev',
 		APP_ORIGINS: ['https://admin.ivoryimage.dev'],
 	}),
 }))
 
-vi.mock('../../lib/repositories.js')
+vi.mock('../../lib/repositories.ts')
 
 vi.mock('vidar/client')
 
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simplewebauthn/server'
 import { reportEvent } from 'vidar/client'
-import { makeUser, USER_ID } from '../../__tests__/fixtures.js'
-import type { StoredPasskey } from '../../lib/passkey-repository.js'
-import * as repositories from '../../lib/repositories.js'
+import { makeUser, USER_ID } from '../../__tests__/fixtures.ts'
+import type { StoredPasskey } from '../../lib/passkey-repository.ts'
+import * as repositories from '../../lib/repositories.ts'
 import {
 	authenticatePasskey,
 	CHALLENGE_TTL_SECONDS,
@@ -34,7 +34,7 @@ import {
 	getPasskeys,
 	registerPasskey,
 	renamePasskey,
-} from '../passkeys.js'
+} from '../passkeys.ts'
 
 const IP = '203.0.113.1'
 

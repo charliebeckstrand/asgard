@@ -22,11 +22,11 @@ type DataErrorCode = keyof typeof DATA_STATUS
 
 /** A refused request that names itself, so an app can act on it without matching the message. */
 export class DataError extends HTTPException {
-	constructor(
-		public readonly code: DataErrorCode,
-		message: string,
-	) {
+	readonly code: DataErrorCode
+
+	constructor(code: DataErrorCode, message: string) {
 		super(DATA_STATUS[code], { message })
+		this.code = code
 		this.name = 'DataError'
 	}
 }

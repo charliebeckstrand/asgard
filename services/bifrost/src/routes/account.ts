@@ -12,24 +12,24 @@ import {
 	removePassword,
 	sendAccountDeletedEmail,
 	startEmailChange,
-} from '../auth/index.js'
-import { record, recordChange } from '../lib/activity.js'
-import { requireAppOrigin } from '../lib/app-origin.js'
-import { logger } from '../lib/log.js'
+} from '../auth/index.ts'
+import { record, recordChange } from '../lib/activity.ts'
+import { requireAppOrigin } from '../lib/app-origin.ts'
+import { logger } from '../lib/log.ts'
 import {
 	activityRepository,
 	mfaRepository,
 	oauthRepository,
 	sessionRepository,
 	userRepository,
-} from '../lib/repositories.js'
+} from '../lib/repositories.ts'
 import {
 	ActivitySchema,
 	LoginPasswordSchema,
 	NameSchema,
 	PasskeySchema,
 	PasswordSchema,
-} from '../lib/schemas.js'
+} from '../lib/schemas.ts'
 import {
 	authorizeAccountDeletion,
 	authorizeEmailChange,
@@ -40,9 +40,9 @@ import {
 	getDeviceToken,
 	requireSession,
 	type SessionEnv,
-} from '../middleware/session.js'
-import { requestMimir, unavailable } from './mimir.js'
-import { IdentitySchema } from './oauth.js'
+} from '../middleware/session.ts'
+import { requestMimir, unavailable } from './mimir.ts'
+import { IdentitySchema } from './oauth.ts'
 
 // The account is the user's: they can change their name, email and password, take a copy
 // of everything kept about them, and delete it all. Apps' data lives in Mimir, so both reach it too.

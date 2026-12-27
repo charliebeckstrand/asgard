@@ -1,8 +1,8 @@
 import { createRoute, z } from '@hono/zod-openapi'
 import { createRouter, errorResponse, jsonRequest, jsonResponse } from 'grid'
-import { addPlace, listPlaces, MAX_PLACES, removePlace, updatePlace } from '../handlers/places.js'
-import { PlaceDraftSchema, PlaceListSchema, PlaceSchema } from '../lib/schemas.js'
-import { requireRole, requireUser, type UserEnv } from '../middleware/user.js'
+import { addPlace, listPlaces, MAX_PLACES, removePlace, updatePlace } from '../handlers/places.ts'
+import { PlaceDraftSchema, PlaceListSchema, PlaceSchema } from '../lib/schemas.ts'
+import { requireRole, requireUser, type UserEnv } from '../middleware/user.ts'
 
 const params = z.object({ id: z.string().min(1).openapi({ description: 'The id of the place' }) })
 

@@ -14,10 +14,10 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { HTTPException } from 'grid'
 import sharp from 'sharp'
-import { eachAtOnce } from './each-at-once.js'
-import { environment } from './env.js'
-import { logger } from './log.js'
-import type { PhotoType } from './schemas.js'
+import { eachAtOnce } from './each-at-once.ts'
+import { environment } from './env.ts'
+import { logger } from './log.ts'
+import type { PhotoType } from './schemas.ts'
 
 /**
  * Photos live in a DigitalOcean Spaces bucket, which speaks the S3 API. The

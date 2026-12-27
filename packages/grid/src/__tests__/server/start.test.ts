@@ -1,6 +1,6 @@
 import type { AddressInfo } from 'node:net'
 import type { Logger } from 'pino'
-import { startService } from '../../server/start.js'
+import { startService } from '../../server/start.ts'
 
 const logger = {
 	info: vi.fn(),

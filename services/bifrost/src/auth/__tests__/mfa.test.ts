@@ -1,4 +1,4 @@
-vi.mock('../passkeys.js')
+vi.mock('../passkeys.ts')
 
 const { env } = vi.hoisted(() => ({
 	env: { PASSKEY_DOMAIN: 'ivoryimage.dev' } as {
@@ -7,17 +7,17 @@ const { env } = vi.hoisted(() => ({
 	},
 }))
 
-vi.mock('../../lib/env.js', () => ({ environment: () => env }))
+vi.mock('../../lib/env.ts', () => ({ environment: () => env }))
 
-vi.mock('../../lib/repositories.js')
+vi.mock('../../lib/repositories.ts')
 
 vi.mock('vidar/client')
 
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server'
 import { reportEvent } from 'vidar/client'
-import { makeFactors, makeSession, makeUser, USER_ID } from '../../__tests__/fixtures.js'
-import type { Factors } from '../../lib/mfa-repository.js'
-import * as repositories from '../../lib/repositories.js'
+import { makeFactors, makeSession, makeUser, USER_ID } from '../../__tests__/fixtures.ts'
+import type { Factors } from '../../lib/mfa-repository.ts'
+import * as repositories from '../../lib/repositories.ts'
 import {
 	checkMfaKey,
 	confirmTotp,
@@ -29,11 +29,11 @@ import {
 	RECOVERY_CODE_COUNT,
 	startTotpSetup,
 	verifySession,
-} from '../mfa.js'
-import { verifyPasskey } from '../passkeys.js'
-import { hashToken } from '../sessions.js'
-import { encryptSecret, totpCode, totpStep } from '../totp.js'
-import { MAX_SESSION_TRIES } from '../tries.js'
+} from '../mfa.ts'
+import { verifyPasskey } from '../passkeys.ts'
+import { hashToken } from '../sessions.ts'
+import { encryptSecret, totpCode, totpStep } from '../totp.ts'
+import { MAX_SESSION_TRIES } from '../tries.ts'
 
 const IP = '203.0.113.1'
 

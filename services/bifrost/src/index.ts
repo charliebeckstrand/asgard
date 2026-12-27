@@ -1,10 +1,10 @@
 import { startService } from 'grid/server'
 import { configure as configureVidar } from 'vidar/client'
-import { createBifrostApp } from './app.js'
-import { checkMfaKey } from './auth/index.js'
-import { db } from './lib/db.js'
-import { environment } from './lib/env.js'
-import { logger } from './lib/log.js'
+import { createBifrostApp } from './app.ts'
+import { checkMfaKey } from './auth/index.ts'
+import { db } from './lib/db.ts'
+import { environment } from './lib/env.ts'
+import { logger } from './lib/log.ts'
 import {
 	activityRepository,
 	emailTokenRepository,
@@ -13,7 +13,7 @@ import {
 	passkeyRepository,
 	sessionRepository,
 	userRepository,
-} from './lib/repositories.js'
+} from './lib/repositories.ts'
 
 const env = environment()
 

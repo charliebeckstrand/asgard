@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Client } from 'pg'
-import { type ConnectionOptions, connectionConfig } from './connection.js'
+import { type ConnectionOptions, connectionConfig } from './connection.ts'
 
 /**
  * Migrations are SQL files named `NNNN_name.sql`, applied once each, in order,

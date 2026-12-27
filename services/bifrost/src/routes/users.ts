@@ -1,11 +1,11 @@
 import { createRoute, z } from '@hono/zod-openapi'
 import { createRouter, errorResponse, jsonRequest, jsonResponse } from 'grid'
 import { createListSchema, IdSchema, toList, UserSchema } from 'skuld'
-import { AuthError } from '../auth/index.js'
-import { getRecentActivity, record } from '../lib/activity.js'
-import { sessionRepository, userRepository } from '../lib/repositories.js'
-import { ActivityListSchema } from '../lib/schemas.js'
-import { requireRole, requireSession, type SessionEnv } from '../middleware/session.js'
+import { AuthError } from '../auth/index.ts'
+import { getRecentActivity, record } from '../lib/activity.ts'
+import { sessionRepository, userRepository } from '../lib/repositories.ts'
+import { ActivityListSchema } from '../lib/schemas.ts'
+import { requireRole, requireSession, type SessionEnv } from '../middleware/session.ts'
 
 // Admins manage an account's standing, never its credentials: no passwords,
 // no email, no roles. They also can't act on other admins; admins are made

@@ -1,8 +1,8 @@
 import { sql } from 'saga'
 import { dockerAvailable } from 'vali/containers'
-import { cleanExpiredBans, isIpBanned, listActiveBans, removeBan } from '../../handlers/bans.js'
-import { db } from '../../lib/db.js'
-import { setupTestDb } from '../test-db.js'
+import { cleanExpiredBans, isIpBanned, listActiveBans, removeBan } from '../../handlers/bans.ts'
+import { db } from '../../lib/db.ts'
+import { setupTestDb } from '../test-db.ts'
 
 const IP = '203.0.113.42'
 

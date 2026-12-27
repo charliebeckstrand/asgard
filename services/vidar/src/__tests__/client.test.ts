@@ -9,7 +9,7 @@ import {
 	removeBan,
 	reportEvent,
 	resolveThreat,
-} from '../client.js'
+} from '../client.ts'
 
 const VIDAR_URL = 'http://vidar.test'
 

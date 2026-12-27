@@ -1,7 +1,7 @@
 import { type Db, sql } from 'saga'
-import { removeSecondFactor } from './mfa-repository.js'
-import type { Passkey } from './schemas.js'
-import { isLastSignIn, lockSignInWays } from './sign-in-ways.js'
+import { removeSecondFactor } from './mfa-repository.ts'
+import type { Passkey } from './schemas.ts'
+import { isLastSignIn, lockSignInWays } from './sign-in-ways.ts'
 
 /** A passkey with what a ceremony needs: its public key, signature counter and transports. */
 export interface StoredPasskey extends Passkey {

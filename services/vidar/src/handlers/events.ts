@@ -1,8 +1,8 @@
 import { sql } from 'saga'
-import { db } from '../lib/db.js'
-import { logger } from '../lib/log.js'
-import type { IngestEvent } from '../lib/schemas.js'
-import { evaluateRules } from './rules.js'
+import { db } from '../lib/db.ts'
+import { logger } from '../lib/log.ts'
+import type { IngestEvent } from '../lib/schemas.ts'
+import { evaluateRules } from './rules.ts'
 
 export async function ingestEvent(event: IngestEvent): Promise<void> {
 	await db.exec(sql`

@@ -1,7 +1,7 @@
 import type { z } from '@hono/zod-openapi'
 import type { Context, MiddlewareHandler } from 'hono'
 import { type Role, UserSchema } from 'skuld'
-import { DataError } from '../lib/errors.js'
+import { DataError } from '../lib/errors.ts'
 
 /**
  * Bifrost checks the session and forwards its user in this header, as JSON.

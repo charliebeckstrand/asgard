@@ -1,5 +1,5 @@
 import type { Logger } from 'grid/log'
-import { createCircuitBreaker } from '../circuit-breaker.js'
+import { createCircuitBreaker } from '../circuit-breaker.ts'
 
 function makeLogger() {
 	return { warn: vi.fn(), info: vi.fn() }

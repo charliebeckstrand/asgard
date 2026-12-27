@@ -1,4 +1,4 @@
-import { EmailSchema, IpAddressSchema } from '../index.js'
+import { EmailSchema, IpAddressSchema } from '../index.ts'
 
 describe('IpAddressSchema', () => {
 	it.each(['192.168.1.100', '::1', '2001:db8::8a2e:370:7334'])('accepts %s', (ip) => {

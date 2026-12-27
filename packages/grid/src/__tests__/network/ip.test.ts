@@ -6,7 +6,7 @@ import {
 	getIpAddress,
 	isFromApp,
 	networkAddress,
-} from '../../network/ip.js'
+} from '../../network/ip.ts'
 
 const KEY = 'an-app-signing-key-of-at-least-32-chars'
 

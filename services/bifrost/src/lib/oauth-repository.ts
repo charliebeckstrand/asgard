@@ -1,6 +1,6 @@
 import { type Db, sql } from 'saga'
-import { isEmailFree } from './free-email.js'
-import { isLastSignIn, lockSignInWays } from './sign-in-ways.js'
+import { isEmailFree } from './free-email.ts'
+import { isLastSignIn, lockSignInWays } from './sign-in-ways.ts'
 
 export const OAUTH_PROVIDERS = ['github', 'google'] as const
 

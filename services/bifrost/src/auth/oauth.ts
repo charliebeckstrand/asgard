@@ -1,15 +1,15 @@
 import { hash } from 'node:crypto'
-import { environment } from '../lib/env.js'
+import { environment } from '../lib/env.ts'
 import {
 	OAUTH_PROVIDERS,
 	type OAuthIdentity,
 	type OAuthProvider,
 	type StoredOAuthState,
-} from '../lib/oauth-repository.js'
-import { oauthRepository, userRepository } from '../lib/repositories.js'
-import { normalizeEmail, type Session } from '../lib/schemas.js'
-import { AuthError } from './errors.js'
-import { expiresIn, hashToken, randomToken } from './sessions.js'
+} from '../lib/oauth-repository.ts'
+import { oauthRepository, userRepository } from '../lib/repositories.ts'
+import { normalizeEmail, type Session } from '../lib/schemas.ts'
+import { AuthError } from './errors.ts'
+import { expiresIn, hashToken, randomToken } from './sessions.ts'
 
 export const OAUTH_STATE_TTL_SECONDS = 5 * 60
 
@@ -23,13 +23,15 @@ export type OAuthFailureCode =
 	| 'account_inactive'
 
 export class OAuthFailure extends Error {
-	constructor(
-		public readonly code: OAuthFailureCode,
-		message: string,
-		/** Whether the failure ended a connect from the account page, not a sign-in. */
-		public readonly linking = false,
-	) {
+	readonly code: OAuthFailureCode
+
+	/** Whether the failure ended a connect from the account page, not a sign-in. */
+	readonly linking: boolean
+
+	constructor(code: OAuthFailureCode, message: string, linking = false) {
 		super(message)
+		this.code = code
+		this.linking = linking
 		this.name = 'OAuthFailure'
 	}
 }

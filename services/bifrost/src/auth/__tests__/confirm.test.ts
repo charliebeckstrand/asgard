@@ -1,20 +1,20 @@
-vi.mock('../../lib/repositories.js')
+vi.mock('../../lib/repositories.ts')
 
-vi.mock('../../lib/breached-passwords.js')
+vi.mock('../../lib/breached-passwords.ts')
 
-vi.mock('../passkeys.js')
+vi.mock('../passkeys.ts')
 
 vi.mock('vidar/client')
 
 import { hash, verify } from '@node-rs/argon2'
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server'
 import { reportEvent } from 'vidar/client'
-import { makeCredentials, makeSession, USER_ID } from '../../__tests__/fixtures.js'
-import { isBreachedPassword } from '../../lib/breached-passwords.js'
-import * as repositories from '../../lib/repositories.js'
-import { addPassword, changePassword, confirmSession, removePassword } from '../confirm.js'
-import { verifyPasskey } from '../passkeys.js'
-import { hashToken } from '../sessions.js'
+import { makeCredentials, makeSession, USER_ID } from '../../__tests__/fixtures.ts'
+import { isBreachedPassword } from '../../lib/breached-passwords.ts'
+import * as repositories from '../../lib/repositories.ts'
+import { addPassword, changePassword, confirmSession, removePassword } from '../confirm.ts'
+import { verifyPasskey } from '../passkeys.ts'
+import { hashToken } from '../sessions.ts'
 
 const IP = '203.0.113.1'
 

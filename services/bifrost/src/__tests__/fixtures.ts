@@ -1,8 +1,8 @@
 import type { User } from 'skuld'
 import { TEST_APP_ORIGINS } from 'vali/env'
-import type { Factors } from '../lib/mfa-repository.js'
-import type { Session } from '../lib/schemas.js'
-import type { CredentialsRow } from '../lib/user-repository.js'
+import type { Factors } from '../lib/mfa-repository.ts'
+import type { Session } from '../lib/schemas.ts'
+import type { CredentialsRow } from '../lib/user-repository.ts'
 
 /** The origin the test environment allows, as Midgard sends it. */
 export const ORIGIN = TEST_APP_ORIGINS

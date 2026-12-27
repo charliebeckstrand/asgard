@@ -1,15 +1,15 @@
 vi.stubEnv('DATABASE_URL', 'postgres://test:test@localhost:5432/test')
 
-vi.mock('../auth/index.js', () => ({
+vi.mock('../auth/index.ts', () => ({
 	configure: vi.fn(),
 	findSession: vi.fn(),
 }))
 
-vi.mock('vidar/client', () => import('./vidar-client-mock.js'))
+vi.mock('vidar/client', () => import('./vidar-client-mock.ts'))
 
-vi.mock('../lib/db.js', () => import('./db-mock.js'))
+vi.mock('../lib/db.ts', () => import('./db-mock.ts'))
 
-import { createBifrostApp } from '../app.js'
+import { createBifrostApp } from '../app.ts'
 
 const app = createBifrostApp()
 

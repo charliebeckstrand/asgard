@@ -8,17 +8,17 @@ import {
 	getPasskeys,
 	registerPasskey,
 	renamePasskey,
-} from '../auth/index.js'
-import { recordChange } from '../lib/activity.js'
-import { environment } from '../lib/env.js'
-import { sessionRepository } from '../lib/repositories.js'
-import { PasskeySchema, TextSchema } from '../lib/schemas.js'
+} from '../auth/index.ts'
+import { recordChange } from '../lib/activity.ts'
+import { environment } from '../lib/env.ts'
+import { sessionRepository } from '../lib/repositories.ts'
+import { PasskeySchema, TextSchema } from '../lib/schemas.ts'
 import {
 	authorizeSignInChange,
 	requireSession,
 	type SessionEnv,
 	sessionRequired,
-} from '../middleware/session.js'
+} from '../middleware/session.ts'
 
 // A user manages only their own passkeys; no one else can add or remove them.
 

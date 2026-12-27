@@ -2,11 +2,11 @@ import { stubServiceEnv } from 'vali/env'
 
 stubServiceEnv({ MIMIR_API_KEY: 'test-mimir-api-key-that-is-at-least-32-chars' })
 
-vi.mock('../../handlers/documents.js', () => import('./documents-mock.js'))
+vi.mock('../../handlers/documents.ts', () => import('./documents-mock.ts'))
 
-vi.mock('../../lib/storage.js', async (importOriginal) => ({
-	...(await importOriginal<typeof import('../../lib/storage.js')>()),
-	...(await import('./storage-mock.js')),
+vi.mock('../../lib/storage.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('../../lib/storage.ts')>()),
+	...(await import('./storage-mock.ts')),
 }))
 
 import {
@@ -15,11 +15,11 @@ import {
 	MAX_PLACES,
 	removePlace,
 	updatePlace,
-} from '../../handlers/places.js'
-import type { Place, PlaceDraft } from '../../lib/schemas.js'
-import { documents } from './documents-mock.js'
-import { photo, read, saved, USER } from './photo-keys.js'
-import { deletePhotos, keepPhoto } from './storage-mock.js'
+} from '../../handlers/places.ts'
+import type { Place, PlaceDraft } from '../../lib/schemas.ts'
+import { documents } from './documents-mock.ts'
+import { photo, read, saved, USER } from './photo-keys.ts'
+import { deletePhotos, keepPhoto } from './storage-mock.ts'
 
 const draft: PlaceDraft = {
 	name: 'Cafe',

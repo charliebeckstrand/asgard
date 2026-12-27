@@ -1,5 +1,5 @@
 import { z } from '@hono/zod-openapi'
-import { EmailSchema, IdSchema, TimestampSchema } from './primitives.js'
+import { EmailSchema, IdSchema, TimestampSchema } from './primitives.ts'
 
 const RoleSchema = z.enum(['user', 'admin']).openapi({
 	description: '`user` can change data in the apps; `admin` can manage other users',

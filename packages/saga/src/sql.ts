@@ -4,10 +4,13 @@
  * once, when the query text is read, never rewritten.
  */
 export class SqlFragment {
-	constructor(
-		readonly strings: readonly string[],
-		readonly values: readonly unknown[],
-	) {}
+	readonly strings: readonly string[]
+	readonly values: readonly unknown[]
+
+	constructor(strings: readonly string[], values: readonly unknown[]) {
+		this.strings = strings
+		this.values = values
+	}
 
 	/** The query text, with `$1`, `$2`, … in place of each value. */
 	get text(): string {

@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util'
-import { syncEnv } from '../env/sync.js'
+import { syncEnv } from '../env/sync.ts'
 
 // `--rotate` alone makes every secret again; `--rotate NAME…` only those.
 const { values, positionals } = parseArgs({

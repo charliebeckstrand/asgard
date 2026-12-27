@@ -1,8 +1,8 @@
 import { createRoute } from '@hono/zod-openapi'
 import { createRouter, errorResponse, jsonRequest, jsonResponse } from 'grid'
-import { PHOTO_TYPES, PhotoUploadRequestSchema, PhotoUploadSchema } from '../lib/schemas.js'
-import { newUploadKey, uploadUrl } from '../lib/storage.js'
-import { requireRole, requireUser, type UserEnv } from '../middleware/user.js'
+import { PHOTO_TYPES, PhotoUploadRequestSchema, PhotoUploadSchema } from '../lib/schemas.ts'
+import { newUploadKey, uploadUrl } from '../lib/storage.ts'
+import { requireRole, requireUser, type UserEnv } from '../middleware/user.ts'
 
 const createUploadRoute = createRoute({
 	method: 'post',

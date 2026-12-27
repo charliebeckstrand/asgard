@@ -1,6 +1,6 @@
 import { createDb } from 'saga'
-import { environment } from './env.js'
-import { logger } from './log.js'
+import { environment } from './env.ts'
+import { logger } from './log.ts'
 
 export const db = createDb(() => {
 	const env = environment()

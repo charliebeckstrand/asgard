@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
-import { errorHandler, notFoundHandler } from '../../http/error-handler.js'
-import type { RequestLoggerEnv } from '../../http/request-logger.js'
+import { errorHandler, notFoundHandler } from '../../http/error-handler.ts'
+import type { RequestLoggerEnv } from '../../http/request-logger.ts'
 
 const logger = { error: vi.fn() }
 

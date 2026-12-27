@@ -1,4 +1,4 @@
-import { sql } from '../sql.js'
+import { sql } from '../sql.ts'
 
 /** The query text on one line, so a test can spell it without the template's indentation. */
 const squish = (text: string) => text.replace(/\s+/g, ' ').trim()

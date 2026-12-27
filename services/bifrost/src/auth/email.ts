@@ -1,12 +1,12 @@
 import { randomInt } from 'node:crypto'
 import type { User } from 'skuld'
-import type { EmailLimits, EmailPurpose, StoreResult } from '../lib/email-token-repository.js'
-import { type Email, sendEmail } from '../lib/mailer.js'
-import { emailTokenRepository, mfaRepository, userRepository } from '../lib/repositories.js'
-import { normalizeEmail, type Session } from '../lib/schemas.js'
-import { hashNewPassword } from './credentials.js'
-import { AuthError } from './errors.js'
-import { expiresIn, hashToken, randomToken } from './sessions.js'
+import type { EmailLimits, EmailPurpose, StoreResult } from '../lib/email-token-repository.ts'
+import { type Email, sendEmail } from '../lib/mailer.ts'
+import { emailTokenRepository, mfaRepository, userRepository } from '../lib/repositories.ts'
+import { normalizeEmail, type Session } from '../lib/schemas.ts'
+import { hashNewPassword } from './credentials.ts'
+import { AuthError } from './errors.ts'
+import { expiresIn, hashToken, randomToken } from './sessions.ts'
 
 export const VERIFY_EMAIL_TTL_SECONDS = 24 * 60 * 60
 

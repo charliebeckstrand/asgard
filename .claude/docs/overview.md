@@ -1,6 +1,6 @@
 # Overview
 
-Asgard is the backend for Ivory Image: Hono services in one pnpm and Turborepo workspace. Node 26 (`.nvmrc`, and the Dockerfile's base image), TypeScript 7, ESM, Vitest, Biome, Knip. The frontend is [midgard](midgard.md).
+Asgard is the backend for Ivory Image: Hono services in one pnpm and Turborepo workspace. Node 26 (`.nvmrc`, and the Dockerfile's base image), TypeScript 7 (which Node runs as it is, with no build), ESM, Vitest, Biome, Knip. The frontend is [midgard](midgard.md).
 
 ## Layout
 
@@ -20,12 +20,12 @@ Services in `services/`. Each has `manifest.json`, `migrations/`, `src/index.ts`
 ## Commands
 
 - `pnpm install --frozen-lockfile`
-- `pnpm lint`, `pnpm lint:fix`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm knip`. CI runs Lint (`turbo run lint`, then `pnpm knip`), Typecheck and Test (`turbo run test:coverage`, then the Codecov upload) as parallel jobs, which share their setup through `.github/actions/setup` and each keep their own turbo cache. A gate job, `ci-ok` (shown as `CI / ci-ok`), passes only when all three do. On pull requests CI also builds each service's Docker image.
-- One package at a time: `pnpm --filter "<package>^..." run build` builds the workspace packages it depends on (its tests import them from `dist/`), then `pnpm --filter <package> test`, `typecheck` or `lint`. `pnpm turbo run test --filter <package>` does both where turbo runs.
+- `pnpm lint`, `pnpm lint:fix`, `pnpm typecheck`, `pnpm test`, `pnpm knip`. CI runs Lint (`turbo run lint`, then `pnpm knip`), Typecheck and Test (`turbo run test:coverage`, then the Codecov upload) as parallel jobs, which share their setup through `.github/actions/setup` and each keep their own turbo cache. A gate job, `ci-ok` (shown as `CI / ci-ok`), passes only when all three do. On pull requests CI also builds each service's Docker image.
+- One package at a time: `pnpm --filter <package> test`, `typecheck` or `lint`.
 - lefthook (installed by `pnpm install`) runs Biome with `--write` on staged files before each commit, and rejects a commit subject that isn't `type(scope): summary`.
 - `pnpm dev` starts Postgres in Docker, creates the local roles and databases, applies migrations, and runs every service through `hlidskjalf`.
 - `pnpm --filter <service> db:migrate` and `db:status` run against the service's `.env`. `pnpm --filter <service> exec saga new <name>` adds a migration.
-- `pnpm --filter bifrost openapi` and `pnpm --filter mimir openapi` rewrite each service's `openapi.json`, through a test, so build the packages first. A test fails when a spec and its routes differ.
+- `pnpm --filter bifrost openapi` and `pnpm --filter mimir openapi` rewrite each service's `openapi.json`, through a test. A test fails when a spec and its routes differ.
 
 ## Environment
 
@@ -42,7 +42,7 @@ Renovate's minor and patch updates of development tools and Node (`renovate.json
 ## Cloud sessions
 
 - The SessionStart hook installs the Node in `.nvmrc` and the pinned pnpm. It runs only when the session's project directory is the repo; otherwise the container's older Node stays, and pnpm warns about the engine.
-- When turbo fails with "Exec format error" spawning tasks, run each task with `pnpm -r run <task>` (build first), or the per-package loop above.
+- When turbo fails with "Exec format error" spawning tasks, run each task with `pnpm -r run <task>`, or the per-package loop above.
 - Docker is installed but not running, so `*.integration.test.ts` skip. A skip is not a pass: start it with `(nohup dockerd >/tmp/dockerd.log 2>&1 &)` and run them, or leave them to CI, where they fail rather than skip when Docker doesn't answer.
 - When `dockerd` won't start, get a real Postgres without it: `npm i @embedded-postgres/linux-x64` in a scratch directory gives PG 18 binaries. Run `initdb` and `pg_ctl` as `nobody` (root is refused).
 - auth.ivoryimage.dev and docs.digitalocean.com are blocked. For App Platform spec values, read `apps.gen.go` in the digitalocean/godo repo.
@@ -53,7 +53,7 @@ Renovate's minor and patch updates of development tools and Node (`renovate.json
 Beyond what Biome enforces:
 
 - A blank line between most statements, in source and tests.
-- Relative imports end in `.js`. Type-only imports use `import type`.
+- Relative imports end in `.ts`, since Node loads the file that the path names. Type-only imports use `import type`. Syntax that Node can't strip, such as an `enum` or a constructor parameter property, fails the typecheck.
 - Routes chain `.route()` so the app's type carries them.
 - Commit subjects are `type(scope): summary`, in the imperative.
 - When Knip flags an export used only in its own file, drop the `export`. Don't add an ignore.

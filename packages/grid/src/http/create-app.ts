@@ -6,10 +6,10 @@ import { compress } from 'hono/compress'
 import { requestId } from 'hono/request-id'
 import { secureHeaders } from 'hono/secure-headers'
 import type { BlankEnv } from 'hono/types'
-import type { Logger } from '../log/logger.js'
-import { errorBody, errorHandler, notFoundHandler } from './error-handler.js'
-import { type RequestLoggerEnv, requestLogger } from './request-logger.js'
-import { validationHook } from './validation-hook.js'
+import type { Logger } from '../log/logger.ts'
+import { errorBody, errorHandler, notFoundHandler } from './error-handler.ts'
+import { type RequestLoggerEnv, requestLogger } from './request-logger.ts'
+import { validationHook } from './validation-hook.ts'
 
 interface CreateAppOptions {
 	basePath: string

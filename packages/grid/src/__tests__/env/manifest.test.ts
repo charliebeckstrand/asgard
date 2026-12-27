@@ -1,7 +1,7 @@
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createTempDir } from 'vali/fixtures'
-import { discoverManifests, findWorkspaceRoot, getManifestPort } from '../../env/manifest.js'
+import { discoverManifests, findWorkspaceRoot, getManifestPort } from '../../env/manifest.ts'
 
 let tmp: Awaited<ReturnType<typeof createTempDir>>
 

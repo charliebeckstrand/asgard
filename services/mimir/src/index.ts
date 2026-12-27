@@ -1,9 +1,9 @@
 import { startService } from 'grid/server'
-import { createMimirApp } from './app.js'
-import { db } from './lib/db.js'
-import { environment } from './lib/env.js'
-import { logger } from './lib/log.js'
-import { resizesDone } from './lib/storage.js'
+import { createMimirApp } from './app.ts'
+import { db } from './lib/db.ts'
+import { environment } from './lib/env.ts'
+import { logger } from './lib/log.ts'
+import { resizesDone } from './lib/storage.ts'
 
 startService({
 	name: 'mimir',

@@ -1,10 +1,10 @@
-import { demote, promote, resetSecondFactors } from './lib/admins.js'
-import { db } from './lib/db.js'
+import { demote, promote, resetSecondFactors } from './lib/admins.ts'
+import { db } from './lib/db.ts'
 
 // Operator commands, run where DATABASE_URL is set:
-//   node dist/cli.js promote <email>
-//   node dist/cli.js demote <email>
-//   node dist/cli.js reset-mfa <email>
+//   node src/cli.ts promote <email>
+//   node src/cli.ts demote <email>
+//   node src/cli.ts reset-mfa <email>
 
 const messages = {
 	promoted: 'is now an admin. They sign in with two steps.',
@@ -20,7 +20,7 @@ const [command, email] = process.argv.slice(2)
 const run = { promote, demote, 'reset-mfa': resetSecondFactors }[command ?? '']
 
 if (!run || !email) {
-	console.error('Usage: node dist/cli.js <promote|demote|reset-mfa> <email>')
+	console.error('Usage: node src/cli.ts <promote|demote|reset-mfa> <email>')
 
 	process.exit(1)
 }

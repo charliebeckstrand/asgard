@@ -2,14 +2,14 @@ import { stubServiceEnv } from 'vali/env'
 
 stubServiceEnv()
 
-vi.mock('../auth/index.js', { spy: true })
+vi.mock('../auth/index.ts', { spy: true })
 
-vi.mock('../lib/repositories.js')
+vi.mock('../lib/repositories.ts')
 
 const BANNED = '203.0.113.66'
 
 vi.mock('vidar/client', async () => ({
-	...(await import('./vidar-client-mock.js')),
+	...(await import('./vidar-client-mock.ts')),
 	banCheck: (): MiddlewareHandler => async (c, next) => {
 		if (getIpAddress(c) === BANNED) throw new HTTPException(403, { message: 'Banned' })
 
@@ -17,14 +17,14 @@ vi.mock('vidar/client', async () => ({
 	},
 }))
 
-vi.mock('../lib/db.js', () => import('./db-mock.js'))
+vi.mock('../lib/db.ts', () => import('./db-mock.ts'))
 
 import { HTTPException } from 'grid'
 import { getIpAddress } from 'grid/middleware'
 import type { MiddlewareHandler } from 'hono'
 import { reportEvent } from 'vidar/client'
-import { createBifrostApp } from '../app.js'
-import { ORIGIN } from './fixtures.js'
+import { createBifrostApp } from '../app.ts'
+import { ORIGIN } from './fixtures.ts'
 
 /** Sends `count` requests from one address and returns the status of the last. */
 async function flood(method: string, path: string, ip: string, count: number) {
