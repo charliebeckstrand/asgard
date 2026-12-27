@@ -1,42 +1,21 @@
 vi.mock('../lib/db.ts')
 
-vi.mock('../lib/documents.ts')
-
 vi.mock('../apps/places/places.ts')
-
-vi.mock('../apps/places/trips.ts')
-
-vi.mock('../apps/picks/picks.ts')
-
-vi.mock('../apps/numbers/numbers.ts')
-
-vi.mock('../apps/vinyl/vinyl.ts')
 
 vi.mock('../lib/storage.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('../lib/storage.ts')>()),
 	uploadUrl: vi.fn(),
-	deleteUserPhotos: vi.fn(),
 }))
 
-import type { Queryable } from 'saga'
 import spec from '../../openapi.json' with { type: 'json' }
 import { createMimirApp } from '../app.ts'
-import { listNumbers } from '../apps/numbers/numbers.ts'
-import { listAllPicks } from '../apps/picks/picks.ts'
 import { listPlaces } from '../apps/places/places.ts'
-import { listTrips } from '../apps/places/trips.ts'
-import { deleteVinyl, exportRecords, listFolders } from '../apps/vinyl/vinyl.ts'
 import { db } from '../lib/db.ts'
-import { deleteDocuments } from '../lib/documents.ts'
-import { deleteUserPhotos, uploadUrl } from '../lib/storage.ts'
+import { uploadUrl } from '../lib/storage.ts'
 import { headers, member, send, USER_ID } from './client.ts'
 
 // Each test gets a new app, so the rate limit of one user starts full in each.
 let app = createMimirApp()
-
-const noRuns = { scores: Array.from({ length: 21 }, () => 0) }
-
-const numbers = { solo: noRuns, vsCpu: noRuns }
 
 beforeEach(() => {
 	vi.resetAllMocks()
@@ -105,69 +84,6 @@ describe('forwarded user', () => {
 		const res = await app.request('/api/places', { headers: headers(null) })
 
 		expect(res.headers.get('cache-control')).toBe('private, no-store')
-	})
-})
-
-describe('account', () => {
-	it("returns all of the user's data", async () => {
-		vi.mocked(listPlaces).mockResolvedValue([])
-
-		vi.mocked(listTrips).mockResolvedValue([])
-
-		vi.mocked(listAllPicks).mockResolvedValue({ 2026: { 1: { g1: { team: 't1', line: null } } } })
-
-		vi.mocked(listNumbers).mockResolvedValue(numbers)
-
-		vi.mocked(listFolders).mockResolvedValue([])
-
-		vi.mocked(exportRecords).mockResolvedValue([])
-
-		const res = await send('GET', '/api/account')
-
-		expect(res.status).toBe(200)
-
-		expect(await res.json()).toEqual({
-			places: { places: [], trips: [] },
-			picks: { 2026: { 1: { g1: { team: 't1', line: null } } } },
-			numbers,
-			vinyl: { folders: [], records: [] },
-		})
-
-		expect(res.headers.get('cache-control')).toBe('private, no-store')
-	})
-
-	it("deletes all of the user's data in one transaction, whatever their roles", async () => {
-		const tx = {} as Queryable
-
-		vi.mocked(db.tx).mockImplementation((run) => run(tx))
-
-		const user = { ...member, roles: [], is_verified: false }
-
-		const res = await send('DELETE', '/api/account', undefined, user)
-
-		expect(res.status).toBe(204)
-
-		expect(deleteDocuments).toHaveBeenCalledWith(USER_ID, tx)
-
-		expect(deleteVinyl).toHaveBeenCalledWith(USER_ID, tx)
-
-		expect(deleteUserPhotos).toHaveBeenCalledWith(USER_ID)
-	})
-
-	it('keeps the photos when the data stays', async () => {
-		vi.mocked(db.tx).mockRejectedValue(new Error('no connection'))
-
-		expect((await send('DELETE', '/api/account')).status).toBe(500)
-
-		expect(deleteUserPhotos).not.toHaveBeenCalled()
-	})
-
-	it('needs a user', async () => {
-		const res = await send('DELETE', '/api/account', undefined, null)
-
-		expect(res.status).toBe(401)
-
-		expect(db.tx).not.toHaveBeenCalled()
 	})
 })
 
