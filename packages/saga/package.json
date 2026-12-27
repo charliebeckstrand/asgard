@@ -3,8 +3,6 @@
 	"version": "0.1.0",
 	"description": "Postgres: the client, the sql template, file migrations and the saga CLI",
 	"type": "module",
-	"main": "./dist/index.js",
-	"types": "./src/index.ts",
 	"exports": {
 		".": {
 			"types": "./src/index.ts",
@@ -18,9 +16,8 @@
 		"build": "tsup",
 		"dev": "tsup --watch",
 		"bootstrap": "tsx src/bin/bootstrap.ts",
-		"lint": "biome check --config-path=../.. .",
-		"lint:fix": "biome check --config-path=../.. --write .",
-		"format": "biome format --config-path=../.. --write .",
+		"lint": "biome check .",
+		"lint:fix": "biome check --write .",
 		"test": "vitest run",
 		"typecheck": "tsc",
 		"test:watch": "vitest",

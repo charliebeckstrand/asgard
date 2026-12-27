@@ -10,8 +10,7 @@
             "inputs": [
                 "$TURBO_DEFAULT$",
                 "$TURBO_ROOT$/tsup.config.ts",
-                "!src/**/__tests__/**",
-                "!src/**/*.test.ts"
+                "!src/**/__tests__/**"
             ],
             "outputs": ["dist/**"]
         },
