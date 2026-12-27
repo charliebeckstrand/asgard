@@ -64,6 +64,8 @@ describe('Mimir routes', () => {
 		['DELETE', '/api/predictions/2026/5'],
 		['GET', '/api/games/numbers/stats?today=20261116'],
 		['POST', '/api/games/numbers/results'],
+		['GET', '/api/vinyl'],
+		['PUT', '/api/vinyl/folders/order'],
 	])('forwards %s %s to the same path on Mimir', async (method, path) => {
 		await app.request(path, { method, headers, body: method === 'GET' ? undefined : '{}' })
 

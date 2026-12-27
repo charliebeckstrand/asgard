@@ -10,7 +10,7 @@ const createUploadRoute = createRoute({
 	tags: ['Photos'],
 	summary: 'Start a photo upload',
 	description:
-		'Answers with a key and a URL to PUT the photo to. Once uploaded, a visit or trip draft sends the key, and the save keeps the photo under a new key it answers with. An upload no save keeps within a day is deleted.',
+		'Answers with a key and a URL to PUT the photo to. Once uploaded, a visit, trip or vinyl record draft sends the key, and the save keeps the photo under a new key it answers with. An upload no save keeps within a day is deleted.',
 	middleware: [requireRole('user')] as const,
 	request: {
 		body: jsonRequest(PhotoUploadRequestSchema),

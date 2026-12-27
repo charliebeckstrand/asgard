@@ -11,12 +11,16 @@ const DATA_STATUS = {
 	'stop-place-not-found': 400,
 	'place-not-found': 404,
 	'trip-not-found': 404,
+	'record-not-found': 404,
+	'folder-not-found': 404,
 	'trip-days-exclude-visits': 409,
 	'photo-missing': 409,
 	'too-many-places': 409,
 	'too-many-visits': 409,
 	'too-many-trips': 409,
 	'too-many-regions': 409,
+	'too-many-records': 409,
+	'too-many-folders': 409,
 } as const
 
 type DataErrorCode = keyof typeof DATA_STATUS

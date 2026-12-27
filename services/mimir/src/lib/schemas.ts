@@ -13,7 +13,7 @@ const MAX_GAMES = 32
 /** The largest point spread a pick can carry, well past any NFL line. */
 const MAX_LINE = 50
 
-/** Photos on one visit, so a visit can't fill the document. */
+/** Photos on one visit or one vinyl record, so neither can fill its document. */
 const MAX_PHOTOS = 12
 
 /** Visits to one place, so a place can't fill the document. */
@@ -190,18 +190,22 @@ const PlaceCategorySchema = z
 	})
 	.openapi('PlaceCategory')
 
+const RATING_MESSAGE = `\`rating\` must be a half step from 0 to ${MAX_RATING}.`
+
+const RatingSchema = z
+	.number(RATING_MESSAGE)
+	.multipleOf(0.5, RATING_MESSAGE)
+	.min(0, RATING_MESSAGE)
+	.max(MAX_RATING, RATING_MESSAGE)
+	.openapi({ description: `0.5 to ${MAX_RATING} in half steps, or 0 for none` })
+
 /** The fields of a visit beside its id and photos, the same in a draft and in a stored visit. */
 const visitFields = {
 	visitedAt: day('visitedAt').openapi({
 		description: 'The day of the visit',
 		example: '2026-09-27',
 	}),
-	rating: z
-		.number()
-		.multipleOf(0.5, `\`rating\` must be a half step from 0 to ${MAX_RATING}.`)
-		.min(0, `\`rating\` must be a half step from 0 to ${MAX_RATING}.`)
-		.max(MAX_RATING, `\`rating\` must be a half step from 0 to ${MAX_RATING}.`)
-		.openapi({ description: `0.5 to ${MAX_RATING} in half steps, or 0 for none` }),
+	rating: RatingSchema,
 	review: optionalText('review'),
 	tripId: id('tripId').optional().openapi({
 		description: "The user's trip the visit was part of. `visitedAt` must fall in its days.",
@@ -574,6 +578,264 @@ export const NumbersStatsSchema = z
 
 export type NumbersStats = z.infer<typeof NumbersStatsSchema>
 
+/** The most vinyl records one user keeps, so no account can fill the database. */
+export const MAX_RECORDS = 5_000
+
+/** The most folders one user keeps. */
+export const MAX_FOLDERS = 200
+
+/** Tracks of one record, past the largest box sets. */
+const MAX_TRACKS = 500
+
+/** Genres of one record. */
+const MAX_GENRES = 30
+
+/** Discs of one record, past the largest box sets. */
+const MAX_DISCS = 200
+
+const MAX_PRICE = 1_000_000
+
+const uuid = (field: string) => z.uuid(`\`${field}\` must be an id.`)
+
+const count = (field: string, min: number, max: number) =>
+	z
+		.number(`\`${field}\` must be a whole number from ${min} to ${max}.`)
+		.int(`\`${field}\` must be a whole number from ${min} to ${max}.`)
+		.min(min, `\`${field}\` must be a whole number from ${min} to ${max}.`)
+		.max(max, `\`${field}\` must be a whole number from ${min} to ${max}.`)
+
+/** The condition of a record or a sleeve, on the Goldmine scale. */
+const GradeSchema = z
+	.enum(['M', 'NM', 'VG+', 'VG', 'G+', 'G', 'F', 'P'], {
+		error: 'A condition must be M, NM, VG+, VG, G+, G, F or P.',
+	})
+	.openapi('VinylGrade', {
+		description:
+			'The Goldmine scale: mint, near mint, very good plus, very good, good plus, good, fair, poor',
+	})
+
+/**
+ * The covers that the Cover Art Archive holds, by MusicBrainz id. A record
+ * keeps an id or a photo's key, never a URL, so a cover can't point anywhere else.
+ */
+const archiveCovers = [
+	z.object({ kind: z.literal('release'), id: uuid('cover.id') }),
+	z.object({ kind: z.literal('release-group'), id: uuid('cover.id') }),
+] as const
+
+const COVER = {
+	description:
+		'The front cover: of a MusicBrainz release or release group in the Cover Art Archive, or a photo. A record without one has a plain sleeve.',
+}
+
+const CoverDraftSchema = z
+	.discriminatedUnion(
+		'kind',
+		[...archiveCovers, z.object({ kind: z.literal('photo'), key: PhotoKeySchema })],
+		{ error: '`cover` must be a release, a release group or a photo.' },
+	)
+	.openapi('VinylCoverDraft', COVER)
+
+const CoverSchema = z
+	.discriminatedUnion('kind', [
+		...archiveCovers,
+		PhotoSchema.extend({ kind: z.literal('photo') }).openapi('VinylPhotoCover'),
+	])
+	.openapi('VinylCover', COVER)
+
+const StoredCoverSchema = z.discriminatedUnion('kind', [
+	...archiveCovers,
+	z.object({ kind: z.literal('photo'), key: z.string() }),
+])
+
+const TrackSchema = z
+	.object({
+		position: text('position').openapi({ description: 'The side and number', example: 'A1' }),
+		title: text('title'),
+		seconds: count('seconds', 0, 86_400).optional(),
+	})
+	.openapi('VinylTrack')
+
+/** The fields of a record beside its cover, photos and tracks, the same in a draft, a stored record and an answer. */
+const recordFields = {
+	title: text('title'),
+	artist: text('artist').openapi({ description: 'The artists as the sleeve credits them' }),
+	artistSort: optionalText('artistSort').openapi({
+		description: 'The artists as a list sorts them',
+		example: 'Beatles, The',
+	}),
+	year: count('year', 1800, 2100).optional().openapi({
+		description: 'The year the album first came out',
+	}),
+	releasedOn: z
+		.string()
+		.regex(
+			/^\d{4}(-\d{2}(-\d{2})?)?$/,
+			'`releasedOn` must be a year, a year and month, or a YYYY-MM-DD day.',
+		)
+		.optional()
+		.openapi({
+			description: 'When this pressing came out, as much of the date as is known',
+			example: '1977-02',
+		}),
+	country: optionalText('country').openapi({
+		description: 'Where this pressing came out, by its MusicBrainz code: `US`, or `XE` for Europe',
+	}),
+	label: optionalText('label'),
+	catalogNumber: optionalText('catalogNumber').openapi({
+		description: 'The number on the spine',
+		example: 'BSK 3010',
+	}),
+	barcode: optionalText('barcode'),
+	format: z
+		.enum(['12-inch', '10-inch', '7-inch', 'other'], {
+			error: '`format` must be `12-inch`, `10-inch`, `7-inch` or `other`.',
+		})
+		.optional()
+		.openapi({ description: 'The size of the disc, where it is known' }),
+	discs: count('discs', 1, MAX_DISCS).optional(),
+	genres: z.array(text('genres')).max(MAX_GENRES, `A record holds at most ${MAX_GENRES} genres.`),
+	releaseId: uuid('releaseId').optional().openapi({
+		description: 'The MusicBrainz release it was added from. A record typed by hand has none.',
+	}),
+	releaseGroupId: uuid('releaseGroupId').optional().openapi({
+		description: 'The MusicBrainz release group of the release: the album of all its pressings',
+	}),
+	mediaCondition: GradeSchema.optional(),
+	sleeveCondition: GradeSchema.optional(),
+	purchasedOn: day('purchasedOn').optional(),
+	price: z
+		.object({
+			amount: z
+				.number(`\`amount\` must be a number from 0 to ${MAX_PRICE}.`)
+				.min(0, `\`amount\` must be a number from 0 to ${MAX_PRICE}.`)
+				.max(MAX_PRICE, `\`amount\` must be a number from 0 to ${MAX_PRICE}.`),
+			currency: z
+				.string('`currency` must be an ISO 4217 code.')
+				.regex(/^[A-Z]{3}$/, '`currency` must be an ISO 4217 code.')
+				.openapi({ example: 'USD' }),
+		})
+		.optional()
+		.openapi({ description: 'What the user paid' }),
+	store: optionalText('store').openapi({ description: 'Where the user bought it' }),
+	rating: RatingSchema,
+	notes: optionalText('notes'),
+}
+
+const tracks = z
+	.array(TrackSchema)
+	.max(MAX_TRACKS, `A record holds at most ${MAX_TRACKS} tracks.`)
+	.openapi({ description: 'In the order of the sides' })
+
+export const VinylDraftSchema = z
+	.object({
+		...recordFields,
+		tracks,
+		cover: CoverDraftSchema.optional(),
+		photos: z
+			.array(PhotoKeySchema)
+			.max(MAX_PHOTOS, `A record holds at most ${MAX_PHOTOS} photos.`)
+			.openapi({
+				description: 'Pictures of the user’s copy, in the order they put them. Apart from `cover`',
+			}),
+	})
+	.openapi('VinylRecordDraft')
+
+export type VinylDraft = z.infer<typeof VinylDraftSchema>
+
+export const NewVinylRecordSchema = VinylDraftSchema.extend({
+	folderId: uuid('folderId').optional().openapi({ description: 'The folder it goes in' }),
+}).openapi('NewVinylRecord')
+
+export type NewVinylRecord = z.infer<typeof NewVinylRecordSchema>
+
+const VinylSummarySchema = z
+	.object({
+		id: z.string(),
+		createdAt,
+		folderId: z.string().optional().openapi({ description: 'The folder it is in, if any' }),
+		...recordFields,
+		cover: CoverSchema.optional(),
+		photos: z.array(PhotoSchema),
+	})
+	.openapi('VinylRecordSummary', { description: 'A record without its tracks' })
+
+export type VinylSummary = z.infer<typeof VinylSummarySchema>
+
+export const VinylListSchema = z
+	.array(VinylSummarySchema)
+	.openapi('VinylRecordList', { description: 'Newest added first' })
+
+export const VinylRecordSchema = VinylSummarySchema.extend({ tracks }).openapi('VinylRecord', {
+	description: 'A record with its tracks',
+})
+
+export type VinylRecord = z.infer<typeof VinylRecordSchema>
+
+/** The `value` of a row of `vinyl_records` as a list reads it, without the tracks. */
+export const StoredVinylSummarySchema = z.object({
+	...recordFields,
+	cover: StoredCoverSchema.optional(),
+	photos: storedPhotos,
+})
+
+/** The `value` of a row of `vinyl_records`. A row whose value doesn't parse stays, unread. */
+export const StoredVinylRecordSchema = StoredVinylSummarySchema.extend({ tracks })
+
+export type StoredVinylRecord = z.infer<typeof StoredVinylRecordSchema>
+
+const recordIds = (field: string) =>
+	z
+		.array(uuid(field))
+		.max(MAX_RECORDS, `\`${field}\` names at most ${MAX_RECORDS} records.`)
+		.openapi({ description: 'Records of yours. An id that names none is left out.' })
+
+export const MoveVinylSchema = z
+	.object({
+		ids: recordIds('ids'),
+		folderId: uuid('folderId').nullable().openapi({ description: '`null` for no folder' }),
+	})
+	.openapi('MoveVinylRecords')
+
+export const RemoveVinylSchema = z.object({ ids: recordIds('ids') }).openapi('RemoveVinylRecords')
+
+/** Longer than any name a menu can show. */
+const MAX_FOLDER_NAME = 100
+
+export const FolderDraftSchema = z
+	.object({
+		name: text('name').max(
+			MAX_FOLDER_NAME,
+			`\`name\` must be at most ${MAX_FOLDER_NAME} characters.`,
+		),
+	})
+	.openapi('VinylFolderDraft')
+
+export const NewFolderSchema = FolderDraftSchema.extend({
+	recordIds: recordIds('recordIds').optional().openapi({
+		description: 'Records that move into the new folder. An id that names none is left out.',
+	}),
+}).openapi('NewVinylFolder')
+
+export type NewFolder = z.infer<typeof NewFolderSchema>
+
+export const FolderSchema = z.object({ id: z.string(), name: z.string() }).openapi('VinylFolder')
+
+export type VinylFolder = z.infer<typeof FolderSchema>
+
+export const FolderListSchema = z
+	.array(FolderSchema)
+	.openapi('VinylFolderList', { description: 'In the order the user put them' })
+
+export const FolderOrderSchema = z
+	.object({
+		ids: z
+			.array(uuid('ids'))
+			.max(MAX_FOLDERS, `An order names at most ${MAX_FOLDERS} folders.`)
+			.openapi({ description: 'The ids of your folders, first to last' }),
+	})
+	.openapi('VinylFolderOrder')
+
 export const AccountDataSchema = z
 	.object({
 		places: PlaceListSchema,
@@ -583,5 +845,6 @@ export const AccountDataSchema = z
 			description: 'The NFL picks, by season',
 		}),
 		numbers: StoredNumbersSchema,
+		vinyl: z.object({ folders: FolderListSchema, records: z.array(VinylRecordSchema) }),
 	})
 	.openapi('AccountData')
