@@ -39,6 +39,25 @@ describe('readMigrations', () => {
 		expect(migrations[0].sql).toBe('SELECT 1')
 	})
 
+	it('numbers each folder on its own, after the files outside one', async () => {
+		await tmp.writeFile('vinyl/0001_create_schema.sql', 'SELECT 3')
+
+		await tmp.writeFile('0002_second.sql', 'SELECT 2')
+
+		await tmp.writeFile('0001_first.sql', 'SELECT 1')
+
+		await tmp.writeFile('lists/0001_create_schema.sql', 'SELECT 4')
+
+		const migrations = await readMigrations(tmp.path)
+
+		expect(migrations.map((m) => m.name)).toEqual([
+			'0001_first.sql',
+			'0002_second.sql',
+			'lists/0001_create_schema.sql',
+			'vinyl/0001_create_schema.sql',
+		])
+	})
+
 	it('returns nothing for an empty directory', async () => {
 		const migrations = await readMigrations(tmp.path)
 
@@ -57,18 +76,22 @@ describe('readMigrations', () => {
 		expect(migrations.map((m) => m.name)).toEqual(['0001_create_users.sql'])
 	})
 
-	it.each(['1_x.sql', '0001_Bad.sql', '0001-dash.sql', 'create_users.sql'])(
-		'rejects the misnamed file %s',
-		async (name) => {
-			await tmp.writeFile(name, 'SELECT 1')
+	it.each([
+		'1_x.sql',
+		'0001_Bad.sql',
+		'0001-dash.sql',
+		'create_users.sql',
+		'Vinyl/0001_x.sql',
+		'vinyl/old/0001_x.sql',
+	])('rejects the misnamed file %s', async (name) => {
+		await tmp.writeFile(name, 'SELECT 1')
 
-			const result = readMigrations(tmp.path)
+		const result = readMigrations(tmp.path)
 
-			await expect(result).rejects.toThrow(MigrationError)
+		await expect(result).rejects.toThrow(MigrationError)
 
-			await expect(result).rejects.toThrow(`${name} must be named NNNN_name.sql in lowercase`)
-		},
-	)
+		await expect(result).rejects.toThrow(`${name} must be named NNNN_name.sql in lowercase`)
+	})
 
 	it('rejects two files that share a number', async () => {
 		await tmp.writeFile('0001_a.sql', 'SELECT 1')
@@ -154,6 +177,22 @@ describe('createMigration', () => {
 		expect(name).toBe('0001_init.sql')
 
 		expect(await readdir(tmp.path)).toEqual(['0001_init.sql'])
+	})
+
+	it('leaves out the numbers of the folders beside the files', async () => {
+		await tmp.writeFile('0002_second.sql', 'SELECT 2')
+
+		await tmp.writeFile('vinyl/0007_seventh.sql', 'SELECT 7')
+
+		expect(await createMigration(tmp.path, 'next')).toBe('0003_next.sql')
+	})
+
+	it('makes the folder of the first migration', async () => {
+		const dir = join(tmp.path, 'vinyl')
+
+		await createMigration(dir, 'create schema')
+
+		expect(await readdir(dir)).toEqual(['0001_create_schema.sql'])
 	})
 
 	it('slugifies the description', async () => {

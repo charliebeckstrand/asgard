@@ -36,6 +36,16 @@ export function setupTestDb(): void {
 	})
 
 	beforeEach(async () => {
-		await db.exec(sql`TRUNCATE documents, vinyl_records, vinyl_folders`)
+		await db.exec(sql`
+			DO $$
+			BEGIN
+				EXECUTE (
+					SELECT 'TRUNCATE ' || string_agg(format('%I.%I', schemaname, tablename), ', ')
+					FROM pg_tables
+					WHERE schemaname NOT IN ('pg_catalog', 'information_schema', 'saga')
+				);
+			END
+			$$
+		`)
 	})
 }

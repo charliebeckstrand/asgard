@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Client } from 'pg'
 import { type ConnectionOptions, connectionConfig } from './connection.ts'
@@ -8,6 +8,10 @@ import { type ConnectionOptions, connectionConfig } from './connection.ts'
  * Migrations are SQL files named `NNNN_name.sql`, applied once each, in order,
  * and recorded in `saga.migrations` with a checksum so an edit to an applied
  * file is caught instead of silently diverging from the database.
+ *
+ * A folder among them, such as `vinyl/`, holds the migrations of one part of the
+ * database, with numbers of its own. The files outside a folder apply first, then
+ * each folder in the order of its name.
  */
 
 export interface Migration {
@@ -35,7 +39,8 @@ export class MigrationError extends Error {
 	}
 }
 
-const FILE_NAME = /^(\d{4})_[a-z0-9_]+\.sql$/
+/** The number of a migration, with its folder: `0001`, or `vinyl/0001`. */
+const FILE_NAME = /^((?:[a-z0-9_]+\/)?\d{4})_[a-z0-9_]+\.sql$/
 
 /** Bytes of "saga" as an int32; every migration run in a database holds this lock. */
 const LOCK_KEY = 0x53616761
@@ -50,9 +55,11 @@ function checksum(sql: string): string {
 	return createHash('sha256').update(sql).digest('hex')
 }
 
-/** The migration files in `dir`, in order. Throws on a misnamed file or a reused number. */
+/** The migration files in `dir` and its folders, in order. Throws on a misnamed file or a reused number. */
 export async function readMigrations(dir: string): Promise<Migration[]> {
-	const names = (await readdir(dir)).filter((name) => name.endsWith('.sql')).sort()
+	const names = (await readdir(dir, { recursive: true }))
+		.filter((name) => name.endsWith('.sql'))
+		.sort()
 
 	const numbers = new Map<string, string>()
 
@@ -215,7 +222,10 @@ export async function migrationStatus(
 	}
 }
 
-/** Writes an empty migration numbered after the last one and returns its file name. */
+/**
+ * Writes an empty migration to `dir`, numbered after the last one there, and
+ * returns its file name. Makes the folder for the first one.
+ */
 export async function createMigration(dir: string, description: string): Promise<string> {
 	const slug = description
 		.trim()
@@ -227,9 +237,12 @@ export async function createMigration(dir: string, description: string): Promise
 		throw new MigrationError('A migration needs a name, like "add_user_names"')
 	}
 
+	await mkdir(dir, { recursive: true })
+
 	const files = await readMigrations(dir)
 
-	const last = files.at(-1)?.name.slice(0, 4) ?? '0000'
+	// The folders in `dir` have numbers of their own.
+	const last = files.findLast(({ name }) => !name.includes('/'))?.name.slice(0, 4) ?? '0000'
 
 	const name = `${String(Number(last) + 1).padStart(4, '0')}_${slug}.sql`
 
