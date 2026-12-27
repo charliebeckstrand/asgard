@@ -4,15 +4,11 @@ vi.mock('../../lib/env.js', () => ({ environment: () => env }))
 
 vi.mock('../../lib/repositories.js')
 
-vi.mock('vidar/client')
-
 import { createHash } from 'node:crypto'
-import { reportEvent } from 'vidar/client'
 import type { Mock } from 'vitest'
 import { makeSession, makeUser, USER_ID } from '../../__tests__/fixtures.js'
 import type { StoredOAuthState } from '../../lib/oauth-repository.js'
 import * as repositories from '../../lib/repositories.js'
-import { emailDigest } from '../credentials.js'
 import {
 	completeOAuth,
 	enabledProviders,
@@ -22,8 +18,6 @@ import {
 	unlinkIdentity,
 } from '../oauth.js'
 import { hashToken } from '../sessions.js'
-
-const IP = '203.0.113.1'
 
 const ORIGIN = 'https://admin.ivoryimage.dev'
 
@@ -200,13 +194,13 @@ describe('completeOAuth', () => {
 	it('fails without a live state for the provider', async () => {
 		oauthRepository.useState.mockResolvedValue(null)
 
-		await expect(completeOAuth('google', 'state', 'code', IP)).rejects.toMatchObject({
+		await expect(completeOAuth('google', 'state', 'code')).rejects.toMatchObject({
 			code: 'oauth_failed',
 		})
 
 		oauthRepository.useState.mockResolvedValue({ ...signInState, provider: 'github' })
 
-		await expect(completeOAuth('google', 'state', 'code', IP)).rejects.toMatchObject({
+		await expect(completeOAuth('google', 'state', 'code')).rejects.toMatchObject({
 			code: 'oauth_failed',
 		})
 
@@ -218,7 +212,7 @@ describe('completeOAuth', () => {
 	it('trades the code with the verifier and the same redirect URI', async () => {
 		googleAnswers({ sub: 'g-1', email: 'alice@example.com', email_verified: true })
 
-		await completeOAuth('google', 'state', 'the-code', IP)
+		await completeOAuth('google', 'state', 'the-code')
 
 		const [url, init] = fetchMock.mock.calls[0] ?? []
 
@@ -237,7 +231,7 @@ describe('completeOAuth', () => {
 	it('makes a user for a new Google account with a verified email', async () => {
 		googleAnswers({ sub: 'g-1', email: 'Alice@Example.com', email_verified: true })
 
-		const outcome = await completeOAuth('google', 'state', 'code', '203.0.113.1')
+		const outcome = await completeOAuth('google', 'state', 'code')
 
 		expect(outcome).toEqual({ kind: 'sign_in', userId: USER_ID, returnTo: '/users' })
 
@@ -246,18 +240,12 @@ describe('completeOAuth', () => {
 			subject: 'g-1',
 			email: 'alice@example.com',
 		})
-
-		expect(reportEvent).toHaveBeenCalledWith({
-			type: 'registration',
-			ip: '203.0.113.1',
-			details: { email: emailDigest('alice@example.com'), provider: 'google' },
-		})
 	})
 
 	it('refuses a new Google account whose email is not verified', async () => {
 		googleAnswers({ sub: 'g-1', email: 'alice@example.com', email_verified: false })
 
-		await expect(completeOAuth('google', 'state', 'code', IP)).rejects.toMatchObject({
+		await expect(completeOAuth('google', 'state', 'code')).rejects.toMatchObject({
 			code: 'email_unverified',
 		})
 
@@ -272,7 +260,7 @@ describe('completeOAuth', () => {
 			{ email: 'alice@example.com', primary: true, verified: true },
 		])
 
-		await completeOAuth('github', 'state', 'code', IP)
+		await completeOAuth('github', 'state', 'code')
 
 		expect(oauthRepository.createUserWithIdentity).toHaveBeenCalledWith({
 			provider: 'github',
@@ -289,7 +277,7 @@ describe('completeOAuth', () => {
 			{ email: 'other@example.com', primary: false, verified: true },
 		])
 
-		await expect(completeOAuth('github', 'state', 'code', IP)).rejects.toMatchObject({
+		await expect(completeOAuth('github', 'state', 'code')).rejects.toMatchObject({
 			code: 'email_unverified',
 		})
 	})
@@ -299,7 +287,7 @@ describe('completeOAuth', () => {
 
 		googleAnswers({ sub: 'g-1', email_verified: false })
 
-		const outcome = await completeOAuth('google', 'state', 'code', IP)
+		const outcome = await completeOAuth('google', 'state', 'code')
 
 		expect(outcome).toEqual({ kind: 'sign_in', userId: USER_ID, returnTo: '/users' })
 
@@ -313,7 +301,7 @@ describe('completeOAuth', () => {
 
 		googleAnswers({ sub: 'g-1', email: 'alice@example.com', email_verified: true })
 
-		await expect(completeOAuth('google', 'state', 'code', IP)).rejects.toMatchObject({
+		await expect(completeOAuth('google', 'state', 'code')).rejects.toMatchObject({
 			code: 'account_exists',
 			linking: false,
 		})
@@ -328,7 +316,7 @@ describe('completeOAuth', () => {
 
 		googleAnswers({ sub: 'g-1' })
 
-		await expect(completeOAuth('google', 'state', 'code', IP)).rejects.toMatchObject({
+		await expect(completeOAuth('google', 'state', 'code')).rejects.toMatchObject({
 			code: 'account_inactive',
 		})
 	})
@@ -345,13 +333,13 @@ describe('completeOAuth', () => {
 	])('fails when %s', async (_case, routes) => {
 		providerAnswers(routes)
 
-		await expect(completeOAuth('google', 'state', 'code', IP)).rejects.toBeInstanceOf(OAuthFailure)
+		await expect(completeOAuth('google', 'state', 'code')).rejects.toBeInstanceOf(OAuthFailure)
 	})
 
 	it('fails when the provider cannot be reached', async () => {
 		fetchMock.mockRejectedValue(new TypeError('fetch failed'))
 
-		await expect(completeOAuth('google', 'state', 'code', IP)).rejects.toMatchObject({
+		await expect(completeOAuth('google', 'state', 'code')).rejects.toMatchObject({
 			code: 'oauth_failed',
 		})
 	})
@@ -359,13 +347,13 @@ describe('completeOAuth', () => {
 	it('fails when the provider answers with something other than JSON', async () => {
 		fetchMock.mockResolvedValue(new Response('<html>Bad gateway</html>', { status: 200 }))
 
-		await expect(completeOAuth('google', 'state', 'code', IP)).rejects.toMatchObject({
+		await expect(completeOAuth('google', 'state', 'code')).rejects.toMatchObject({
 			code: 'oauth_failed',
 		})
 	})
 
 	it('fails as a sign-in when the user cancels at the provider', async () => {
-		await expect(completeOAuth('google', 'state', undefined, IP)).rejects.toMatchObject({
+		await expect(completeOAuth('google', 'state', undefined)).rejects.toMatchObject({
 			code: 'oauth_failed',
 			linking: false,
 		})
@@ -376,7 +364,7 @@ describe('completeOAuth', () => {
 	it('gives up on a provider that does not answer', async () => {
 		googleAnswers({ sub: 'g-1', email: 'alice@example.com', email_verified: true })
 
-		await completeOAuth('google', 'state', 'code', IP)
+		await completeOAuth('google', 'state', 'code')
 
 		for (const [, init] of fetchMock.mock.calls) {
 			expect(init?.signal).toBeInstanceOf(AbortSignal)
@@ -396,7 +384,7 @@ describe('completeOAuth', () => {
 		})
 
 		it('gives the account to the user who started it', async () => {
-			const outcome = await completeOAuth('google', 'state', 'code', IP)
+			const outcome = await completeOAuth('google', 'state', 'code')
 
 			expect(outcome).toEqual({ kind: 'linked', userId: USER_ID, returnTo: '/account' })
 
@@ -414,7 +402,7 @@ describe('completeOAuth', () => {
 		] as const)('reports %s as %s', async (result, code) => {
 			oauthRepository.linkIdentity.mockResolvedValue(result)
 
-			await expect(completeOAuth('google', 'state', 'code', IP)).rejects.toMatchObject({
+			await expect(completeOAuth('google', 'state', 'code')).rejects.toMatchObject({
 				code,
 				linking: true,
 			})
@@ -423,14 +411,14 @@ describe('completeOAuth', () => {
 		it('fails as a sign-in when the session ended', async () => {
 			oauthRepository.linkIdentity.mockResolvedValue('session_ended')
 
-			await expect(completeOAuth('google', 'state', 'code', IP)).rejects.toMatchObject({
+			await expect(completeOAuth('google', 'state', 'code')).rejects.toMatchObject({
 				code: 'oauth_failed',
 				linking: false,
 			})
 		})
 
 		it('marks a cancel at the provider as part of the connect', async () => {
-			await expect(completeOAuth('google', 'state', undefined, IP)).rejects.toMatchObject({
+			await expect(completeOAuth('google', 'state', undefined)).rejects.toMatchObject({
 				code: 'oauth_failed',
 				linking: true,
 			})
@@ -441,7 +429,7 @@ describe('completeOAuth', () => {
 		it('marks a provider failure as part of the connect', async () => {
 			providerAnswers({})
 
-			await expect(completeOAuth('google', 'state', 'code', IP)).rejects.toMatchObject({
+			await expect(completeOAuth('google', 'state', 'code')).rejects.toMatchObject({
 				code: 'oauth_failed',
 				linking: true,
 			})

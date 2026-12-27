@@ -1,6 +1,6 @@
 import { createRoute, z } from '@hono/zod-openapi'
 import { createRouter, errorResponse, jsonResponse } from 'grid'
-import { getIpAddress, safeEqual } from 'grid/middleware'
+import { safeEqual } from 'grid/middleware'
 import {
 	AuthError,
 	completeOAuth,
@@ -183,7 +183,7 @@ oauthRoutes.get('/:provider/callback', async (c) => {
 	}
 
 	try {
-		const outcome = await completeOAuth(provider.data, state, code, getIpAddress(c))
+		const outcome = await completeOAuth(provider.data, state, code)
 
 		if (outcome.kind === 'linked') {
 			await recordChange(

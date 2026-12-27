@@ -119,10 +119,13 @@ describe.skipIf(!dockerAvailable)('evaluateRules (integration)', () => {
 	})
 
 	describe('credential_stuffing', () => {
-		it('bans for a day across ten accounts', async () => {
-			await insertEvents(IP, 'login_failed', 15, { email: (n) => `user${n % 10}@example.com` })
+		it('bans for a day at the tenth failure across eight accounts', async () => {
+			// Evaluated after each event, as they come from bifrost.
+			for (let n = 0; n < 10; n++) {
+				await insertEvents(IP, 'login_failed', 1, { email: () => `user${n % 8}@example.com` })
 
-			await evaluateRules(IP, 'login_failed')
+				await evaluateRules(IP, 'login_failed')
+			}
 
 			expect((await threats()).map((t) => t.threat_type)).toEqual([
 				'brute_force',
@@ -133,8 +136,8 @@ describe.skipIf(!dockerAvailable)('evaluateRules (integration)', () => {
 		})
 
 		it('does not count events that name no account', async () => {
-			await insertEvents(IP, 'login_failed', 15, {
-				email: (n) => (n < 9 ? `user${n}@example.com` : undefined),
+			await insertEvents(IP, 'login_failed', 10, {
+				email: (n) => (n < 7 ? `user${n}@example.com` : undefined),
 			})
 
 			await evaluateRules(IP, 'login_failed')

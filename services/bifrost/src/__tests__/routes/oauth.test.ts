@@ -258,7 +258,7 @@ describe('OAuth routes', () => {
 
 			expect(res.headers.get('Location')).toBe('/users')
 
-			expect(mockCompleteOAuth).toHaveBeenCalledWith('google', 'the-state', 'the-code', 'unknown')
+			expect(mockCompleteOAuth).toHaveBeenCalledWith('google', 'the-state', 'the-code')
 
 			expect(mockCreateSession).toHaveBeenCalledWith(USER_ID, {
 				replacing: undefined,
@@ -331,7 +331,7 @@ describe('OAuth routes', () => {
 
 			const res = await callback('error=access_denied&state=the-state')
 
-			expect(mockCompleteOAuth).toHaveBeenCalledWith('google', 'the-state', undefined, 'unknown')
+			expect(mockCompleteOAuth).toHaveBeenCalledWith('google', 'the-state', undefined)
 
 			expect(res.headers.get('Location')).toBe('/account?error=oauth_failed')
 		})

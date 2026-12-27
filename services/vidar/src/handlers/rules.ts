@@ -28,15 +28,6 @@ export const RULES: Rule[] = [
 		severity: 'medium',
 	},
 	{
-		id: 'registration_spam',
-		name: 'Registration Spam Detection',
-		event_type: 'registration',
-		threshold: 5,
-		window_minutes: 30,
-		ban_duration_minutes: 1440,
-		severity: 'high',
-	},
-	{
 		id: 'rate_limit_abuse',
 		name: 'Rate Limit Abuse Detection',
 		event_type: 'rate_limited',
@@ -46,14 +37,17 @@ export const RULES: Rule[] = [
 		severity: 'medium',
 	},
 	{
+		// No threshold above brute_force's: its ban stops the failures at ten, so
+		// a higher count never comes. Both can fire on the tenth, and the longer
+		// ban wins.
 		id: 'credential_stuffing',
 		name: 'Credential Stuffing Detection',
 		event_type: 'login_failed',
-		threshold: 15,
+		threshold: 10,
 		window_minutes: 30,
 		ban_duration_minutes: 1440,
 		severity: 'high',
-		distinct_accounts: 10,
+		distinct_accounts: 8,
 	},
 ]
 
