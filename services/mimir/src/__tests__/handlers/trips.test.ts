@@ -71,6 +71,18 @@ describe('trips', () => {
 		expect(documents.has(`${USER}:places`)).toBe(false)
 	})
 
+	it('lists a trip with no location beside one that has it', async () => {
+		const { address: _address, latitude: _latitude, longitude: _longitude, ...placeless } = draft
+
+		const { trip: located } = await createTrip(USER, draft)
+
+		const { trip } = await createTrip(USER, { ...placeless, startsOn: '2026-09-26' })
+
+		expect(trip).not.toHaveProperty('address')
+
+		expect(await listTrips(USER)).toEqual([trip, located])
+	})
+
 	it('lists the newest trip first', async () => {
 		await createTrip(USER, { ...draft, startsOn: '2026-01-01', endsOn: '2026-01-02' })
 

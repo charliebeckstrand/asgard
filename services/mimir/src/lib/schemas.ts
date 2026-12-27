@@ -141,6 +141,28 @@ const LocationSchema = z
 	})
 	.openapi('Location')
 
+/**
+ * The location of a trip itself. A trip's places say where it goes, so a new
+ * trip has none. An older trip keeps the one it was given.
+ */
+const TripLocationSchema = LocationSchema.partial()
+	.extend({
+		address: text('address').optional().openapi({
+			description:
+				'The address of the location that an older trip has of its own, on one line. It comes with a latitude and a longitude, or not at all. A new trip has none: its places say where it goes.',
+		}),
+	})
+	.openapi('TripLocation')
+
+const wholeLocation = (trip: z.infer<typeof TripLocationSchema>) =>
+	new Set([trip.address, trip.latitude, trip.longitude].map((part) => part === undefined)).size ===
+	1
+
+const WHOLE_LOCATION = {
+	message: '`address`, `latitude` and `longitude` go together.',
+	path: ['address'],
+}
+
 const PlaceCategorySchema = z
 	.enum(['food', 'entertainment', 'nature', 'shopping', 'other'], {
 		error: '`category` is not one of the known categories.',
@@ -255,7 +277,7 @@ const daysInOrder = (trip: { startsOn: string; endsOn: string }) => trip.endsOn 
 
 const DAYS_IN_ORDER = { message: '`endsOn` must be on or after `startsOn`.', path: ['endsOn'] }
 
-export const TripDraftSchema = LocationSchema.extend({
+export const TripDraftSchema = TripLocationSchema.extend({
 	...tripFields,
 	photos: z
 		.array(PhotoKeySchema)
@@ -263,11 +285,12 @@ export const TripDraftSchema = LocationSchema.extend({
 		.openapi({ description: 'Pictures of the trip, in the order the user put them' }),
 })
 	.refine(daysInOrder, DAYS_IN_ORDER)
+	.refine(wholeLocation, WHOLE_LOCATION)
 	.openapi('TripDraft')
 
 export type TripDraft = z.infer<typeof TripDraftSchema>
 
-export const TripSchema = LocationSchema.extend({
+export const TripSchema = TripLocationSchema.extend({
 	id: z.string(),
 	createdAt,
 	...tripFields,
@@ -277,7 +300,7 @@ export const TripSchema = LocationSchema.extend({
 
 export type Trip = z.infer<typeof TripSchema>
 
-export const StoredTripSchema = LocationSchema.extend({
+export const StoredTripSchema = TripLocationSchema.extend({
 	id: z.string().min(1),
 	createdAt,
 	...tripFields,
