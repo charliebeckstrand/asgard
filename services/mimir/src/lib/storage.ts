@@ -11,7 +11,7 @@ import {
 	PutObjectCommand,
 	S3Client,
 } from '@aws-sdk/client-s3'
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
+import { getSignedUrl, S3RequestPresigner } from '@aws-sdk/s3-request-presigner'
 import { HTTPException } from 'grid'
 import sharp from 'sharp'
 import { eachAtOnce } from './each-at-once.ts'
@@ -77,7 +77,7 @@ const DELETES_AT_ONCE = 10
  */
 const TIMEOUTS = { connectionTimeout: 3_000, socketTimeout: 10_000 }
 
-type Bucket = { client: S3Client; name: string }
+type Bucket = { client: S3Client; name: string; url: URL; presigner: S3RequestPresigner }
 
 let cached: Bucket | null = null
 
@@ -101,19 +101,22 @@ function configuredBucket(): Bucket | null {
 		endpoint.hostname = endpoint.hostname.slice(bucketHost.length)
 	}
 
-	cached = {
-		client: new S3Client({
-			region: SPACES_REGION,
-			endpoint: endpoint.origin,
-			credentials: { accessKeyId: SPACES_KEY, secretAccessKey: SPACES_SECRET },
-			// Checksums only where S3 requires them. The default adds one to every
-			// upload URL, which a browser's plain PUT can't satisfy.
-			requestChecksumCalculation: 'WHEN_REQUIRED',
-			responseChecksumValidation: 'WHEN_REQUIRED',
-			requestHandler: TIMEOUTS,
-		}),
-		name: SPACES_BUCKET,
-	}
+	const client = new S3Client({
+		region: SPACES_REGION,
+		endpoint: endpoint.origin,
+		credentials: { accessKeyId: SPACES_KEY, secretAccessKey: SPACES_SECRET },
+		// Checksums only where S3 requires them. The default adds one to every
+		// upload URL, which a browser's plain PUT can't satisfy.
+		requestChecksumCalculation: 'WHEN_REQUIRED',
+		responseChecksumValidation: 'WHEN_REQUIRED',
+		requestHandler: TIMEOUTS,
+	})
+
+	const url = new URL(endpoint)
+
+	url.hostname = `${bucketHost}${endpoint.hostname}`
+
+	cached = { client, name: SPACES_BUCKET, url, presigner: new S3RequestPresigner(client.config) }
 
 	return cached
 }
@@ -184,16 +187,32 @@ export function uploadUrl(key: string, contentType: PhotoType, size: number): Pr
 	)
 }
 
-/** A URL that reads the photo for an hour from the start of the current quarter hour. */
-export function photoUrl(key: string): Promise<string> {
-	const { client, name } = bucket()
+/**
+ * A URL that reads the photo for an hour from the start of the current quarter hour.
+ *
+ * A list signs two for each photo it holds, so this signs the request itself.
+ * `getSignedUrl` builds a whole client request and a new signer for each URL,
+ * which takes over ten times as long and holds up every other request.
+ */
+export async function photoUrl(key: string): Promise<string> {
+	const { url, presigner } = bucket()
 
 	const signingDate = new Date(Math.floor(Date.now() / SIGNING_WINDOW_MS) * SIGNING_WINDOW_MS)
 
-	return getSignedUrl(client, new GetObjectCommand({ Bucket: name, Key: key }), {
-		expiresIn: READ_SECONDS,
-		signingDate,
-	})
+	const { query } = await presigner.presign(
+		{
+			method: 'GET',
+			protocol: url.protocol,
+			hostname: url.hostname,
+			path: `/${key}`,
+			headers: {},
+			// Spaces ignores it. With it, the URL is the one `getSignedUrl` gives.
+			query: { 'x-id': 'GetObject' },
+		},
+		{ expiresIn: READ_SECONDS, signingDate },
+	)
+
+	return `${url.origin}/${key}?${new URLSearchParams(query as Record<string, string>)}`
 }
 
 /**

@@ -15,9 +15,17 @@ import {
 /**
  * What every write that holds photos does with them. Before its lock, the write
  * refuses a photo of another user and keeps the new uploads ({@link keepUploads}).
- * Under the lock, it refuses a photo that is gone ({@link checkKept}). Once it
- * commits, it deletes the photos that nothing holds anymore ({@link deleteUnused}).
+ * Under the lock, it refuses a photo that is gone, and more photos than a user
+ * may keep ({@link checkPhotos}). Once it commits, it deletes the photos that
+ * nothing holds anymore ({@link deleteUnused}).
  */
+
+/**
+ * The most photos one user keeps in an app, each counted as often as a record
+ * holds it. A list answers with about 1 kB of URLs for each, whatever the size
+ * of the records.
+ */
+export const MAX_KEPT_PHOTOS = 5_000
 
 /** The uploads one save copies at once. */
 const KEEPS_AT_ONCE = 10
@@ -43,7 +51,7 @@ function photoMissing(): DataError {
 export async function keepUploads(
 	userId: string,
 	photos: string[],
-	readHeld: () => Promise<Set<string>>,
+	readHeld: () => Promise<string[]>,
 ): Promise<Set<string>> {
 	if (photos.some((photo) => !isOwnPhoto(userId, photo))) {
 		throw new DataError('photo-not-yours', 'A photo is not one you uploaded')
@@ -53,7 +61,7 @@ export async function keepUploads(
 
 	if (uploads.size === 0) return uploads
 
-	const held = await readHeld()
+	const held = new Set(await readHeld())
 
 	const added = [...uploads].filter((key) => !held.has(savedKey(key)))
 
@@ -65,11 +73,22 @@ export async function keepUploads(
 }
 
 /**
- * Refuses a write whose photos, by their saved keys, are neither held already
- * nor kept for it: one is gone since the draft was opened.
+ * Checks the saved keys that the user's data would hold after a write against
+ * those from before it. Refuses a photo that is neither held already nor kept
+ * for the write: it is gone since the draft was opened. Refuses a write that
+ * adds photos past {@link MAX_KEPT_PHOTOS}.
  */
-export function checkKept(photos: Iterable<string>, held: Set<string>, kept: Set<string>): void {
-	for (const photo of photos) if (!held.has(photo) && !kept.has(photo)) throw photoMissing()
+export function checkPhotos(before: string[], after: string[], kept: Set<string>): void {
+	const held = new Set(before)
+
+	if (after.some((photo) => !held.has(photo) && !kept.has(photo))) throw photoMissing()
+
+	if (after.length > MAX_KEPT_PHOTOS && after.length > before.length) {
+		throw new DataError(
+			'too-many-photos',
+			`You can keep up to ${MAX_KEPT_PHOTOS.toLocaleString('en-US')} photos`,
+		)
+	}
 }
 
 /**
@@ -78,10 +97,12 @@ export function checkKept(photos: Iterable<string>, held: Set<string>, kept: Set
  */
 export async function deleteUnused(
 	userId: string,
-	before: Set<string>,
-	after: Set<string>,
+	before: string[],
+	after: string[],
 ): Promise<void> {
-	const unused = [...before].filter((key) => !after.has(key))
+	const held = new Set(after)
+
+	const unused = [...new Set(before)].filter((key) => !held.has(key))
 
 	if (unused.length === 0) return
 

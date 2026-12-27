@@ -1,10 +1,13 @@
+import { sql } from 'saga'
 import { dockerAvailable } from 'vali/containers'
 import {
 	changeDocument,
 	changeDocuments,
 	deleteDocuments,
+	MAX_DOCUMENT_BYTES,
 	readDocument,
 } from '../../handlers/documents.ts'
+import { db } from '../../lib/db.ts'
 import { setupTestDb } from '../test-db.ts'
 
 const USER = '00000000-0000-4000-8000-000000000001'
@@ -87,6 +90,37 @@ describe.skipIf(!dockerAvailable)('documents', () => {
 		expect(await readDocument(user, 'places')).toHaveLength(10)
 
 		expect(await readDocument(user, 'trips')).toHaveLength(10)
+	})
+
+	it('refuses a document past the limit, and writes none of the change', async () => {
+		// The two quotes of the JSON string count too, and each é is two bytes.
+		const full = 'é'.repeat((MAX_DOCUMENT_BYTES - 2) / 2)
+
+		await changeDocument(USER, 'places', () => ({ result: null, value: full }))
+
+		await expect(
+			changeDocuments(USER, ['trips', 'places'], () => ({
+				result: null,
+				values: [[], `${full}x`],
+			})),
+		).rejects.toMatchObject({ status: 409, code: 'too-much-data' })
+
+		expect(await readDocument(USER, 'places')).toBe(full)
+
+		expect(await readDocument(USER, 'trips')).toBeUndefined()
+	})
+
+	it('lets a document already past the limit shrink', async () => {
+		await db.exec(sql`
+			INSERT INTO documents (user_id, name, value)
+			VALUES (${USER}, 'places', to_jsonb(repeat('x', ${MAX_DOCUMENT_BYTES + 10}::int)))
+		`)
+
+		const smaller = 'x'.repeat(MAX_DOCUMENT_BYTES + 5)
+
+		await changeDocument(USER, 'places', () => ({ result: null, value: smaller }))
+
+		expect(await readDocument(USER, 'places')).toBe(smaller)
 	})
 
 	it("deletes every document of the user and no one else's", async () => {

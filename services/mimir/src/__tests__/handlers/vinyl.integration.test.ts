@@ -12,6 +12,7 @@ import {
 	exportRecords,
 	listFolders,
 	listRecords,
+	MAX_VINYL_BYTES,
 	moveRecords,
 	orderFolders,
 	readRecord,
@@ -134,6 +135,28 @@ describe.skipIf(!dockerAvailable)('vinyl', () => {
 			expect(adds.find((add) => add.status === 'rejected')?.reason).toMatchObject({
 				code: 'too-many-records',
 			})
+		})
+
+		it('refuses a write that leaves the collection past its size', async () => {
+			const { id } = await addRecord(USER, draft)
+
+			await db.exec(sql`
+				INSERT INTO vinyl_records (user_id, value)
+				VALUES (${USER}, jsonb_build_object('notes', repeat('x', ${MAX_VINYL_BYTES - 500}::int)))
+			`)
+
+			await expect(addRecord(USER, { ...draft, notes: 'n'.repeat(500) })).rejects.toMatchObject({
+				status: 409,
+				code: 'too-much-data',
+			})
+
+			await expect(
+				updateRecord(USER, id, { ...draft, notes: 'n'.repeat(500) }),
+			).rejects.toMatchObject({ code: 'too-much-data' })
+
+			expect(await listRecords(USER)).toEqual([
+				expect.not.objectContaining({ notes: expect.anything() }),
+			])
 		})
 
 		it('leaves out a row it cannot read, and keeps it', async () => {

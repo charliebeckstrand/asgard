@@ -1,5 +1,6 @@
 import { type Queryable, sql } from 'saga'
 import { db } from '../lib/db.ts'
+import { tooMuchData } from '../lib/errors.ts'
 
 /**
  * Each user has one JSON document for each name, a row of `documents`.
@@ -11,6 +12,12 @@ import { db } from '../lib/db.ts'
  */
 
 export type DocumentName = 'places' | 'trips' | 'predictions' | 'numbers'
+
+/**
+ * The most bytes of JSON one document may take. A read or a write holds the
+ * whole document in memory, so without this one user could run Mimir out of it.
+ */
+export const MAX_DOCUMENT_BYTES = 5_000_000
 
 /**
  * What a change gives back: the result for the caller, and the new document.
@@ -35,6 +42,20 @@ export async function readDocument(
 }
 
 /**
+ * Refuses a document past {@link MAX_DOCUMENT_BYTES}. A write that doesn't grow
+ * the stored one passes, so a user over the limit can still delete.
+ */
+function checkSize(json: string, stored: unknown): void {
+	const size = Buffer.byteLength(json)
+
+	if (size <= MAX_DOCUMENT_BYTES) return
+
+	if (stored !== undefined && size <= Buffer.byteLength(JSON.stringify(stored))) return
+
+	throw tooMuchData()
+}
+
+/**
  * Reads one document, gives it to `change`, and writes the value `change` gives
  * back, in one transaction.
  */
@@ -53,7 +74,8 @@ export function changeDocument<T>(
 /**
  * Like {@link changeDocument}, for a change that reads and writes several
  * documents together. `change` gets them in the order of `names`, and gives
- * back each one's new value in that order, `undefined` to leave it.
+ * back each one's new value in that order, `undefined` to leave it. A document
+ * that would grow past {@link MAX_DOCUMENT_BYTES} refuses the whole change.
  *
  * An advisory lock holds each document rather than a row lock, because the
  * first write of a document has no row to lock. The locks are taken in name
@@ -82,9 +104,13 @@ export function changeDocuments<T>(
 
 			if (value === undefined) continue
 
+			const json = JSON.stringify(value)
+
+			checkSize(json, documents[index])
+
 			await tx.exec(sql`
 				INSERT INTO documents (user_id, name, value)
-				VALUES (${userId}, ${name}, ${sql.json(value)}::jsonb)
+				VALUES (${userId}, ${name}, ${json}::jsonb)
 				ON CONFLICT (user_id, name) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
 			`)
 		}

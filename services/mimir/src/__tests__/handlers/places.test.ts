@@ -9,6 +9,7 @@ vi.mock('../../lib/storage.ts', async (importOriginal) => ({
 	...(await import('./storage-mock.ts')),
 }))
 
+import { MAX_KEPT_PHOTOS } from '../../handlers/photos.ts'
 import {
 	addPlace,
 	listPlaces,
@@ -218,6 +219,25 @@ describe('places', () => {
 		expect((await listPlaces(USER))[0]?.visits[0]?.photos).toEqual([read('a')])
 
 		expect(deletePhotos).not.toHaveBeenCalled()
+	})
+
+	it('stops at the most photos a user keeps, each counted as often as it is held', async () => {
+		const place = await addPlace(USER, withPhotos(photo('a')))
+
+		const [stored] = documents.get(`${USER}:places`) as [{ visits: { photos: string[] }[] }]
+
+		for (const visit of stored.visits) visit.photos = Array(MAX_KEPT_PHOTOS).fill(saved('a'))
+
+		await expect(addPlace(USER, withPhotos(saved('a')))).rejects.toMatchObject({
+			status: 409,
+			code: 'too-many-photos',
+		})
+
+		await expect(addPlace(USER, draft)).resolves.toMatchObject(draft)
+
+		expect(await updatePlace(USER, place.id, withPhotos(saved('a')))).toMatchObject({
+			visits: [{ photos: [read('a')] }],
+		})
 	})
 
 	it("refuses another user's photo", async () => {

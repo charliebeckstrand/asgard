@@ -37,7 +37,7 @@ const addPlaceRoute = createRoute({
 		401: errorResponse('Not signed in'),
 		403: errorResponse('No user role, or email not verified'),
 		409: errorResponse(
-			`Already keeping ${MAX_PLACES} places (\`too-many-places\`), or a photo is no longer available (\`photo-missing\`)`,
+			`Already keeping ${MAX_PLACES} places (\`too-many-places\`), no room is left for it (\`too-many-photos\`, \`too-much-data\`), or a photo is no longer available (\`photo-missing\`)`,
 		),
 	},
 })
@@ -59,7 +59,9 @@ const updatePlaceRoute = createRoute({
 		401: errorResponse('Not signed in'),
 		403: errorResponse('No user role, or email not verified'),
 		404: errorResponse('No place with that id (`place-not-found`)'),
-		409: errorResponse('A photo is no longer available (`photo-missing`)'),
+		409: errorResponse(
+			'A photo is no longer available (`photo-missing`), or no room is left for it (`too-many-photos`, `too-much-data`)',
+		),
 	},
 })
 
