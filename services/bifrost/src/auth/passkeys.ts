@@ -77,36 +77,22 @@ export async function registerPasskey(
 	})
 }
 
-/** Starts a passkey sign-in. The browser offers every passkey it holds for the domain. */
-export async function createSignInOptions(): Promise<PublicKeyCredentialRequestOptionsJSON> {
-	const { PASSKEY_DOMAIN } = environment()
-
-	const options = await generateAuthenticationOptions({
-		rpID: PASSKEY_DOMAIN,
-		userVerification: 'required',
-	})
-
-	await passkeyRepository.createChallenge(options.challenge, null, expiresIn(CHALLENGE_TTL_SECONDS))
-
-	return options
-}
-
 /**
- * Starts the passkey step of a sign-in that passed its password. Unlike
- * {@link createSignInOptions}, it names the user's passkeys, so the browser asks
- * only for those.
+ * Starts a passkey check. The browser offers every passkey it holds for the
+ * domain, which is a sign-in, or only those of `userId`, for someone already
+ * signed in.
  */
-export async function createSecondFactorOptions(
-	userId: string,
+export async function createAuthenticationOptions(
+	userId?: string,
 ): Promise<PublicKeyCredentialRequestOptionsJSON> {
 	const { PASSKEY_DOMAIN } = environment()
 
-	const existing = await passkeyRepository.getPasskeys(userId)
+	const existing = userId ? await passkeyRepository.getPasskeys(userId) : undefined
 
 	const options = await generateAuthenticationOptions({
 		rpID: PASSKEY_DOMAIN,
 		userVerification: 'required',
-		allowCredentials: existing.map(({ id, transports }) => ({ id, transports })),
+		allowCredentials: existing?.map(({ id, transports }) => ({ id, transports })),
 	})
 
 	await passkeyRepository.createChallenge(options.challenge, null, expiresIn(CHALLENGE_TTL_SECONDS))

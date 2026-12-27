@@ -12,7 +12,7 @@ vi.mock('../../lib/db.js', () => import('../db-mock.js'))
 
 import { createBifrostApp } from '../../app.js'
 import * as auth from '../../auth/index.js'
-import { sessionRepository } from '../../lib/repositories.js'
+import { activityRepository, sessionRepository } from '../../lib/repositories.js'
 import type { Activity } from '../../lib/schemas.js'
 import { makeSession, makeUser, ORIGIN, USER_ID } from '../fixtures.js'
 
@@ -27,8 +27,6 @@ describe('Session routes', () => {
 		vi.resetAllMocks()
 
 		vi.mocked(auth.findSession).mockResolvedValue(session)
-
-		vi.mocked(auth.recordActivity).mockResolvedValue()
 	})
 
 	describe('GET /auth/session', () => {
@@ -115,7 +113,7 @@ describe('Session routes', () => {
 				except: session.id,
 			})
 
-			expect(auth.recordActivity).toHaveBeenCalledWith(
+			expect(activityRepository.record).toHaveBeenCalledWith(
 				expect.objectContaining({ userId: USER_ID, action: 'signed_out_elsewhere' }),
 			)
 		})
@@ -177,7 +175,7 @@ describe('Session routes', () => {
 				created_at: '2026-09-27T00:00:00.000Z',
 			}
 
-			vi.mocked(auth.getActivity).mockResolvedValueOnce([entry])
+			vi.mocked(activityRepository.listActivity).mockResolvedValueOnce([entry])
 
 			const res = await app.request('/auth/activity', { headers: cookie })
 
@@ -185,7 +183,7 @@ describe('Session routes', () => {
 
 			expect(await res.json()).toEqual({ data: [entry], total: 1 })
 
-			expect(auth.getActivity).toHaveBeenCalledWith(USER_ID)
+			expect(activityRepository.listActivity).toHaveBeenCalledWith(USER_ID, 50)
 
 			expect(res.headers.get('cache-control')).toBe('private, no-store')
 		})
@@ -195,7 +193,7 @@ describe('Session routes', () => {
 
 			expect(res.status).toBe(401)
 
-			expect(auth.getActivity).not.toHaveBeenCalled()
+			expect(activityRepository.listActivity).not.toHaveBeenCalled()
 		})
 	})
 })

@@ -339,7 +339,7 @@ export const accountRoutes = createRouter<SessionEnv>()
 
 		if (!user) throw new AuthError('not_authenticated', 'Not authenticated')
 
-		await record(c, { userId: user.id, actorId: user.id, action: 'email_changed' })
+		await record(c, user.id, 'email_changed')
 
 		return c.json(user, 200)
 	})

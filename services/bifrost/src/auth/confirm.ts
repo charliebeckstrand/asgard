@@ -10,10 +10,6 @@ import { checkTry } from './tries.js'
 
 export type SignInProof = { password: string } | { passkey: AuthenticationResponseJSON }
 
-async function getHash({ user }: Session): Promise<string | null> {
-	return (await userRepository.getCredentialsByEmail(user.email))?.hashed_password ?? null
-}
-
 /**
  * Checks the password or a passkey of the session's user, and marks the session
  * as confirmed, so it may make the changes that need a recent sign-in. It never
@@ -110,7 +106,9 @@ const wrongPassword = () => new AuthError('password_rejected', 'That password is
 /** Returns the hash that `password` matches, or refuses it. */
 async function checkPassword(session: Session, password: string, ip: string): Promise<string> {
 	const check = async () => {
-		const hash = await getHash(session)
+		const creds = await userRepository.getCredentialsByEmail(session.user.email)
+
+		const hash = creds?.hashed_password
 
 		return hash && (await verify(hash, password)) ? hash : null
 	}

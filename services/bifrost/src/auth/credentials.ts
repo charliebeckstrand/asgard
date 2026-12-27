@@ -4,7 +4,7 @@ import { reportEvent } from 'vidar/client'
 import { isBreachedPassword } from '../lib/breached-passwords.js'
 import { userRepository } from '../lib/repositories.js'
 import { normalizeEmail } from '../lib/schemas.js'
-import { turnstile } from '../lib/turnstile.js'
+import { turnstileSiteKey, verifyTurnstile } from '../lib/turnstile.js'
 import { AuthError } from './errors.js'
 import { expiresIn, hashToken, randomToken } from './sessions.js'
 
@@ -125,16 +125,9 @@ export async function hashNewPassword(password: string): Promise<string> {
 	return hash(password)
 }
 
-/** The key that the sign-up page shows Turnstile with, or null when sign-up has no check. */
-export function turnstileSiteKey(): string | null {
-	return turnstile()?.siteKey ?? null
-}
-
 /** Refuses a sign-up without a valid Turnstile token, when Turnstile is on. */
 export async function checkTurnstile(token: string | undefined, ip?: string): Promise<void> {
-	const check = turnstile()
-
-	if (check && !(token && (await check.verify(token, ip)))) {
+	if (turnstileSiteKey() && !(token && (await verifyTurnstile(token, ip)))) {
 		throw new AuthError('turnstile_failed', 'We could not confirm that you are human. Try again.')
 	}
 }

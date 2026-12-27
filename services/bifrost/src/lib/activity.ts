@@ -1,21 +1,33 @@
 import { getIpAddress } from 'grid/middleware'
 import type { Context } from 'hono'
-import { recordActivity, sendSecurityNotice } from '../auth/index.js'
-import type { ActivityEntry } from './activity-repository.js'
+import { sendSecurityNotice } from '../auth/index.js'
 import { appOrigin } from './app-origin.js'
 import { logger } from './log.js'
-import type { ActivityAction } from './schemas.js'
+import { activityRepository } from './repositories.js'
+import type { Activity, ActivityAction } from './schemas.js'
+
+const RECENT_ACTIVITY_LIMIT = 50
+
+/** The user's latest activity, newest first. */
+export function getRecentActivity(userId: string): Promise<Activity[]> {
+	return activityRepository.listActivity(userId, RECENT_ACTIVITY_LIMIT)
+}
 
 /**
- * Records that `action` happened to an account, with the request's IP. The
- * action already happened, so a failure to record it is logged and never fails
- * the request.
+ * Records that `action` happened to the account of `userId`, with the request's
+ * IP. The user did it, unless `actorId` names someone else. The action already
+ * happened, so a failure to record it is logged and never fails the request.
  */
-export async function record(c: Context, entry: Omit<ActivityEntry, 'ip'>): Promise<void> {
+export async function record(
+	c: Context,
+	userId: string,
+	action: ActivityAction,
+	{ actorId = userId, detail }: { actorId?: string; detail?: string } = {},
+): Promise<void> {
 	try {
-		await recordActivity({ ...entry, ip: getIpAddress(c) })
+		await activityRepository.record({ userId, actorId, action, detail, ip: getIpAddress(c) })
 	} catch (err) {
-		logger().error({ err, action: entry.action }, 'failed to record activity')
+		logger().error({ err, action }, 'failed to record activity')
 	}
 }
 
@@ -32,7 +44,7 @@ export async function recordChange(
 	notice: string,
 	detail?: string,
 ): Promise<void> {
-	await record(c, { userId, actorId: userId, action, detail })
+	await record(c, userId, action, { detail })
 
 	sendSecurityNotice(userId, notice, appOrigin(c)).catch((err: unknown) => {
 		logger().error({ err }, 'failed to send a security notice')
