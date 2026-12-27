@@ -30,6 +30,8 @@ const listUsersRoute = createRoute({
 	summary: 'List all users',
 	responses: {
 		200: jsonResponse(UserListSchema, 'List of users'),
+		401: errorResponse('Not authenticated'),
+		403: errorResponse('Not an admin, or second step needed'),
 	},
 })
 
@@ -43,6 +45,8 @@ const getUserRoute = createRoute({
 	},
 	responses: {
 		200: jsonResponse(UserSchema, 'User found'),
+		401: errorResponse('Not authenticated'),
+		403: errorResponse('Not an admin, or second step needed'),
 		404: errorResponse('User not found'),
 	},
 })
@@ -58,6 +62,8 @@ const userActivityRoute = createRoute({
 	},
 	responses: {
 		200: jsonResponse(ActivityListSchema, 'Recent activity'),
+		401: errorResponse('Not authenticated'),
+		403: errorResponse('Not an admin, or second step needed'),
 	},
 })
 
@@ -74,7 +80,8 @@ const updateUserRoute = createRoute({
 	responses: {
 		200: jsonResponse(UserSchema, 'User updated'),
 		400: errorResponse('Validation error'),
-		403: errorResponse('Admin accounts cannot be changed'),
+		401: errorResponse('Not authenticated'),
+		403: errorResponse('Not an admin, second step needed, or an admin account'),
 		404: errorResponse('User not found'),
 	},
 })

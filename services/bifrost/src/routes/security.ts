@@ -33,6 +33,8 @@ const listThreatsRoute = createRoute({
 	},
 	responses: {
 		200: jsonResponse(ThreatListSchema, 'Threats'),
+		401: errorResponse('Not authenticated'),
+		403: errorResponse('Not an admin, or second step needed'),
 		503: unavailable,
 	},
 })
@@ -48,6 +50,8 @@ const resolveThreatRoute = createRoute({
 	},
 	responses: {
 		200: jsonResponse(ThreatSchema, 'Threat updated'),
+		401: errorResponse('Not authenticated'),
+		403: errorResponse('Not an admin, or second step needed'),
 		404: errorResponse('Threat not found'),
 		503: unavailable,
 	},
@@ -60,6 +64,8 @@ const listBansRoute = createRoute({
 	summary: 'List the bans in force',
 	responses: {
 		200: jsonResponse(BanListSchema, 'Bans'),
+		401: errorResponse('Not authenticated'),
+		403: errorResponse('Not an admin, or second step needed'),
 		503: unavailable,
 	},
 })
@@ -74,6 +80,8 @@ const removeBanRoute = createRoute({
 	},
 	responses: {
 		204: { description: 'Ban lifted' },
+		401: errorResponse('Not authenticated'),
+		403: errorResponse('Not an admin, or second step needed'),
 		404: errorResponse('Address not banned'),
 		503: unavailable,
 	},

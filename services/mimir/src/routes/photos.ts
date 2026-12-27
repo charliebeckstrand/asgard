@@ -20,6 +20,8 @@ const createUploadRoute = createRoute({
 		400: errorResponse('Not a JPEG, PNG or WebP, or larger than 15 MB'),
 		401: errorResponse('Not signed in'),
 		403: errorResponse('No user role, or email not verified'),
+		429: errorResponse('Too many uploads today'),
+		503: errorResponse('Photos are unavailable'),
 	},
 })
 
