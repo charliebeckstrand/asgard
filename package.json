@@ -6,8 +6,9 @@
 		"node": ">=26.15.0"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "^2.6.10",
+		"@biomejs/biome": "^2.6.12",
 		"@vitest/coverage-v8": "^5.1.2",
+		"hlidskjalf": "^0.4.5",
 		"knip": "^6.55.0",
 		"lefthook": "^2.3.2",
 		"tsup": "^9.0.0",
@@ -30,8 +31,5 @@
 		"format": "biome format --write packages/ services/",
 		"env:init": "pnpm --filter grid run sync-env",
 		"env:rotate": "pnpm --filter grid run sync-env --rotate"
-	},
-	"dependencies": {
-		"hlidskjalf": "^0.4.5"
 	}
 }

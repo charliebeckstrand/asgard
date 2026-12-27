@@ -2,8 +2,7 @@ import type { Context, Env } from 'hono'
 import { errorBody } from './error-handler.js'
 
 type ValidationResult =
-	| { success: true }
-	| { success: false; error: { issues: Array<{ message: string }> } }
+	{ success: true } | { success: false; error: { issues: Array<{ message: string }> } }
 
 export function validationHook<E extends Env>(
 	result: ValidationResult,

@@ -5,9 +5,6 @@
         "//#env:init": {
             "cache": false
         },
-        "env:init": {
-            "cache": false
-        },
         "build": {
             "dependsOn": ["^build"],
             "inputs": [
@@ -19,12 +16,12 @@
             "outputs": ["dist/**"]
         },
         "dev": {
-            "dependsOn": ["^build", "env:init"],
+            "dependsOn": ["^build", "//#env:init"],
             "cache": false,
             "persistent": true
         },
         "db:migrate": {
-            "dependsOn": ["^build", "env:init"],
+            "dependsOn": ["^build", "//#env:init"],
             "cache": false
         },
         "lint": {

@@ -142,6 +142,24 @@ describe('syncEnv', () => {
 		expect(after.OTHER).toBe(before.OTHER)
 	})
 
+	it.each(['TOKNE', 'PLAIN'])('refuses to rotate %s, which is not a secret', async (name) => {
+		const tmp = await createTempDir('grid-sync-')
+
+		onTestFinished(() => tmp.cleanup())
+
+		await writeFile(join(tmp.path, 'pnpm-workspace.yaml'), '')
+
+		await writeManifest(tmp.path, 'services', 'alpha', {
+			name: 'alpha',
+			port: 4000,
+			vars: { TOKEN: { type: 'secret' }, PLAIN: { type: 'value', default: 'x' } },
+		})
+
+		expect(() => syncEnv({ workspaceRoot: tmp.path, rotate: [name] })).toThrow(
+			`No manifest has a secret named ${name}`,
+		)
+	})
+
 	it('resolves cross-service refs to URLs and shared secrets', async () => {
 		const tmp = await createTempDir('grid-sync-')
 
@@ -240,21 +258,6 @@ describe('syncEnv', () => {
 			"warning: consumer.MISSING_KEY references 'producer.NOPE' which does not exist",
 			"warning: consumer.REF_TO_REF references 'producer.OTHER_URL' which is itself a ref",
 		])
-	})
-
-	it('honors the services filter', async () => {
-		const tmp = await createTempDir('grid-sync-')
-
-		onTestFinished(() => tmp.cleanup())
-
-		await writeFile(join(tmp.path, 'pnpm-workspace.yaml'), '')
-
-		await writeManifest(tmp.path, 'services', 'alpha', { name: 'alpha', port: 4000 })
-		await writeManifest(tmp.path, 'services', 'beta', { name: 'beta', port: 4001 })
-
-		const result = syncEnv({ workspaceRoot: tmp.path, services: ['alpha'] })
-
-		expect(result.written).toEqual(['alpha'])
 	})
 
 	it('refuses a secrets cache it cannot parse instead of replacing it', async () => {

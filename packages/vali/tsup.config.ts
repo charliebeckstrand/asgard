@@ -1,16 +1,11 @@
-import { defineConfig } from 'tsup'
+import base from '../../tsup.config.js'
 
-export default defineConfig({
+export default {
+	...base,
 	entry: {
 		fixtures: 'src/fixtures.ts',
 		containers: 'src/containers.ts',
 		config: 'src/config.ts',
 		env: 'src/env.ts',
 	},
-	format: ['esm'],
-	target: 'node26',
-	outDir: 'dist',
-	clean: true,
-	sourcemap: true,
-	splitting: false,
-})
+}
