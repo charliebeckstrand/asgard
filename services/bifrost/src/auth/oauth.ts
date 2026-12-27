@@ -351,7 +351,3 @@ export async function unlinkIdentity(userId: string, provider: OAuthProvider): P
 		)
 	}
 }
-
-export function deleteExpiredOAuthStates(): Promise<number> {
-	return oauthRepository.deleteExpiredStates()
-}

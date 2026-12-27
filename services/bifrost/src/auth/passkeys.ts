@@ -201,7 +201,3 @@ export async function deletePasskey(userId: string, id: string): Promise<void> {
 		)
 	}
 }
-
-export function deleteExpiredChallenges(): Promise<number> {
-	return passkeyRepository.deleteExpiredChallenges()
-}

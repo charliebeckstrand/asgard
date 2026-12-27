@@ -2,25 +2,19 @@ import { serve } from '@hono/node-server'
 import { setupLifecycle } from 'grid/server-lifecycle'
 import { configure as configureVidar } from 'vidar/client'
 import { createBifrostApp } from './app.js'
-import {
-	checkMfaKey,
-	deleteExpiredChallenges,
-	deleteExpiredDevices,
-	deleteExpiredEmailChanges,
-	deleteExpiredEmailCodes,
-	deleteExpiredEmailReversals,
-	deleteExpiredEmailTokens,
-	deleteExpiredOAuthStates,
-	deleteExpiredSessions,
-	deleteOldActivity,
-	deleteOldSentEmails,
-	deleteOldSignUps,
-	deleteStaleFailedLogins,
-	deleteStaleFailedSteps,
-} from './auth/index.js'
+import { checkMfaKey } from './auth/index.js'
 import { db } from './lib/db.js'
 import { environment } from './lib/env.js'
 import { logger } from './lib/log.js'
+import {
+	activityRepository,
+	emailTokenRepository,
+	mfaRepository,
+	oauthRepository,
+	passkeyRepository,
+	sessionRepository,
+	userRepository,
+} from './lib/repositories.js'
 
 const env = environment()
 
@@ -53,20 +47,25 @@ const app = createBifrostApp()
 
 const SWEEP_INTERVAL_MS = 3_600_000 // 1 hour
 
+/** How long wrong passwords and wrong second steps are remembered. */
+const FAILED_TRY_TTL_SECONDS = 24 * 60 * 60
+
+const ACTIVITY_RETENTION_DAYS = 90
+
 const sweeps = {
-	sessions: deleteExpiredSessions,
-	challenges: deleteExpiredChallenges,
-	'OAuth states': deleteExpiredOAuthStates,
-	'failed logins': deleteStaleFailedLogins,
-	'known browsers': deleteExpiredDevices,
-	'sign-up counts': deleteOldSignUps,
-	'failed second steps': deleteStaleFailedSteps,
-	'email links': deleteExpiredEmailTokens,
-	'email codes': deleteExpiredEmailCodes,
-	'email changes': deleteExpiredEmailChanges,
-	'email change undo links': deleteExpiredEmailReversals,
-	'email counts': deleteOldSentEmails,
-	activity: deleteOldActivity,
+	sessions: sessionRepository.deleteExpiredSessions,
+	challenges: passkeyRepository.deleteExpiredChallenges,
+	'OAuth states': oauthRepository.deleteExpiredStates,
+	'failed logins': () => userRepository.deleteStaleFailedLogins(FAILED_TRY_TTL_SECONDS),
+	'known browsers': userRepository.deleteExpiredDevices,
+	'sign-up counts': userRepository.deleteOldSignUps,
+	'failed second steps': () => mfaRepository.deleteStaleFailedSteps(FAILED_TRY_TTL_SECONDS),
+	'email links': emailTokenRepository.deleteExpiredTokens,
+	'email codes': emailTokenRepository.deleteExpiredCodes,
+	'email changes': emailTokenRepository.deleteExpiredEmailChanges,
+	'email change undo links': emailTokenRepository.deleteExpiredEmailReversals,
+	'email counts': emailTokenRepository.deleteOldSentEmails,
+	activity: () => activityRepository.deleteOldActivity(ACTIVITY_RETENTION_DAYS),
 }
 
 /** Deletes what has expired, each table on its own, so one failure doesn't hide the others. */

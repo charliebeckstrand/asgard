@@ -484,23 +484,3 @@ function codeRejected(): AuthError {
 		'That code is not correct, or it has expired. Check it, or ask for a new one',
 	)
 }
-
-export function deleteExpiredEmailReversals(): Promise<number> {
-	return emailTokenRepository.deleteExpiredEmailReversals()
-}
-
-export function deleteExpiredEmailChanges(): Promise<number> {
-	return emailTokenRepository.deleteExpiredEmailChanges()
-}
-
-export function deleteExpiredEmailCodes(): Promise<number> {
-	return emailTokenRepository.deleteExpiredCodes()
-}
-
-export function deleteExpiredEmailTokens(): Promise<number> {
-	return emailTokenRepository.deleteExpiredTokens()
-}
-
-export function deleteOldSentEmails(): Promise<number> {
-	return emailTokenRepository.deleteOldSentEmails()
-}

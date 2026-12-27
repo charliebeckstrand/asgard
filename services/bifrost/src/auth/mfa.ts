@@ -24,9 +24,6 @@ export const MAX_FAILED_STEPS = 5
 /** How long a second step waits after the last one, past `MAX_FAILED_STEPS` for the user. */
 export const FAILED_STEP_WAIT_SECONDS = 15 * 60
 
-/** How long a user's wrong second steps are remembered. */
-const FAILED_STEP_TTL_SECONDS = 24 * 60 * 60
-
 export const RECOVERY_CODE_COUNT = 10
 
 export type SecondFactorMethod = 'email' | 'passkey' | 'totp' | 'recovery_code'
@@ -185,10 +182,6 @@ export async function deleteTotp(userId: string): Promise<void> {
 	if (result === 'not_found') {
 		throw new AuthError('totp_not_found', 'No authenticator app is set up')
 	}
-}
-
-export function deleteStaleFailedSteps(): Promise<number> {
-	return mfaRepository.deleteStaleFailedSteps(FAILED_STEP_TTL_SECONDS)
 }
 
 const RECOVERY_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'
