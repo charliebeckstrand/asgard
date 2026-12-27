@@ -105,5 +105,6 @@ mimirRoutes.all('/trips/*', forward)
 mimirRoutes.all('/photos/*', forward)
 mimirRoutes.all('/predictions/*', forward)
 mimirRoutes.all('/games/*', forward)
+mimirRoutes.all('/vinyl/*', forward)
 
 export { mimirRoutes }

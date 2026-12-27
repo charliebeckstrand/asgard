@@ -1,48 +1,17 @@
-import { resolve } from 'node:path'
-import { migrate, sql } from 'saga'
-import { dockerAvailable, type StartedPostgreSqlContainer, startPostgres } from 'vali/containers'
-import { stubServiceEnv } from 'vali/env'
+import { dockerAvailable } from 'vali/containers'
 import {
 	changeDocument,
 	changeDocuments,
 	deleteDocuments,
 	readDocument,
 } from '../../handlers/documents.ts'
-import { db } from '../../lib/db.ts'
-
-const migrationsDir = resolve(import.meta.dirname, '../../../migrations')
+import { setupTestDb } from '../test-db.ts'
 
 const USER = '00000000-0000-4000-8000-000000000001'
 
+setupTestDb()
+
 describe.skipIf(!dockerAvailable)('documents', () => {
-	let container: StartedPostgreSqlContainer | undefined
-
-	// The handlers' own `db` reads the address on its first query.
-	beforeAll(async () => {
-		container = await startPostgres()
-
-		const url = container.getConnectionUri()
-
-		stubServiceEnv({
-			DATABASE_URL: url,
-			MIMIR_API_KEY: 'test-mimir-api-key-that-is-at-least-32-chars',
-		})
-
-		await migrate({ url }, migrationsDir)
-	}, 60_000)
-
-	afterAll(async () => {
-		await db.close()
-
-		vi.unstubAllEnvs()
-
-		await container?.stop()
-	})
-
-	beforeEach(async () => {
-		await db.exec(sql`TRUNCATE documents`)
-	})
-
 	it('reads a document that does not exist as undefined', async () => {
 		expect(await readDocument(USER, 'trips')).toBeUndefined()
 	})

@@ -1,0 +1,341 @@
+vi.mock('../../lib/storage.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('../../lib/storage.ts')>()),
+	...(await import('./storage-mock.ts')),
+}))
+
+import { sql } from 'saga'
+import { dockerAvailable } from 'vali/containers'
+import {
+	addFolder,
+	addRecord,
+	deleteVinyl,
+	exportRecords,
+	listFolders,
+	listRecords,
+	moveRecords,
+	orderFolders,
+	readRecord,
+	removeFolder,
+	removeRecords,
+	renameFolder,
+	updateRecord,
+} from '../../handlers/vinyl.ts'
+import { db } from '../../lib/db.ts'
+import { MAX_FOLDERS, MAX_RECORDS, type VinylDraft } from '../../lib/schemas.ts'
+import { setupTestDb } from '../test-db.ts'
+import { photo, read, saved, USER } from './photo-keys.ts'
+import { deletePhotos, keepPhoto } from './storage-mock.ts'
+
+const OTHER_USER = '00000000-0000-4000-8000-000000000002'
+
+const NOWHERE = '00000000-0000-4000-8000-00000000dead'
+
+const draft: VinylDraft = {
+	title: 'Rumours',
+	artist: 'Fleetwood Mac',
+	year: 1977,
+	genres: ['rock'],
+	tracks: [{ position: 'A1', title: 'Second Hand News', seconds: 163 }],
+	rating: 0,
+	photos: [],
+}
+
+const { tracks: _tracks, ...summary } = draft
+
+setupTestDb()
+
+/** The title and the folder of each record, newest added first. */
+async function shelves() {
+	return (await listRecords(USER)).map(({ title, folderId }) => ({ title, folderId }))
+}
+
+describe.skipIf(!dockerAvailable)('vinyl', () => {
+	beforeEach(() => {
+		vi.clearAllMocks()
+	})
+
+	describe('records', () => {
+		it('adds a record, and lists it without its tracks', async () => {
+			const record = await addRecord(USER, draft)
+
+			expect(record).toEqual({
+				...draft,
+				id: expect.any(String),
+				createdAt: expect.any(String),
+			})
+
+			expect(await listRecords(USER)).toEqual([
+				{ ...summary, id: record.id, createdAt: record.createdAt },
+			])
+
+			expect(await readRecord(USER, record.id)).toEqual(record)
+
+			expect(await exportRecords(USER)).toEqual([record])
+		})
+
+		it('lists the newest added first', async () => {
+			await addRecord(USER, draft)
+
+			await addRecord(USER, { ...draft, title: 'Tusk' })
+
+			expect((await listRecords(USER)).map((record) => record.title)).toEqual(['Tusk', 'Rumours'])
+		})
+
+		it('keeps each user apart', async () => {
+			const { id } = await addRecord(USER, draft)
+
+			expect(await listRecords(OTHER_USER)).toEqual([])
+
+			await expect(readRecord(OTHER_USER, id)).rejects.toMatchObject({ code: 'record-not-found' })
+
+			await expect(updateRecord(OTHER_USER, id, draft)).rejects.toMatchObject({
+				code: 'record-not-found',
+			})
+
+			await removeRecords(OTHER_USER, [id])
+
+			expect(await listRecords(USER)).toHaveLength(1)
+		})
+
+		it('replaces a record, keeping its id, its folder and when it was added', async () => {
+			const folder = await addFolder(USER, { name: 'Seventies' })
+
+			const record = await addRecord(USER, { ...draft, folderId: folder.id })
+
+			const updated = await updateRecord(USER, record.id, { ...draft, rating: 4.5 })
+
+			expect(updated).toEqual({ ...record, rating: 4.5 })
+
+			expect(await readRecord(USER, record.id)).toEqual(updated)
+		})
+
+		it('removes records together, and leaves out an id that names none', async () => {
+			const ids: string[] = []
+
+			for (const title of ['Rumours', 'Tusk', 'Mirage']) {
+				ids.push((await addRecord(USER, { ...draft, title })).id)
+			}
+
+			await removeRecords(USER, [...ids.slice(0, 2), NOWHERE])
+
+			expect((await listRecords(USER)).map((record) => record.title)).toEqual(['Mirage'])
+		})
+
+		it(`stops at ${MAX_RECORDS} records`, async () => {
+			await db.exec(sql`
+				INSERT INTO vinyl_records (user_id, value)
+				SELECT ${USER}, '{}'::jsonb FROM generate_series(1, ${MAX_RECORDS - 1}::int)
+			`)
+
+			const adds = await Promise.allSettled([addRecord(USER, draft), addRecord(USER, draft)])
+
+			expect(adds.map((add) => add.status).sort()).toEqual(['fulfilled', 'rejected'])
+
+			expect(adds.find((add) => add.status === 'rejected')?.reason).toMatchObject({
+				code: 'too-many-records',
+			})
+		})
+
+		it('leaves out a row it cannot read, and keeps it', async () => {
+			await db.exec(sql`
+				INSERT INTO vinyl_records (user_id, value) VALUES (${USER}, '{"title": "No artist"}'::jsonb)
+			`)
+
+			const record = await addRecord(USER, draft)
+
+			expect((await listRecords(USER)).map(({ id }) => id)).toEqual([record.id])
+
+			expect(await db.val(sql`SELECT count(*)::int FROM vinyl_records`)).toBe(2)
+		})
+	})
+
+	describe('photos', () => {
+		it('keeps a cover and photos apart, each under its saved key', async () => {
+			const record = await addRecord(USER, {
+				...draft,
+				cover: { kind: 'photo', key: photo('cover') },
+				photos: [photo('a'), photo('b')],
+			})
+
+			expect(keepPhoto.mock.calls.flat()).toEqual([photo('cover'), photo('a'), photo('b')])
+
+			expect(record).toMatchObject({
+				cover: { kind: 'photo', ...read('cover') },
+				photos: [read('a'), read('b')],
+			})
+
+			expect(await readRecord(USER, record.id)).toEqual(record)
+		})
+
+		it('keeps a cover of the Cover Art Archive as its id, with no photo to keep', async () => {
+			const cover = { kind: 'release', id: '0a8e8d55-4b83-4f8a-9732-fbb5ded9f344' } as const
+
+			const record = await addRecord(USER, { ...draft, cover })
+
+			expect(record.cover).toEqual(cover)
+
+			expect(keepPhoto).not.toHaveBeenCalled()
+		})
+
+		it('deletes the photos an edit drops, and keeps the others without a copy', async () => {
+			const { id } = await addRecord(USER, {
+				...draft,
+				cover: { kind: 'photo', key: photo('cover') },
+				photos: [photo('a'), photo('b')],
+			})
+
+			keepPhoto.mockClear()
+
+			await updateRecord(USER, id, { ...draft, photos: [saved('b')] })
+
+			expect(keepPhoto).not.toHaveBeenCalled()
+
+			expect(deletePhotos).toHaveBeenCalledExactlyOnceWith([saved('cover'), saved('a')])
+		})
+
+		it('deletes a photo only once no record holds it', async () => {
+			// A save that was sent twice.
+			const first = await addRecord(USER, { ...draft, photos: [photo('a')] })
+
+			const second = await addRecord(USER, { ...draft, photos: [photo('a')] })
+
+			await removeRecords(USER, [first.id])
+
+			expect(deletePhotos).not.toHaveBeenCalled()
+
+			await removeRecords(USER, [second.id])
+
+			expect(deletePhotos).toHaveBeenCalledExactlyOnceWith([saved('a')])
+		})
+
+		it('refuses a photo that is gone, and one of another user', async () => {
+			const { id } = await addRecord(USER, draft)
+
+			await expect(
+				updateRecord(USER, id, { ...draft, photos: [saved('a')] }),
+			).rejects.toMatchObject({ code: 'photo-missing' })
+
+			await expect(
+				addRecord(OTHER_USER, { ...draft, cover: { kind: 'photo', key: photo('a') } }),
+			).rejects.toMatchObject({ code: 'photo-not-yours' })
+
+			expect(await listRecords(OTHER_USER)).toEqual([])
+		})
+	})
+
+	describe('folders', () => {
+		it('adds each folder after the others, and moves records into it', async () => {
+			const { id } = await addRecord(USER, draft)
+
+			await addRecord(USER, { ...draft, title: 'Tusk' })
+
+			const jazz = await addFolder(USER, { name: 'Jazz' })
+
+			const rock = await addFolder(USER, { name: 'Rock', recordIds: [id, NOWHERE] })
+
+			expect(await listFolders(USER)).toEqual([jazz, rock])
+
+			expect(await shelves()).toEqual([
+				{ title: 'Tusk', folderId: undefined },
+				{ title: 'Rumours', folderId: rock.id },
+			])
+		})
+
+		it('moves records to a folder, and out of it', async () => {
+			const { id } = await addRecord(USER, draft)
+
+			const folder = await addFolder(USER, { name: 'Rock' })
+
+			await moveRecords(USER, [id], folder.id)
+
+			expect(await shelves()).toEqual([{ title: 'Rumours', folderId: folder.id }])
+
+			await moveRecords(USER, [id], null)
+
+			expect(await shelves()).toEqual([{ title: 'Rumours', folderId: undefined }])
+		})
+
+		it("refuses another user's folder", async () => {
+			const { id } = await addRecord(USER, draft)
+
+			const folder = await addFolder(OTHER_USER, { name: 'Rock' })
+
+			const refusal = { code: 'folder-not-found' }
+
+			await expect(moveRecords(USER, [id], folder.id)).rejects.toMatchObject(refusal)
+
+			await expect(addRecord(USER, { ...draft, folderId: folder.id })).rejects.toMatchObject(
+				refusal,
+			)
+
+			await expect(renameFolder(USER, folder.id, 'Mine')).rejects.toMatchObject(refusal)
+
+			await expect(removeFolder(USER, folder.id)).rejects.toMatchObject(refusal)
+
+			expect(await listFolders(OTHER_USER)).toEqual([folder])
+		})
+
+		it('renames a folder, and keeps its place', async () => {
+			const jazz = await addFolder(USER, { name: 'Jazz' })
+
+			const rock = await addFolder(USER, { name: 'Rock' })
+
+			expect(await renameFolder(USER, jazz.id, 'Bebop')).toEqual({ ...jazz, name: 'Bebop' })
+
+			expect(await listFolders(USER)).toEqual([{ ...jazz, name: 'Bebop' }, rock])
+		})
+
+		it('orders the folders, with one the order leaves out last', async () => {
+			const jazz = await addFolder(USER, { name: 'Jazz' })
+
+			const rock = await addFolder(USER, { name: 'Rock' })
+
+			const soul = await addFolder(USER, { name: 'Soul' })
+
+			expect(await orderFolders(USER, [soul.id, NOWHERE, rock.id])).toEqual([soul, rock, jazz])
+
+			expect(await listFolders(USER)).toEqual([soul, rock, jazz])
+		})
+
+		it('keeps the records of a folder it removes', async () => {
+			const folder = await addFolder(USER, { name: 'Rock' })
+
+			await addRecord(USER, { ...draft, folderId: folder.id })
+
+			await removeFolder(USER, folder.id)
+
+			expect(await listFolders(USER)).toEqual([])
+
+			expect(await shelves()).toEqual([{ title: 'Rumours', folderId: undefined }])
+		})
+
+		it(`stops at ${MAX_FOLDERS} folders`, async () => {
+			await db.exec(sql`
+				INSERT INTO vinyl_folders (user_id, name, position)
+				SELECT ${USER}, 'Folder', n FROM generate_series(1, ${MAX_FOLDERS}::int) AS n
+			`)
+
+			await expect(addFolder(USER, { name: 'Rock' })).rejects.toMatchObject({
+				code: 'too-many-folders',
+			})
+		})
+	})
+
+	it('deletes everything of one user', async () => {
+		for (const user of [USER, OTHER_USER]) {
+			const folder = await addFolder(user, { name: 'Rock' })
+
+			await addRecord(user, { ...draft, folderId: folder.id })
+		}
+
+		await deleteVinyl(USER)
+
+		expect(await listRecords(USER)).toEqual([])
+
+		expect(await listFolders(USER)).toEqual([])
+
+		expect(await listRecords(OTHER_USER)).toHaveLength(1)
+
+		expect(await listFolders(OTHER_USER)).toHaveLength(1)
+	})
+})
