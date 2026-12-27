@@ -4,10 +4,11 @@ import type { User } from 'skuld'
 import { dockerAvailable } from 'vali/containers'
 import type { UserRepository } from '../user-repository.js'
 import { createUserRepository } from '../user-repository.js'
-import { startTestDb, type TestDb } from './test-db.js'
+import { setupTestDb } from './test-db.js'
 
-let testDb: TestDb
-let repo: UserRepository
+const { db, insertSession, insertUser, makeAdmin } = setupTestDb()
+
+const repo = createUserRepository(db)
 
 /** Inserts a user whose email must be new. */
 async function insertNew(...args: Parameters<UserRepository['insertUser']>): Promise<User> {
@@ -19,20 +20,6 @@ async function insertNew(...args: Parameters<UserRepository['insertUser']>): Pro
 }
 
 describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
-	beforeAll(async () => {
-		testDb = await startTestDb()
-
-		repo = createUserRepository(testDb.db)
-	}, 60_000)
-
-	afterAll(async () => {
-		await testDb?.stop()
-	})
-
-	beforeEach(async () => {
-		await testDb.reset()
-	})
-
 	describe('insertUser + getUserById', () => {
 		it('inserts a user with a version 7 id and retrieves it', async () => {
 			const inserted = await insertNew('alice@example.com', 'hash')
@@ -95,10 +82,10 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 	describe('getPasswordState', () => {
 		/** Moves the time of the password into the past, which no write of a password does. */
 		const age = (id: string) =>
-			testDb.db.exec(sql`UPDATE users SET password_changed_at = '2026-01-02' WHERE id = ${id}`)
+			db.exec(sql`UPDATE users SET password_changed_at = '2026-01-02' WHERE id = ${id}`)
 
 		it('follows each password that the user sets, and no other change', async () => {
-			const id = await testDb.insertUser({ email: 'alice@x.dev', hashedPassword: 'old' })
+			const id = await insertUser('alice@x.dev', 'old')
 
 			const first = await repo.getPasswordState(id)
 
@@ -122,9 +109,9 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 		})
 
 		it('has no time without a password', async () => {
-			const id = await testDb.insertUser()
+			const id = await insertUser()
 
-			await testDb.db.exec(sql`UPDATE users SET hashed_password = NULL WHERE id = ${id}`)
+			await db.exec(sql`UPDATE users SET hashed_password = NULL WHERE id = ${id}`)
 
 			expect(await repo.getPasswordState(id)).toEqual({
 				has_password: false,
@@ -157,7 +144,7 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 
 	describe('setUserName', () => {
 		it('sets and clears the name', async () => {
-			const id = await testDb.insertUser()
+			const id = await insertUser()
 
 			expect(await repo.setUserName(id, 'Alice')).toMatchObject({ id, name: 'Alice' })
 
@@ -173,17 +160,15 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 		/** Two sessions, a reset link and a verification link of the user. */
 		async function addSignIns(userId: string) {
 			for (const id of ['this', 'other']) {
-				await testDb.db.exec(
-					sql`INSERT INTO sessions (id, user_id, expires_at) VALUES (${id}, ${userId}, now() + interval '1 day')`,
-				)
+				await insertSession(id, userId)
 
-				await testDb.db.exec(
+				await db.exec(
 					sql`INSERT INTO known_devices (id, user_id, expires_at) VALUES (${`d-${id}`}, ${userId}, now() + interval '1 year')`,
 				)
 			}
 
 			for (const purpose of ['reset_password', 'verify_email']) {
-				await testDb.db.exec(
+				await db.exec(
 					sql`INSERT INTO email_tokens (id, user_id, purpose, expires_at) VALUES (${purpose}, ${userId}, ${purpose}, now() + interval '1 hour')`,
 				)
 			}
@@ -191,12 +176,12 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 
 		const ids = async (rows: Promise<{ id: string }[]>) => (await rows).map(({ id }) => id)
 
-		const sessionIds = () => ids(testDb.db.many(sql`SELECT id FROM sessions ORDER BY id`))
+		const sessionIds = () => ids(db.many(sql`SELECT id FROM sessions ORDER BY id`))
 
-		const deviceIds = () => ids(testDb.db.many(sql`SELECT id FROM known_devices ORDER BY id`))
+		const deviceIds = () => ids(db.many(sql`SELECT id FROM known_devices ORDER BY id`))
 
 		it('replaces the password, and ends the other sessions and the reset links', async () => {
-			const userId = await testDb.insertUser({ email: 'alice@x.dev', hashedPassword: 'old' })
+			const userId = await insertUser('alice@x.dev', 'old')
 
 			await addSignIns(userId)
 
@@ -215,11 +200,11 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 
 			expect(await deviceIds()).toEqual(['d-this'])
 
-			expect(await ids(testDb.db.many(sql`SELECT id FROM email_tokens`))).toEqual(['verify_email'])
+			expect(await ids(db.many(sql`SELECT id FROM email_tokens`))).toEqual(['verify_email'])
 		})
 
 		it.each([null, 'stale'])('changes nothing when the password is not %s', async (current) => {
-			const userId = await testDb.insertUser({ email: 'alice@x.dev', hashedPassword: 'old' })
+			const userId = await insertUser('alice@x.dev', 'old')
 
 			await addSignIns(userId)
 
@@ -233,11 +218,11 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 		})
 
 		it('removes the password of a user with a passkey, and ends the other sign-ins', async () => {
-			const userId = await testDb.insertUser({ email: 'alice@x.dev' })
+			const userId = await insertUser('alice@x.dev')
 
 			await addSignIns(userId)
 
-			await testDb.db.exec(
+			await db.exec(
 				sql`INSERT INTO passkeys (id, user_id, public_key) VALUES ('p1', ${userId}, '\\x01')`,
 			)
 
@@ -251,17 +236,17 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 
 			expect(await deviceIds()).toEqual(['d-this'])
 
-			expect(await ids(testDb.db.many(sql`SELECT id FROM email_tokens`))).toEqual(['verify_email'])
+			expect(await ids(db.many(sql`SELECT id FROM email_tokens`))).toEqual(['verify_email'])
 
 			expect(await repo.removePassword(userId, { sessionId: 'this' })).toBe('not_found')
 		})
 
 		it('keeps the password of a user with only a connected account', async () => {
-			const userId = await testDb.insertUser({ email: 'alice@x.dev', hashedPassword: 'old' })
+			const userId = await insertUser('alice@x.dev', 'old')
 
 			await addSignIns(userId)
 
-			await testDb.db.exec(
+			await db.exec(
 				sql`INSERT INTO identities (user_id, provider, subject) VALUES (${userId}, 'github', 'gh-1')`,
 			)
 
@@ -273,9 +258,9 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 		})
 
 		it('sets the first password of an account made with GitHub or Google', async () => {
-			const userId = await testDb.insertUser({ email: 'alice@x.dev' })
+			const userId = await insertUser('alice@x.dev')
 
-			await testDb.db.exec(sql`UPDATE users SET hashed_password = NULL WHERE id = ${userId}`)
+			await db.exec(sql`UPDATE users SET hashed_password = NULL WHERE id = ${userId}`)
 
 			const change = { current: null, hashedPassword: 'new', sessionId: 'this' }
 
@@ -288,7 +273,7 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 	describe('setUserActive', () => {
 		it('updates is_active and refreshes updated_at', async () => {
 			// Set on insert, because a trigger overwrites updated_at on every update.
-			const before = await testDb.db.one<Pick<User, 'id' | 'updated_at'>>(
+			const before = await db.one<Pick<User, 'id' | 'updated_at'>>(
 				sql`
 					INSERT INTO users (email, updated_at)
 					VALUES ('flip@example.com', now() - interval '1 minute')
@@ -308,7 +293,7 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 		it('leaves admins alone', async () => {
 			const { id } = await insertNew('admin@example.com', 'h')
 
-			await testDb.db.exec(sql`UPDATE users SET roles = '{user,admin}' WHERE id = ${id}`)
+			await makeAdmin(id)
 
 			expect(await repo.setUserActive(id, false)).toBeNull()
 
@@ -324,15 +309,13 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 		it('deletes the user and everything that names them', async () => {
 			const { id } = await insertNew('gone@example.com', 'h')
 
-			await testDb.db.exec(
-				sql`INSERT INTO sessions (id, user_id, expires_at) VALUES ('s', ${id}, now() + interval '1 day')`,
-			)
+			await insertSession('s', id)
 
 			expect((await repo.deleteUser(id))?.email).toBe('gone@example.com')
 
 			expect(await repo.getUserById(id)).toBeNull()
 
-			const rowCount = await testDb.db.exec(sql`SELECT 1 FROM sessions WHERE user_id = ${id}`)
+			const rowCount = await db.exec(sql`SELECT 1 FROM sessions WHERE user_id = ${id}`)
 
 			expect(rowCount).toBe(0)
 		})
@@ -340,7 +323,7 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 		it('leaves admins alone', async () => {
 			const { id } = await insertNew('admin@example.com', 'h')
 
-			await testDb.db.exec(sql`UPDATE users SET roles = '{user,admin}' WHERE id = ${id}`)
+			await makeAdmin(id)
 
 			expect(await repo.deleteUser(id)).toBeNull()
 
@@ -356,7 +339,7 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 
 			expect(await repo.countFailedLogin('guess@example.com', 3, 60)).toBe(false)
 
-			const rows = await testDb.db.many(
+			const rows = await db.many(
 				sql`SELECT count FROM failed_logins WHERE email = 'guess@example.com'`,
 			)
 
@@ -366,7 +349,7 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 		it('lets a try through once the wait is over', async () => {
 			await repo.countFailedLogin('guess@example.com', 1, 60)
 
-			await testDb.db.exec(
+			await db.exec(
 				sql`UPDATE failed_logins SET last_failed_at = now() - interval '61 seconds' WHERE email = 'guess@example.com'`,
 			)
 
@@ -396,13 +379,13 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 
 			await repo.countFailedLogin('new@example.com', 5, 60)
 
-			await testDb.db.exec(
+			await db.exec(
 				sql`UPDATE failed_logins SET last_failed_at = now() - interval '2 days' WHERE email = 'old@example.com'`,
 			)
 
 			expect(await repo.deleteStaleFailedLogins(24 * 60 * 60)).toBe(1)
 
-			const rows = await testDb.db.many(sql`SELECT email FROM failed_logins`)
+			const rows = await db.many(sql`SELECT email FROM failed_logins`)
 
 			expect(rows).toEqual([{ email: 'new@example.com' }])
 		})
@@ -411,9 +394,9 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 		const inAYear = () => new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
 
 		it("knows a browser for its user's email only", async () => {
-			const alice = await testDb.insertUser({ email: 'alice@example.com' })
+			const alice = await insertUser('alice@example.com')
 
-			await testDb.insertUser({ email: 'bob@example.com' })
+			await insertUser('bob@example.com')
 
 			expect(await repo.rememberDevice('d1', alice, inAYear(), 20)).toBe(true)
 
@@ -425,9 +408,9 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 		})
 
 		it("refreshes a user's own browser and won't take another user's", async () => {
-			const alice = await testDb.insertUser({ email: 'alice@example.com' })
+			const alice = await insertUser('alice@example.com')
 
-			const bob = await testDb.insertUser({ email: 'bob@example.com' })
+			const bob = await insertUser('bob@example.com')
 
 			await repo.rememberDevice('d1', alice, inAYear(), 20)
 
@@ -439,7 +422,7 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 		})
 
 		it('keeps only the browsers of a user that signed in last', async () => {
-			const alice = await testDb.insertUser({ email: 'alice@example.com' })
+			const alice = await insertUser('alice@example.com')
 
 			// The first browser signs in again after the second.
 			for (const [minute, id] of ['d1', 'd2', 'd1', 'd3'].entries()) {
@@ -454,7 +437,7 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 		})
 
 		it('forgets an expired browser, and sweeps it', async () => {
-			const alice = await testDb.insertUser({ email: 'alice@example.com' })
+			const alice = await insertUser('alice@example.com')
 
 			await repo.rememberDevice('d1', alice, new Date(Date.now() - 1000), 20)
 
@@ -472,7 +455,7 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 
 			expect(await repo.countSignUp('1.2.3.4', 3)).toBe(false)
 
-			const rows = await testDb.db.many(sql`SELECT count(*)::int AS count FROM sign_ups`)
+			const rows = await db.many(sql`SELECT count(*)::int AS count FROM sign_ups`)
 
 			expect(rows[0].count).toBe(3)
 		})
@@ -494,7 +477,7 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 		it('lets a sign-up through once the oldest is a day old', async () => {
 			await repo.countSignUp('1.2.3.4', 1)
 
-			await testDb.db.exec(sql`UPDATE sign_ups SET created_at = now() - interval '1 day'`)
+			await db.exec(sql`UPDATE sign_ups SET created_at = now() - interval '1 day'`)
 
 			expect(await repo.countSignUp('1.2.3.4', 1)).toBe(true)
 		})
@@ -506,13 +489,13 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 
 			await repo.countSignUp('5.6.7.8', 5)
 
-			await testDb.db.exec(
+			await db.exec(
 				sql`UPDATE sign_ups SET created_at = now() - interval '2 days' WHERE network = '1.2.3.4'`,
 			)
 
 			expect(await repo.deleteOldSignUps()).toBe(1)
 
-			const rows = await testDb.db.many(sql`SELECT network FROM sign_ups`)
+			const rows = await db.many(sql`SELECT network FROM sign_ups`)
 
 			expect(rows).toEqual([{ network: '5.6.7.8/32' }])
 		})

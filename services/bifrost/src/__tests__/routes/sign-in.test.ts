@@ -6,20 +6,9 @@ vi.mock('../../auth/index.js', { spy: true })
 
 vi.mock('../../lib/repositories.js')
 
-// Records each request that a rate limit sees, then lets it through.
-const { limited } = vi.hoisted(() => ({ limited: [] as string[] }))
-
 vi.mock('grid/middleware', async (importOriginal) => ({
 	...(await importOriginal<typeof import('grid/middleware')>()),
-	rateLimit: vi
-		.fn()
-		.mockReturnValue(
-			async (c: { req: { method: string; path: string } }, next: () => Promise<void>) => {
-				limited.push(`${c.req.method} ${c.req.path}`)
-
-				await next()
-			},
-		),
+	...(await import('../rate-limit-mock.js')),
 }))
 
 vi.mock('vidar/client', () => import('../vidar-client-mock.js'))
@@ -30,7 +19,8 @@ import { createBifrostApp } from '../../app.js'
 import { AuthError } from '../../auth/errors.js'
 import * as auth from '../../auth/index.js'
 import { activityRepository, mfaRepository } from '../../lib/repositories.js'
-import { makeSession, makeUser, ORIGIN, USER_ID } from '../fixtures.js'
+import { makeFactors, makeSession, makeUser, ORIGIN, USER_ID } from '../fixtures.js'
+import { limited } from '../rate-limit-mock.js'
 
 const session = makeSession({ user: makeUser({ is_verified: false }) })
 
@@ -169,12 +159,9 @@ describe('Sign-in routes', () => {
 		})
 
 		it('starts a one-step session when the user has a second factor', async () => {
-			vi.mocked(mfaRepository.getFactors).mockResolvedValueOnce({
-				email: false,
-				passkeys: 1,
-				totp: true,
-				recovery_codes: 10,
-			})
+			vi.mocked(mfaRepository.getFactors).mockResolvedValueOnce(
+				makeFactors({ passkeys: 1, totp: true, recovery_codes: 10 }),
+			)
 
 			const res = await login()
 
@@ -255,17 +242,6 @@ describe('Sign-in routes', () => {
 
 			expect(auth.createAuthenticationOptions).toHaveBeenCalledWith(USER_ID)
 		})
-
-		it('returns 401 without a session', async () => {
-			const res = await app.request('/auth/session/verify/options', {
-				method: 'POST',
-				headers: { Origin: ORIGIN },
-			})
-
-			expect(res.status).toBe(401)
-
-			expect(auth.createAuthenticationOptions).not.toHaveBeenCalled()
-		})
 	})
 
 	describe('a session that waits for its second step', () => {
@@ -282,17 +258,9 @@ describe('Sign-in routes', () => {
 			vi.mocked(auth.findSession).mockResolvedValue(waiting)
 		})
 
-		it.each([
-			['GET', '/auth/activity'],
-			['DELETE', '/auth/sessions'],
-			['GET', '/auth/passkeys'],
-			['PUT', '/auth/mfa/email'],
-			['GET', '/auth/account/export'],
-			['DELETE', '/auth/account'],
-			['GET', '/api/places'],
-			['GET', '/api/users'],
-		])('gets no answer from %s %s', async (method, path) => {
-			const res = await request(method, path)
+		// access.test.ts checks Bifrost's own routes. Mimir's are not in Bifrost's spec.
+		it('gets no answer from a route of Mimir', async () => {
+			const res = await request('GET', '/api/places')
 
 			expect(res.status).toBe(403)
 
@@ -321,24 +289,17 @@ describe('Sign-in routes', () => {
 	})
 
 	describe('POST /auth/session/verify/email', () => {
-		const request = (headers: Record<string, string> = cookie()) =>
-			app.request('/auth/session/verify/email', {
-				method: 'POST',
-				headers: { Origin: ORIGIN, ...headers },
-			})
-
 		it('emails the session a code', async () => {
 			vi.mocked(auth.sendEmailCode).mockResolvedValueOnce()
 
-			expect((await request()).status).toBe(204)
+			const res = await app.request('/auth/session/verify/email', {
+				method: 'POST',
+				headers: { Origin: ORIGIN, ...cookie() },
+			})
+
+			expect(res.status).toBe(204)
 
 			expect(auth.sendEmailCode).toHaveBeenCalledWith(session)
-		})
-
-		it('returns 401 without a session', async () => {
-			expect((await request({})).status).toBe(401)
-
-			expect(auth.sendEmailCode).not.toHaveBeenCalled()
 		})
 	})
 
@@ -400,12 +361,6 @@ describe('Sign-in routes', () => {
 			expect(res.status).toBe(410)
 
 			expect(res.headers.get('set-cookie')).toMatch(/__Host-session=;/)
-		})
-
-		it('returns 401 without a session', async () => {
-			expect((await verify({ totp: '123456' }, {})).status).toBe(401)
-
-			expect(auth.verifySession).not.toHaveBeenCalled()
 		})
 
 		it('rejects a body with no proof', async () => {

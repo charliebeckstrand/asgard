@@ -1,6 +1,8 @@
 import type { User } from 'skuld'
 import { TEST_APP_ORIGINS } from 'vali/env'
+import type { Factors } from '../lib/mfa-repository.js'
 import type { Session } from '../lib/schemas.js'
+import type { CredentialsRow } from '../lib/user-repository.js'
 
 /** The origin the test environment allows, as Midgard sends it. */
 export const ORIGIN = TEST_APP_ORIGINS
@@ -36,4 +38,14 @@ export function makeSession(overrides: Partial<Session> = {}): Session {
 		user: makeUser(),
 		...overrides,
 	}
+}
+
+/** What a sign-in reads about `makeUser()`. */
+export function makeCredentials(overrides: Partial<CredentialsRow> = {}): CredentialsRow {
+	return { id: USER_ID, hashed_password: 'hash', is_active: true, is_verified: true, ...overrides }
+}
+
+/** The second factors of a user who has none, plus `overrides`. */
+export function makeFactors(overrides: Partial<Factors> = {}): Factors {
+	return { email: false, passkeys: 0, totp: false, recovery_codes: 0, ...overrides }
 }

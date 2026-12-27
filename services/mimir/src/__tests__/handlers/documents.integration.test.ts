@@ -1,9 +1,7 @@
+import { resolve } from 'node:path'
+import { migrate, sql } from 'saga'
+import { dockerAvailable, type StartedPostgreSqlContainer, startPostgres } from 'vali/containers'
 import { stubServiceEnv } from 'vali/env'
-
-stubServiceEnv({ MIMIR_API_KEY: 'test-mimir-api-key-that-is-at-least-32-chars' })
-
-import { sql } from 'saga'
-import { dockerAvailable } from 'vali/containers'
 import {
 	changeDocument,
 	changeDocuments,
@@ -11,19 +9,34 @@ import {
 	readDocument,
 } from '../../handlers/documents.js'
 import { db } from '../../lib/db.js'
-import { startTestDb } from '../test-db.js'
+
+const migrationsDir = resolve(import.meta.dirname, '../../../migrations')
 
 const USER = '00000000-0000-4000-8000-000000000001'
 
 describe.skipIf(!dockerAvailable)('documents', () => {
-	let stopDb: (() => Promise<void>) | undefined
+	let container: StartedPostgreSqlContainer | undefined
 
+	// The handlers' own `db` reads the address on its first query.
 	beforeAll(async () => {
-		stopDb = await startTestDb()
+		container = await startPostgres()
+
+		const url = container.getConnectionUri()
+
+		stubServiceEnv({
+			DATABASE_URL: url,
+			MIMIR_API_KEY: 'test-mimir-api-key-that-is-at-least-32-chars',
+		})
+
+		await migrate({ url }, migrationsDir)
 	}, 60_000)
 
 	afterAll(async () => {
-		await stopDb?.()
+		await db.close()
+
+		vi.unstubAllEnvs()
+
+		await container?.stop()
 	})
 
 	beforeEach(async () => {

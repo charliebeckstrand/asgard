@@ -4,96 +4,34 @@ const API_KEY = 'test-mimir-api-key-that-is-at-least-32-chars'
 
 stubServiceEnv({ MIMIR_API_KEY: API_KEY })
 
-const {
-	mockPing,
-	mockListPlaces,
-	mockAddPlace,
-	mockUpdatePlace,
-	mockRemovePlace,
-	mockDeleteDocuments,
-	mockListPicks,
-	mockListAllPicks,
-	mockSavePicks,
-	mockDeletePicks,
-	mockListNumbers,
-	mockReadNumbersStats,
-	mockRecordNumbersResult,
-	mockListTrips,
-	mockCreateTrip,
-	mockUpdateTrip,
-	mockOrderTrip,
-	mockRemoveTrip,
-	mockUploadUrl,
-	mockDeleteUserPhotos,
-} = vi.hoisted(() => ({
-	mockPing: vi.fn(),
-	mockListPlaces: vi.fn(),
-	mockAddPlace: vi.fn(),
-	mockUpdatePlace: vi.fn(),
-	mockRemovePlace: vi.fn(),
-	mockDeleteDocuments: vi.fn(),
-	mockListPicks: vi.fn(),
-	mockListAllPicks: vi.fn(),
-	mockSavePicks: vi.fn(),
-	mockDeletePicks: vi.fn(),
-	mockListNumbers: vi.fn(),
-	mockReadNumbersStats: vi.fn(),
-	mockRecordNumbersResult: vi.fn(),
-	mockListTrips: vi.fn(),
-	mockCreateTrip: vi.fn(),
-	mockUpdateTrip: vi.fn(),
-	mockOrderTrip: vi.fn(),
-	mockRemoveTrip: vi.fn(),
-	mockUploadUrl: vi.fn(),
-	mockDeleteUserPhotos: vi.fn(),
-}))
+vi.mock('../lib/db.js')
 
-vi.mock('../lib/db.js', () => ({
-	db: { ping: mockPing },
-}))
+vi.mock('../handlers/documents.js')
 
-vi.mock('../handlers/places.js', () => ({
-	MAX_PLACES: 1000,
-	listPlaces: (...args: unknown[]) => mockListPlaces(...args),
-	addPlace: (...args: unknown[]) => mockAddPlace(...args),
-	updatePlace: (...args: unknown[]) => mockUpdatePlace(...args),
-	removePlace: (...args: unknown[]) => mockRemovePlace(...args),
-}))
+vi.mock('../handlers/numbers.js')
 
-vi.mock('../handlers/predictions.js', () => ({
-	listPicks: (...args: unknown[]) => mockListPicks(...args),
-	listAllPicks: (...args: unknown[]) => mockListAllPicks(...args),
-	savePicks: (...args: unknown[]) => mockSavePicks(...args),
-	deletePicks: (...args: unknown[]) => mockDeletePicks(...args),
-}))
+vi.mock('../handlers/places.js')
 
-vi.mock('../handlers/numbers.js', () => ({
-	listNumbers: (...args: unknown[]) => mockListNumbers(...args),
-	readNumbersStats: (...args: unknown[]) => mockReadNumbersStats(...args),
-	recordNumbersResult: (...args: unknown[]) => mockRecordNumbersResult(...args),
-}))
+vi.mock('../handlers/predictions.js')
 
-vi.mock('../handlers/trips.js', () => ({
-	MAX_TRIPS: 1000,
-	listTrips: (...args: unknown[]) => mockListTrips(...args),
-	createTrip: (...args: unknown[]) => mockCreateTrip(...args),
-	updateTrip: (...args: unknown[]) => mockUpdateTrip(...args),
-	orderTrip: (...args: unknown[]) => mockOrderTrip(...args),
-	removeTrip: (...args: unknown[]) => mockRemoveTrip(...args),
-}))
+vi.mock('../handlers/trips.js')
 
-vi.mock('../lib/storage.js', async (original) => ({
-	...(await original<typeof import('../lib/storage.js')>()),
-	uploadUrl: (...args: unknown[]) => mockUploadUrl(...args),
-	deleteUserPhotos: (...args: unknown[]) => mockDeleteUserPhotos(...args),
-}))
-
-vi.mock('../handlers/documents.js', () => ({
-	deleteDocuments: (...args: unknown[]) => mockDeleteDocuments(...args),
+vi.mock('../lib/storage.js', async (importOriginal) => ({
+	...(await importOriginal<typeof import('../lib/storage.js')>()),
+	uploadUrl: vi.fn(),
+	deleteUserPhotos: vi.fn(),
 }))
 
 import { createMimirApp } from '../app.js'
+import { deleteDocuments } from '../handlers/documents.js'
+import { listNumbers, readNumbersStats, recordNumbersResult } from '../handlers/numbers.js'
+import { addPlace, listPlaces, removePlace, updatePlace } from '../handlers/places.js'
+import { deletePicks, listAllPicks, listPicks, savePicks } from '../handlers/predictions.js'
+import { createTrip, listTrips, orderTrip, removeTrip, updateTrip } from '../handlers/trips.js'
+import { db } from '../lib/db.js'
 import { DataError } from '../lib/errors.js'
+import type { Place, PlaceDraft } from '../lib/schemas.js'
+import { deleteUserPhotos, uploadUrl } from '../lib/storage.js'
 
 // Each test gets a new app, so the rate limit of one user starts full in each.
 let app = createMimirApp()
@@ -110,7 +48,7 @@ function headers(user: object | null = member) {
 	}
 }
 
-const draft = {
+const draft: PlaceDraft = {
 	name: 'Cafe',
 	category: 'food',
 	address: '1 Main St',
@@ -126,11 +64,11 @@ const numbers = {
 	vsCpu: noRuns,
 }
 
-const place = {
+const place: Place = {
 	...draft,
 	id: 'place-1',
 	createdAt: '2026-09-27T12:00:00.000Z',
-	visits: [{ ...draft.visits[0], id: 'visit-1' }],
+	visits: [{ id: 'visit-1', visitedAt: '2026-09-27', rating: 4, photos: [] }],
 }
 
 function post(body: unknown, user: object | null = member) {
@@ -153,11 +91,11 @@ describe('api key', () => {
 
 		expect(res.status).toBe(401)
 
-		expect(mockListPlaces).not.toHaveBeenCalled()
+		expect(listPlaces).not.toHaveBeenCalled()
 	})
 
 	it('leaves health open', async () => {
-		mockPing.mockResolvedValue(true)
+		vi.mocked(db.ping).mockResolvedValue(true)
 
 		const res = await app.request('/api/health')
 
@@ -181,7 +119,7 @@ describe('forwarded user', () => {
 	})
 
 	it("reads the user's own places, and never caches them", async () => {
-		mockListPlaces.mockResolvedValue([place])
+		vi.mocked(listPlaces).mockResolvedValue([place])
 
 		const res = await app.request('/api/places', { headers: headers() })
 
@@ -189,13 +127,13 @@ describe('forwarded user', () => {
 
 		expect(await res.json()).toEqual([place])
 
-		expect(mockListPlaces).toHaveBeenCalledWith(USER_ID)
+		expect(listPlaces).toHaveBeenCalledWith(USER_ID)
 
 		expect(res.headers.get('cache-control')).toBe('private, no-store')
 	})
 
 	it('lets a user without roles read', async () => {
-		mockListPlaces.mockResolvedValue([])
+		vi.mocked(listPlaces).mockResolvedValue([])
 
 		const res = await app.request('/api/places', {
 			headers: headers({ ...member, roles: [] }),
@@ -213,13 +151,13 @@ describe('forwarded user', () => {
 
 describe('account', () => {
 	it("returns all of the user's data", async () => {
-		mockListPlaces.mockResolvedValue([place])
+		vi.mocked(listPlaces).mockResolvedValue([place])
 
-		mockListAllPicks.mockResolvedValue({ 2026: { 1: { g1: { team: 't1', line: null } } } })
+		vi.mocked(listAllPicks).mockResolvedValue({ 2026: { 1: { g1: { team: 't1', line: null } } } })
 
-		mockListTrips.mockResolvedValue([])
+		vi.mocked(listTrips).mockResolvedValue([])
 
-		mockListNumbers.mockResolvedValue(numbers)
+		vi.mocked(listNumbers).mockResolvedValue(numbers)
 
 		const res = await app.request('/api/account', { headers: headers() })
 
@@ -243,9 +181,9 @@ describe('account', () => {
 
 		expect(res.status).toBe(204)
 
-		expect(mockDeleteDocuments).toHaveBeenCalledWith(USER_ID)
+		expect(deleteDocuments).toHaveBeenCalledWith(USER_ID)
 
-		expect(mockDeleteUserPhotos).toHaveBeenCalledWith(USER_ID)
+		expect(deleteUserPhotos).toHaveBeenCalledWith(USER_ID)
 	})
 
 	it('needs a user', async () => {
@@ -253,7 +191,7 @@ describe('account', () => {
 
 		expect(res.status).toBe(401)
 
-		expect(mockDeleteDocuments).not.toHaveBeenCalled()
+		expect(deleteDocuments).not.toHaveBeenCalled()
 	})
 })
 
@@ -289,17 +227,17 @@ describe('writes', () => {
 
 		expect(await res.json()).toMatchObject({ code: 'email_unverified' })
 
-		expect(mockAddPlace).not.toHaveBeenCalled()
+		expect(addPlace).not.toHaveBeenCalled()
 	})
 
 	it('adds a place', async () => {
-		mockAddPlace.mockResolvedValue(place)
+		vi.mocked(addPlace).mockResolvedValue(place)
 
 		const res = await post({ ...draft, name: '  Cafe  ' })
 
 		expect(res.status).toBe(201)
 
-		expect(mockAddPlace).toHaveBeenCalledWith(USER_ID, draft)
+		expect(addPlace).toHaveBeenCalledWith(USER_ID, draft)
 	})
 
 	it('names every field that is wrong', async () => {
@@ -332,7 +270,7 @@ describe('writes', () => {
 
 		expect(((await res.json()) as { message: string }).message).toContain(field)
 
-		expect(mockAddPlace).not.toHaveBeenCalled()
+		expect(addPlace).not.toHaveBeenCalled()
 	})
 
 	it('takes a half-step rating and refuses any other fraction', async () => {
@@ -341,7 +279,7 @@ describe('writes', () => {
 			visits: [{ visitedAt: '2026-09-27', rating, photos: [] }],
 		})
 
-		mockAddPlace.mockResolvedValue(place)
+		vi.mocked(addPlace).mockResolvedValue(place)
 
 		expect((await post(visit(3.5))).status).toBe(201)
 
@@ -361,11 +299,11 @@ describe('writes', () => {
 		'https://katzs.com',
 		'http://localhost:3000',
 	])('keeps the website %s as the user typed it', async (url) => {
-		mockAddPlace.mockResolvedValue(place)
+		vi.mocked(addPlace).mockResolvedValue(place)
 
 		expect((await post({ ...draft, url })).status).toBe(201)
 
-		expect(mockAddPlace).toHaveBeenCalledWith(USER_ID, expect.objectContaining({ url }))
+		expect(addPlace).toHaveBeenCalledWith(USER_ID, expect.objectContaining({ url }))
 	})
 
 	it.each([
@@ -392,7 +330,7 @@ describe('writes', () => {
 
 		expect(res.status).toBe(204)
 
-		expect(mockRemovePlace).toHaveBeenCalledWith(USER_ID, 'place-1')
+		expect(removePlace).toHaveBeenCalledWith(USER_ID, 'place-1')
 	})
 })
 
@@ -407,7 +345,7 @@ describe('rate limit', () => {
 	})
 
 	it('counts each user apart', async () => {
-		mockListPlaces.mockResolvedValue([])
+		vi.mocked(listPlaces).mockResolvedValue([])
 
 		const other = { ...member, id: '00000000-0000-4000-8000-000000000009' }
 
@@ -440,7 +378,7 @@ describe('OpenAPI', () => {
 
 describe('predictions', () => {
 	it('lists the picks of a season', async () => {
-		mockListPicks.mockResolvedValue({ 5: { g1: { team: 't1', line: null } } })
+		vi.mocked(listPicks).mockResolvedValue({ 5: { g1: { team: 't1', line: null } } })
 
 		const res = await app.request('/api/predictions/2026', { headers: headers() })
 
@@ -448,11 +386,11 @@ describe('predictions', () => {
 
 		expect(await res.json()).toEqual({ 5: { g1: { team: 't1', line: null } } })
 
-		expect(mockListPicks).toHaveBeenCalledWith(USER_ID, 2026)
+		expect(listPicks).toHaveBeenCalledWith(USER_ID, 2026)
 	})
 
 	it('saves the picks of a week', async () => {
-		mockSavePicks.mockImplementation(async (_user, _season, _week, picks) => picks)
+		vi.mocked(savePicks).mockImplementation(async (_user, _season, _week, picks) => picks)
 
 		const res = await app.request('/api/predictions/2026/5', {
 			method: 'PUT',
@@ -462,7 +400,7 @@ describe('predictions', () => {
 
 		expect(res.status).toBe(200)
 
-		expect(mockSavePicks).toHaveBeenCalledWith(USER_ID, 2026, 5, {
+		expect(savePicks).toHaveBeenCalledWith(USER_ID, 2026, 5, {
 			g1: { team: 't1', line: -3.5 },
 		})
 	})
@@ -475,7 +413,7 @@ describe('predictions', () => {
 
 		expect(res.status).toBe(204)
 
-		expect(mockDeletePicks).toHaveBeenCalledWith(USER_ID, 2026, 5)
+		expect(deletePicks).toHaveBeenCalledWith(USER_ID, 2026, 5)
 	})
 
 	it.each([
@@ -494,7 +432,7 @@ describe('predictions', () => {
 
 		expect(res.status).toBe(400)
 
-		expect(mockSavePicks).not.toHaveBeenCalled()
+		expect(savePicks).not.toHaveBeenCalled()
 	})
 })
 
@@ -514,7 +452,7 @@ describe('numbers', () => {
 
 	// An app from before the stats dropped the daily streaks sends `today`.
 	it.each(['', '?today=20261116'])('reads your stats with %j', async (query) => {
-		mockReadNumbersStats.mockResolvedValue(stats)
+		vi.mocked(readNumbersStats).mockResolvedValue(stats)
 
 		const res = await app.request(`/api/games/numbers/stats${query}`, { headers: headers() })
 
@@ -522,11 +460,11 @@ describe('numbers', () => {
 
 		expect(await res.json()).toEqual(stats)
 
-		expect(mockReadNumbersStats).toHaveBeenCalledWith(USER_ID)
+		expect(readNumbersStats).toHaveBeenCalledWith(USER_ID)
 	})
 
 	it('counts a run and answers the new stats', async () => {
-		mockRecordNumbersResult.mockResolvedValue(stats)
+		vi.mocked(recordNumbersResult).mockResolvedValue(stats)
 
 		const res = await app.request('/api/games/numbers/results', {
 			method: 'POST',
@@ -538,12 +476,12 @@ describe('numbers', () => {
 
 		expect(await res.json()).toEqual(stats)
 
-		expect(mockRecordNumbersResult).toHaveBeenCalledWith(USER_ID, result)
+		expect(recordNumbersResult).toHaveBeenCalledWith(USER_ID, result)
 	})
 
 	// An app from before the leaderboards went sends the reader's date, which Mimir drops.
 	it('counts a run that comes with `today`, and leaves it out', async () => {
-		mockRecordNumbersResult.mockResolvedValue(stats)
+		vi.mocked(recordNumbersResult).mockResolvedValue(stats)
 
 		const res = await app.request('/api/games/numbers/results', {
 			method: 'POST',
@@ -553,7 +491,7 @@ describe('numbers', () => {
 
 		expect(res.status).toBe(200)
 
-		expect(mockRecordNumbersResult).toHaveBeenCalledWith(USER_ID, result)
+		expect(recordNumbersResult).toHaveBeenCalledWith(USER_ID, result)
 	})
 
 	it.each([
@@ -571,7 +509,7 @@ describe('numbers', () => {
 
 		expect(res.status).toBe(400)
 
-		expect(mockRecordNumbersResult).not.toHaveBeenCalled()
+		expect(recordNumbersResult).not.toHaveBeenCalled()
 	})
 })
 
@@ -593,7 +531,7 @@ describe('trips', () => {
 	}
 
 	it('lists your trips', async () => {
-		mockListTrips.mockResolvedValue([stored])
+		vi.mocked(listTrips).mockResolvedValue([stored])
 
 		const res = await app.request('/api/trips', { headers: headers() })
 
@@ -601,11 +539,11 @@ describe('trips', () => {
 
 		expect(await res.json()).toEqual([stored])
 
-		expect(mockListTrips).toHaveBeenCalledWith(USER_ID)
+		expect(listTrips).toHaveBeenCalledWith(USER_ID)
 	})
 
 	it('adds a trip with its stops', async () => {
-		mockCreateTrip.mockResolvedValue({ trip: stored, places: [] })
+		vi.mocked(createTrip).mockResolvedValue({ trip: stored, places: [] })
 
 		const stops = [{ place: draft }, { placeId: 'place-1', visit: draft.visits[0] }]
 
@@ -613,7 +551,7 @@ describe('trips', () => {
 
 		expect(res.status).toBe(201)
 
-		expect(mockCreateTrip).toHaveBeenCalledWith(USER_ID, { ...trip, stops })
+		expect(createTrip).toHaveBeenCalledWith(USER_ID, { ...trip, stops })
 	})
 
 	it('adds a trip with no location', async () => {
@@ -621,7 +559,7 @@ describe('trips', () => {
 
 		const { address: _a, latitude: _b, longitude: _c, ...answer } = stored
 
-		mockCreateTrip.mockResolvedValue({ trip: answer, places: [] })
+		vi.mocked(createTrip).mockResolvedValue({ trip: answer, places: [] })
 
 		const res = await send('POST', '/api/trips', placeless)
 
@@ -629,15 +567,15 @@ describe('trips', () => {
 
 		expect(await res.json()).toEqual({ trip: answer, places: [] })
 
-		expect(mockCreateTrip).toHaveBeenCalledWith(USER_ID, placeless)
+		expect(createTrip).toHaveBeenCalledWith(USER_ID, placeless)
 	})
 
 	it('takes the key an upload gave, beside the key of a kept photo', async () => {
-		mockUploadUrl.mockResolvedValue('https://bucket.test/upload')
+		vi.mocked(uploadUrl).mockResolvedValue('https://bucket.test/upload')
 
-		mockCreateTrip.mockResolvedValue({ trip: stored, places: [] })
+		vi.mocked(createTrip).mockResolvedValue({ trip: stored, places: [] })
 
-		mockUpdatePlace.mockResolvedValue(place)
+		vi.mocked(updatePlace).mockResolvedValue(place)
 
 		const upload = await app.request('/api/photos/uploads', {
 			method: 'POST',
@@ -651,13 +589,13 @@ describe('trips', () => {
 
 		expect((await send('POST', '/api/trips', { ...trip, photos })).status).toBe(201)
 
-		expect(mockCreateTrip).toHaveBeenCalledWith(USER_ID, { ...trip, photos })
+		expect(createTrip).toHaveBeenCalledWith(USER_ID, { ...trip, photos })
 
 		const visits = [{ ...draft.visits[0], photos }]
 
 		expect((await send('PUT', '/api/places/place-1', { ...draft, visits })).status).toBe(200)
 
-		expect(mockUpdatePlace).toHaveBeenCalledWith(USER_ID, 'place-1', { ...draft, visits })
+		expect(updatePlace).toHaveBeenCalledWith(USER_ID, 'place-1', { ...draft, visits })
 	})
 
 	it.each([
@@ -676,11 +614,11 @@ describe('trips', () => {
 
 		expect(((await res.json()) as { message: string }).message).toContain(message)
 
-		expect(mockCreateTrip).not.toHaveBeenCalled()
+		expect(createTrip).not.toHaveBeenCalled()
 	})
 
 	it('names the rule a write breaks', async () => {
-		mockUpdateTrip.mockRejectedValue(
+		vi.mocked(updateTrip).mockRejectedValue(
 			new DataError('trip-days-exclude-visits', 'The new days would leave out a visit'),
 		)
 
@@ -694,7 +632,7 @@ describe('trips', () => {
 	it('orders the visits of a trip', async () => {
 		const visitIds = ['visit-2', 'visit-1']
 
-		mockOrderTrip.mockResolvedValue({ ...stored, visitOrder: visitIds })
+		vi.mocked(orderTrip).mockResolvedValue({ ...stored, visitOrder: visitIds })
 
 		const res = await send('PUT', '/api/trips/trip-1/order', { visitIds })
 
@@ -702,7 +640,7 @@ describe('trips', () => {
 
 		expect(await res.json()).toEqual({ ...stored, visitOrder: visitIds })
 
-		expect(mockOrderTrip).toHaveBeenCalledWith(USER_ID, 'trip-1', visitIds)
+		expect(orderTrip).toHaveBeenCalledWith(USER_ID, 'trip-1', visitIds)
 	})
 
 	it('refuses an order of more than 1000 visits', async () => {
@@ -712,7 +650,7 @@ describe('trips', () => {
 
 		expect(res.status).toBe(400)
 
-		expect(mockOrderTrip).not.toHaveBeenCalled()
+		expect(orderTrip).not.toHaveBeenCalled()
 	})
 
 	it('removes a trip', async () => {
@@ -720,7 +658,7 @@ describe('trips', () => {
 
 		expect(res.status).toBe(204)
 
-		expect(mockRemoveTrip).toHaveBeenCalledWith(USER_ID, 'trip-1')
+		expect(removeTrip).toHaveBeenCalledWith(USER_ID, 'trip-1')
 	})
 })
 
@@ -734,19 +672,19 @@ describe('photo uploads', () => {
 	}
 
 	it("answers with an upload key under the user's id and its upload URL", async () => {
-		mockUploadUrl.mockResolvedValue('https://bucket.test/upload')
+		vi.mocked(uploadUrl).mockResolvedValue('https://bucket.test/upload')
 
 		const res = await start({ contentType: 'image/webp', size: 1000 })
 
 		expect(res.status).toBe(200)
 
-		const { key, uploadUrl } = (await res.json()) as { key: string; uploadUrl: string }
+		const body = (await res.json()) as { key: string; uploadUrl: string }
 
-		expect(key).toMatch(new RegExp(`^uploads/${USER_ID}/[0-9a-f-]{36}\\.webp$`))
+		expect(body.key).toMatch(new RegExp(`^uploads/${USER_ID}/[0-9a-f-]{36}\\.webp$`))
 
-		expect(uploadUrl).toBe('https://bucket.test/upload')
+		expect(body.uploadUrl).toBe('https://bucket.test/upload')
 
-		expect(mockUploadUrl).toHaveBeenCalledWith(key, 'image/webp', 1000)
+		expect(uploadUrl).toHaveBeenCalledWith(body.key, 'image/webp', 1000)
 	})
 
 	it.each([
@@ -758,7 +696,7 @@ describe('photo uploads', () => {
 
 		expect(res.status).toBe(400)
 
-		expect(mockUploadUrl).not.toHaveBeenCalled()
+		expect(uploadUrl).not.toHaveBeenCalled()
 	})
 
 	describe('a day of uploads', () => {
@@ -771,10 +709,9 @@ describe('photo uploads', () => {
 		})
 
 		it('gives each user 300 upload URLs, apart from their other requests', async () => {
-			mockUploadUrl.mockResolvedValue('https://bucket.test/upload')
-			mockListPlaces.mockResolvedValue([])
+			vi.mocked(uploadUrl).mockResolvedValue('https://bucket.test/upload')
 
-			mockListPlaces.mockResolvedValue([])
+			vi.mocked(listPlaces).mockResolvedValue([])
 
 			const uploader = { ...member, id: '00000000-0000-4000-8000-000000000042' }
 

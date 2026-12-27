@@ -2,18 +2,11 @@ import { stubServiceEnv } from 'vali/env'
 
 stubServiceEnv({ MIMIR_API_KEY: 'test-mimir-api-key-that-is-at-least-32-chars' })
 
-const { mockDeletePhotos, mockKeepPhoto } = vi.hoisted(() => ({
-	mockDeletePhotos: vi.fn(),
-	mockKeepPhoto: vi.fn(),
-}))
-
 vi.mock('../../handlers/documents.js', () => import('./documents-mock.js'))
 
-vi.mock('../../lib/storage.js', async (original) => ({
-	...(await original<typeof import('../../lib/storage.js')>()),
-	photoUrl: async (key: string) => `https://bucket.test/${key}?signed`,
-	deletePhotos: mockDeletePhotos,
-	keepPhoto: mockKeepPhoto,
+vi.mock('../../lib/storage.js', async (importOriginal) => ({
+	...(await importOriginal<typeof import('../../lib/storage.js')>()),
+	...(await import('./storage-mock.js')),
 }))
 
 import { addPlace, listPlaces } from '../../handlers/places.js'
@@ -28,6 +21,7 @@ import {
 import { MAX_PLACE_VISITS, type PlaceDraft, type TripDraft } from '../../lib/schemas.js'
 import { documents } from './documents-mock.js'
 import { photo, read, saved, USER } from './photo-keys.js'
+import { deletePhotos, keepPhoto } from './storage-mock.js'
 
 const draft: TripDraft = {
 	name: 'Pittsburgh',
@@ -51,11 +45,9 @@ const place: PlaceDraft = {
 const visitOn = (visitedAt: string) => ({ visitedAt, rating: 5, photos: [] })
 
 beforeEach(() => {
+	vi.resetAllMocks()
+
 	documents.clear()
-
-	mockDeletePhotos.mockReset().mockResolvedValue(undefined)
-
-	mockKeepPhoto.mockReset().mockResolvedValue(true)
 })
 
 describe('trips', () => {
@@ -118,7 +110,7 @@ describe('trips', () => {
 
 		let most = 0
 
-		mockKeepPhoto.mockImplementation(async () => {
+		keepPhoto.mockImplementation(async () => {
 			inFlight++
 
 			most = Math.max(most, inFlight)
@@ -135,7 +127,7 @@ describe('trips', () => {
 			photos: Array.from({ length: 30 }, (_, index) => photo(`${index}`)),
 		})
 
-		expect(mockKeepPhoto).toHaveBeenCalledTimes(30)
+		expect(keepPhoto).toHaveBeenCalledTimes(30)
 
 		expect(most).toBe(10)
 	})
@@ -276,7 +268,7 @@ describe('trips', () => {
 
 			await updateTrip(USER, trip.id, { ...draft, photos: [photo('b')] })
 
-			expect(mockDeletePhotos).toHaveBeenCalledExactlyOnceWith([saved('a')])
+			expect(deletePhotos).toHaveBeenCalledExactlyOnceWith([saved('a')])
 		})
 	})
 
@@ -353,7 +345,7 @@ describe('trips', () => {
 
 			expect(kept?.visits[0]).not.toHaveProperty('tripId')
 
-			expect(mockDeletePhotos).toHaveBeenCalledExactlyOnceWith([saved('a')])
+			expect(deletePhotos).toHaveBeenCalledExactlyOnceWith([saved('a')])
 		})
 
 		it('refuses a trip that is not there', async () => {

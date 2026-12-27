@@ -2,18 +2,11 @@ import { stubServiceEnv } from 'vali/env'
 
 stubServiceEnv({ MIMIR_API_KEY: 'test-mimir-api-key-that-is-at-least-32-chars' })
 
-const { mockDeletePhotos, mockKeepPhoto } = vi.hoisted(() => ({
-	mockDeletePhotos: vi.fn(),
-	mockKeepPhoto: vi.fn(),
-}))
-
 vi.mock('../../handlers/documents.js', () => import('./documents-mock.js'))
 
-vi.mock('../../lib/storage.js', async (original) => ({
-	...(await original<typeof import('../../lib/storage.js')>()),
-	photoUrl: async (key: string) => `https://bucket.test/${key}?signed`,
-	deletePhotos: mockDeletePhotos,
-	keepPhoto: mockKeepPhoto,
+vi.mock('../../lib/storage.js', async (importOriginal) => ({
+	...(await importOriginal<typeof import('../../lib/storage.js')>()),
+	...(await import('./storage-mock.js')),
 }))
 
 import {
@@ -26,6 +19,7 @@ import {
 import type { Place, PlaceDraft } from '../../lib/schemas.js'
 import { documents } from './documents-mock.js'
 import { photo, read, saved, USER } from './photo-keys.js'
+import { deletePhotos, keepPhoto } from './storage-mock.js'
 
 const draft: PlaceDraft = {
 	name: 'Cafe',
@@ -41,6 +35,11 @@ function visitedOn(visitedAt: string): PlaceDraft {
 	return { ...draft, visits: [{ visitedAt, rating: 4, photos: [] }] }
 }
 
+/** The draft with `photos` on its one visit. */
+function withPhotos(...photos: string[]): PlaceDraft {
+	return { ...draft, visits: [{ visitedAt: '2026-09-27', rating: 4, photos }] }
+}
+
 /** A place as a draft sends it back: each photo by its key. */
 function asDraft(place: Place | null): PlaceDraft {
 	return {
@@ -53,11 +52,9 @@ function asDraft(place: Place | null): PlaceDraft {
 }
 
 beforeEach(() => {
+	vi.resetAllMocks()
+
 	documents.clear()
-
-	mockDeletePhotos.mockReset().mockResolvedValue(undefined)
-
-	mockKeepPhoto.mockReset().mockResolvedValue(true)
 })
 
 describe('places', () => {
@@ -164,12 +161,9 @@ describe('places', () => {
 	})
 
 	it('keeps each upload under its saved key, and answers with a URL for it', async () => {
-		const place = await addPlace(USER, {
-			...draft,
-			visits: [{ visitedAt: '2026-09-27', rating: 4, photos: [photo('a')] }],
-		})
+		const place = await addPlace(USER, withPhotos(photo('a')))
 
-		expect(mockKeepPhoto).toHaveBeenCalledExactlyOnceWith(photo('a'))
+		expect(keepPhoto).toHaveBeenCalledExactlyOnceWith(photo('a'))
 
 		expect(place?.visits[0]?.photos).toEqual([read('a')])
 
@@ -179,37 +173,25 @@ describe('places', () => {
 	})
 
 	it('copies nothing for photos the places already hold, by either key', async () => {
-		const place = await addPlace(USER, {
-			...draft,
-			visits: [{ visitedAt: '2026-09-27', rating: 4, photos: [photo('a'), photo('b')] }],
-		})
+		const place = await addPlace(USER, withPhotos(photo('a'), photo('b')))
 
-		mockKeepPhoto.mockClear()
+		keepPhoto.mockClear()
 
-		const updated = await updatePlace(USER, place?.id ?? '', {
-			...draft,
-			visits: [{ visitedAt: '2026-09-27', rating: 4, photos: [saved('a'), photo('b')] }],
-		})
+		const updated = await updatePlace(USER, place?.id ?? '', withPhotos(saved('a'), photo('b')))
 
-		expect(mockKeepPhoto).not.toHaveBeenCalled()
+		expect(keepPhoto).not.toHaveBeenCalled()
 
 		expect(updated?.visits[0]?.photos.map((stored) => stored.key)).toEqual([saved('a'), saved('b')])
 	})
 
 	it('refuses an upload that is gone, and a saved photo the places no longer hold', async () => {
-		mockKeepPhoto.mockResolvedValue(false)
+		keepPhoto.mockResolvedValue(false)
 
-		const gone = {
-			...draft,
-			visits: [{ visitedAt: '2026-09-27', rating: 4, photos: [photo('a')] }],
-		}
+		const gone = withPhotos(photo('a'))
 
 		await expect(addPlace(USER, gone)).rejects.toMatchObject({ status: 409, code: 'photo-missing' })
 
-		const deleted = {
-			...draft,
-			visits: [{ visitedAt: '2026-09-27', rating: 4, photos: [saved('a')] }],
-		}
+		const deleted = withPhotos(saved('a'))
 
 		await expect(addPlace(USER, deleted)).rejects.toMatchObject({
 			status: 409,
@@ -221,79 +203,56 @@ describe('places', () => {
 
 	it('deletes no photo when it refuses a write, since another save can hold it', async () => {
 		// The corrected draft, without the missing photo, is saved while the first save still runs.
-		mockKeepPhoto.mockImplementation(async (key: string) => {
+		keepPhoto.mockImplementation(async (key: string) => {
 			if (key === photo('a')) return true
 
-			await addPlace(USER, {
-				...draft,
-				visits: [{ visitedAt: '2026-09-27', rating: 4, photos: [photo('a')] }],
-			})
+			await addPlace(USER, withPhotos(photo('a')))
 
 			return false
 		})
 
-		await expect(
-			addPlace(USER, {
-				...draft,
-				visits: [{ visitedAt: '2026-09-27', rating: 4, photos: [photo('a'), photo('b')] }],
-			}),
-		).rejects.toMatchObject({ code: 'photo-missing' })
+		await expect(addPlace(USER, withPhotos(photo('a'), photo('b')))).rejects.toMatchObject({
+			code: 'photo-missing',
+		})
 
 		expect((await listPlaces(USER))[0]?.visits[0]?.photos).toEqual([read('a')])
 
-		expect(mockDeletePhotos).not.toHaveBeenCalled()
+		expect(deletePhotos).not.toHaveBeenCalled()
 	})
 
 	it("refuses another user's photo", async () => {
 		const other = 'users/00000000-0000-4000-8000-000000000002/a.jpg'
 
-		await expect(
-			addPlace(USER, {
-				...draft,
-				visits: [{ visitedAt: '2026-09-27', rating: 4, photos: [other] }],
-			}),
-		).rejects.toMatchObject({ status: 400, code: 'photo-not-yours' })
+		await expect(addPlace(USER, withPhotos(other))).rejects.toMatchObject({
+			status: 400,
+			code: 'photo-not-yours',
+		})
 
 		expect(documents.has(`${USER}:places`)).toBe(false)
 	})
 
 	it('deletes the photos a write drops, and keeps those still in use', async () => {
-		const place = await addPlace(USER, {
-			...draft,
-			visits: [{ visitedAt: '2026-09-27', rating: 4, photos: [photo('a'), photo('b')] }],
-		})
+		const place = await addPlace(USER, withPhotos(photo('a'), photo('b')))
 
-		await addPlace(USER, {
-			...draft,
-			visits: [{ visitedAt: '2026-09-27', rating: 4, photos: [photo('b')] }],
-		})
+		await addPlace(USER, withPhotos(photo('b')))
 
-		await updatePlace(USER, place?.id ?? '', {
-			...draft,
-			visits: [{ visitedAt: '2026-09-27', rating: 4, photos: [] }],
-		})
+		await updatePlace(USER, place?.id ?? '', withPhotos())
 
-		expect(mockDeletePhotos).toHaveBeenCalledExactlyOnceWith([saved('a')])
+		expect(deletePhotos).toHaveBeenCalledExactlyOnceWith([saved('a')])
 	})
 
 	it("deletes a removed place's photos", async () => {
-		const place = await addPlace(USER, {
-			...draft,
-			visits: [{ visitedAt: '2026-09-27', rating: 4, photos: [photo('a')] }],
-		})
+		const place = await addPlace(USER, withPhotos(photo('a')))
 
 		await removePlace(USER, place?.id ?? '')
 
-		expect(mockDeletePhotos).toHaveBeenCalledWith([saved('a')])
+		expect(deletePhotos).toHaveBeenCalledWith([saved('a')])
 	})
 
 	it('keeps the write when deleting a photo fails', async () => {
-		mockDeletePhotos.mockRejectedValue(new Error('down'))
+		deletePhotos.mockRejectedValue(new Error('down'))
 
-		const place = await addPlace(USER, {
-			...draft,
-			visits: [{ visitedAt: '2026-09-27', rating: 4, photos: [photo('a')] }],
-		})
+		const place = await addPlace(USER, withPhotos(photo('a')))
 
 		await removePlace(USER, place.id)
 
@@ -347,7 +306,7 @@ describe('places', () => {
 
 			await expect(addPlace(USER, outside)).rejects.toMatchObject({ code: 'visit-outside-trip' })
 
-			expect(mockDeletePhotos).not.toHaveBeenCalled()
+			expect(deletePhotos).not.toHaveBeenCalled()
 
 			expect(documents.has(`${USER}:places`)).toBe(false)
 		})

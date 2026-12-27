@@ -1,10 +1,4 @@
-const { mockVerifyPasskey } = vi.hoisted(() => ({
-	mockVerifyPasskey: vi.fn(),
-}))
-
-vi.mock('../passkeys.js', () => ({
-	verifyPasskey: (...args: unknown[]) => mockVerifyPasskey(...args),
-}))
+vi.mock('../passkeys.js')
 
 const { env } = vi.hoisted(() => ({
 	env: { PASSKEY_DOMAIN: 'ivoryimage.dev' } as {
@@ -21,7 +15,7 @@ vi.mock('vidar/client')
 
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server'
 import { reportEvent } from 'vidar/client'
-import { makeSession, makeUser, USER_ID } from '../../__tests__/fixtures.js'
+import { makeFactors, makeSession, makeUser, USER_ID } from '../../__tests__/fixtures.js'
 import type { Factors } from '../../lib/mfa-repository.js'
 import * as repositories from '../../lib/repositories.js'
 import {
@@ -36,6 +30,7 @@ import {
 	startTotpSetup,
 	verifySession,
 } from '../mfa.js'
+import { verifyPasskey } from '../passkeys.js'
 import { hashToken } from '../sessions.js'
 import { encryptSecret, totpCode, totpStep } from '../totp.js'
 import { MAX_SESSION_TRIES } from '../tries.js'
@@ -61,12 +56,7 @@ beforeEach(() => {
 
 	env.MFA_ENCRYPTION_KEY = KEY
 
-	mfaRepository.getFactors.mockResolvedValue({
-		email: false,
-		passkeys: 0,
-		totp: true,
-		recovery_codes: 10,
-	})
+	mfaRepository.getFactors.mockResolvedValue(makeFactors({ totp: true, recovery_codes: 10 }))
 
 	mfaRepository.getTotp.mockResolvedValue({
 		secret: encryptSecret(secret, KEY),
@@ -91,8 +81,6 @@ beforeEach(() => {
 })
 
 describe('hasSecondFactor', () => {
-	const none: Factors = { email: false, passkeys: 0, totp: false, recovery_codes: 0 }
-
 	it.each<[Partial<Factors>, boolean]>([
 		[{}, false],
 		[{ recovery_codes: 4 }, false],
@@ -100,7 +88,7 @@ describe('hasSecondFactor', () => {
 		[{ passkeys: 2 }, true],
 		[{ totp: true }, true],
 	])('reads %o as %s', (factors, expected) => {
-		expect(hasSecondFactor({ ...none, ...factors })).toBe(expected)
+		expect(hasSecondFactor(makeFactors(factors))).toBe(expected)
 	})
 })
 
@@ -267,7 +255,7 @@ describe('verifySession', () => {
 	})
 
 	it("accepts the user's own passkey", async () => {
-		mockVerifyPasskey.mockResolvedValueOnce(USER_ID)
+		vi.mocked(verifyPasskey).mockResolvedValueOnce(USER_ID)
 
 		const passkey = { id: 'credential-1' } as AuthenticationResponseJSON
 
@@ -276,18 +264,11 @@ describe('verifySession', () => {
 		expect(sessionRepository.passSecondStep).toHaveBeenCalledWith('session-1')
 	})
 
-	it("refuses another user's passkey", async () => {
-		mockVerifyPasskey.mockResolvedValueOnce('00000000-0000-4000-8000-000000000002')
-
-		const passkey = { id: 'credential-9' } as AuthenticationResponseJSON
-
-		await expect(verifySession(session, { passkey }, IP)).rejects.toMatchObject({
-			code: 'code_rejected',
-		})
-	})
-
-	it('refuses a passkey that fails to verify', async () => {
-		mockVerifyPasskey.mockResolvedValueOnce(null)
+	it.each([
+		['a passkey of another user', '00000000-0000-4000-8000-000000000002'],
+		['a passkey that does not verify', null],
+	])('refuses %s', async (_, userId) => {
+		vi.mocked(verifyPasskey).mockResolvedValueOnce(userId)
 
 		const passkey = { id: 'credential-1' } as AuthenticationResponseJSON
 
@@ -297,12 +278,7 @@ describe('verifySession', () => {
 	})
 
 	it('refuses a user without a second factor', async () => {
-		mfaRepository.getFactors.mockResolvedValueOnce({
-			email: false,
-			passkeys: 0,
-			totp: false,
-			recovery_codes: 0,
-		})
+		mfaRepository.getFactors.mockResolvedValueOnce(makeFactors())
 
 		await expect(verifySession(session, { totp: '123456' }, IP)).rejects.toMatchObject({
 			code: 'no_second_factor',
@@ -405,12 +381,7 @@ describe('generateRecoveryCodes', () => {
 	})
 
 	it('refuses without a second factor', async () => {
-		mfaRepository.getFactors.mockResolvedValueOnce({
-			email: false,
-			passkeys: 0,
-			totp: false,
-			recovery_codes: 0,
-		})
+		mfaRepository.getFactors.mockResolvedValueOnce(makeFactors())
 
 		await expect(generateRecoveryCodes(USER_ID)).rejects.toMatchObject({
 			code: 'no_second_factor',

@@ -172,23 +172,6 @@ describe('Mimir routes', () => {
 		expect(fetchMock).not.toHaveBeenCalled()
 	})
 
-	it.each([
-		['GET', '/api/games/numbers/stats?today=20261116'],
-		['POST', '/api/games/numbers/results'],
-	])('returns 401 for %s %s without a session and never calls Mimir', async (method, path) => {
-		mockFindSession.mockResolvedValue(null)
-
-		const res = await app.request(path, {
-			method,
-			headers,
-			body: method === 'GET' ? undefined : '{}',
-		})
-
-		expect(res.status).toBe(401)
-
-		expect(fetchMock).not.toHaveBeenCalled()
-	})
-
 	it('returns 503 when Mimir is unreachable', async () => {
 		fetchMock.mockRejectedValue(new TypeError('fetch failed'))
 

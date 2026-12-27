@@ -27,7 +27,7 @@ import { createBifrostApp } from '../app.js'
 import * as auth from '../auth/index.js'
 import { mfaRepository } from '../lib/repositories.js'
 import type { Session } from '../lib/schemas.js'
-import { makeSession, makeUser, ORIGIN, USER_ID } from './fixtures.js'
+import { makeFactors, makeSession, makeUser, ORIGIN, USER_ID } from './fixtures.js'
 
 // Who each route lets in. The routes come from the spec, so a new route fails
 // here until it refuses the wrong caller or joins one of the lists below.
@@ -166,12 +166,7 @@ const stale = () => ({ created_at: new Date(Date.now() - 11 * 60 * 1000).toISOSt
 
 describe('access to each route', () => {
 	beforeEach(() => {
-		vi.mocked(mfaRepository.getFactors).mockResolvedValue({
-			email: true,
-			passkeys: 0,
-			totp: false,
-			recovery_codes: 0,
-		})
+		vi.mocked(mfaRepository.getFactors).mockResolvedValue(makeFactors({ email: true }))
 	})
 
 	it('knows each route that it lists', () => {
@@ -192,6 +187,19 @@ describe('access to each route', () => {
 			)
 		},
 	)
+
+	it.each(NO_SIGNATURE)('%s answers a request that no app signed', async (route) => {
+		expect((await send(route, { signed: false })).status).toBe(200)
+	})
+
+	// Mimir's own spec describes its routes, so the lists here leave them out.
+	it('refuses a request for a route of Mimir that no app signed', async () => {
+		await expectRefusal(
+			await send('GET /api/places', { session: admin(), signed: false }),
+			403,
+			'app_signature_required',
+		)
+	})
 
 	it.each(sessionRoutes)('%s refuses a request with no session', async (route) => {
 		await expectRefusal(await send(route), 401, 'not_authenticated')
@@ -253,12 +261,7 @@ describe('access to each route', () => {
 
 describe('a confirmation on an old session', () => {
 	it('stands in for a recent sign-in', async () => {
-		vi.mocked(mfaRepository.getFactors).mockResolvedValue({
-			email: true,
-			passkeys: 0,
-			totp: false,
-			recovery_codes: 0,
-		})
+		vi.mocked(mfaRepository.getFactors).mockResolvedValue(makeFactors({ email: true }))
 
 		const session = makeSession({
 			...stale(),
