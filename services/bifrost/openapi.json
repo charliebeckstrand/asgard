@@ -477,6 +477,10 @@
 						"type": "boolean",
 						"description": "Whether an authenticator app is on"
 					},
+					"email_codes": {
+						"type": "boolean",
+						"description": "Whether an emailed code is a second step"
+					},
 					"activity": {
 						"type": "array",
 						"items": {
@@ -497,6 +501,7 @@
 					"passkeys",
 					"connected_accounts",
 					"authenticator_app",
+					"email_codes",
 					"activity",
 					"app_data"
 				]
@@ -1394,7 +1399,7 @@
 						}
 					},
 					"400": {
-						"description": "Code or passkey not accepted, or no second factor",
+						"description": "Code or passkey not accepted",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1405,6 +1410,16 @@
 					},
 					"401": {
 						"description": "Not authenticated",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "No second factor",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1730,7 +1745,7 @@
 					"Account"
 				],
 				"summary": "Export your account",
-				"description": "Everything kept about the signed-in user, as one JSON file: the account, how they sign in, recent activity, and the data of each app. Secrets and password hashes stay out.",
+				"description": "Everything kept about the signed-in user, as one JSON file: the account, how they sign in, the activity of the last 90 days, and the data of each app. Secrets and password hashes stay out.",
 				"responses": {
 					"200": {
 						"description": "Your account",
@@ -2021,6 +2036,16 @@
 				"responses": {
 					"204": {
 						"description": "Code sent"
+					},
+					"400": {
+						"description": "Unknown app origin",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
 					},
 					"401": {
 						"description": "Not authenticated",
