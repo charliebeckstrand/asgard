@@ -460,6 +460,39 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 			expect([await emailOf(userId), await emailOf(other)]).toEqual(['old@x.dev', 'new@x.dev'])
 		})
 
+		it('are refused before the owner of the old email hears of them, when the email is taken', async () => {
+			await ask()
+
+			await testDb.insertUser({ email: 'new@x.dev' })
+
+			const change = { userId, sessionId: 's1', codeHash: 'new-code' }
+
+			expect(await tokens.checkEmailChange(change, LIMIT)).toBeNull()
+		})
+
+		it('leave the reset links of the new email alone', async () => {
+			const owner = await testDb.insertUser({ email: 'new@x.dev' })
+
+			const limits = { ...link.limits, recipient: 1 }
+
+			await tokens.createEmailChange(
+				{ userId, sessionId: 's1', email: 'new@x.dev', codeHash: 'h', expiresAt: inAnHour() },
+				{
+					...link,
+					email: { to: 'new@x.dev', verified: false },
+					limits: { ...limits, kind: 'email_change' },
+				},
+			)
+
+			expect(
+				await tokens.createToken('t1', owner, 'reset_password', inAnHour(), {
+					...link,
+					email: { to: 'new@x.dev', verified: true },
+					limits,
+				}),
+			).toBe('created')
+		})
+
 		it('are replaced after the interval, and not before', async () => {
 			await ask()
 
@@ -574,6 +607,29 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 				await ask(change)
 
 				expect(await tokens.applyEmailChange(change, null)).toBe(false)
+			})
+
+			it('hold the old email from a sign-up that comes in while the change commits', async () => {
+				let signUp: Promise<unknown> | undefined
+
+				await testDb.db.tx(async (tx) => {
+					await tx.exec(sql`UPDATE users SET email = 'new@x.dev' WHERE id = ${userId}`)
+
+					await tx.exec(sql`
+						INSERT INTO email_reversals (id, user_id, email, expires_at)
+						VALUES ('undo', ${userId}, 'old@x.dev', now() + interval '1 day')
+					`)
+
+					signUp = users.insertUser('old@x.dev', 'h')
+
+					await vi.waitFor(async () => {
+						expect(
+							await testDb.db.val(sql`SELECT count(*)::int FROM pg_locks WHERE NOT granted`),
+						).toBe(1)
+					})
+				})
+
+				expect(await signUp).toBeNull()
 			})
 
 			it('let the user take the old email again', async () => {

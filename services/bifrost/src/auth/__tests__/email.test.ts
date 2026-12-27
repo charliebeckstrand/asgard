@@ -14,6 +14,7 @@ import {
 	ADMIN_CODE_LIMITS,
 	CODE_LIMITS,
 	confirmEmailChange,
+	EMAIL_CHANGE_LIMITS,
 	EMAIL_CODE_TTL_SECONDS,
 	EMAIL_INTERVAL_SECONDS,
 	LINK_LIMITS,
@@ -515,7 +516,7 @@ describe('startEmailChange', () => {
 		expect(options).toEqual({
 			interval: EMAIL_INTERVAL_SECONDS,
 			email: { to: NEW, verified: false },
-			limits: LINK_LIMITS,
+			limits: EMAIL_CHANGE_LIMITS,
 		})
 	})
 
