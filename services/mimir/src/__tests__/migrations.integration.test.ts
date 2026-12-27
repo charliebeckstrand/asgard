@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import { createDb, type Db, migrate, sql } from 'saga'
 import { dockerAvailable, type StartedPostgreSqlContainer, startPostgres } from 'vali/containers'
+import { apps } from '../apps/index.ts'
 
 // In production the admin user runs the migrations, and Mimir connects as `places`.
 
@@ -50,6 +51,18 @@ describe.skipIf(!dockerAvailable)('the `places` user', () => {
 		expect(refused).toEqual([])
 
 		expect(await places.many(sql`SELECT id FROM vinyl.records`)).toEqual([])
+	})
+
+	it('finds each schema named after an app that deletes its rows', async () => {
+		const schemas = await places.many<{ name: string }>(sql`
+			SELECT DISTINCT schemaname AS name FROM pg_tables
+			WHERE schemaname NOT IN ('pg_catalog', 'information_schema', 'saga', 'public')
+		`)
+
+		const deleting = apps.filter((app) => app.deleteData).map((app) => app.name)
+
+		// An app missing here would keep a user's rows after their account is gone.
+		expect(deleting).toEqual(expect.arrayContaining(schemas.map(({ name }) => name)))
 	})
 
 	it('changes no schema', async () => {
