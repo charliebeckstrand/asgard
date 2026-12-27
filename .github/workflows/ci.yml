@@ -78,25 +78,13 @@ jobs:
                   disable_search: true
                   fail_ci_if_error: false
 
-    build:
-        name: Build
-        runs-on: ubuntu-latest
-        steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-            - uses: ./.github/actions/setup
-              with:
-                  task: build
-
-            - run: pnpm turbo run build
-
     # The "Require CI" ruleset on main requires this check by its name, ci-ok
-    # (shown as "CI / ci-ok"). It passes only when all four pass, so a job
+    # (shown as "CI / ci-ok"). It passes only when all three pass, so a job
     # added above goes into needs, not the ruleset. It runs even when one
     # fails, because a skipped required check counts as passed.
     ci-ok:
         name: ci-ok
-        needs: [lint, typecheck, test, build]
+        needs: [lint, typecheck, test]
         if: always()
         runs-on: ubuntu-latest
         steps:
@@ -106,8 +94,8 @@ jobs:
                       [ "$result" = success ] || { echo "A job ended with: $result"; exit 1; }
                   done
 
-    # App Platform builds this same Dockerfile at deploy, so a broken image
-    # fails here instead of after merge. Only on pull requests: on main the
+    # The only check that builds the services. App Platform builds this same
+    # Dockerfile at deploy, so a broken build fails here instead of after merge. Only on pull requests: on main the
     # deploy builds the image itself right after.
     # The "Require CI" ruleset on main requires each image's check by name, so
     # a new service here also goes into the ruleset.
