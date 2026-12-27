@@ -1,18 +1,6 @@
 import { type Queryable, sql } from 'saga'
-import type { RuleSeverity } from 'skuld'
-import { toList } from 'skuld'
+import { type RuleSeverity, type Threat, type ThreatList, toList } from 'skuld'
 import { db } from '../lib/db.js'
-
-export interface ThreatRow {
-	id: string
-	threat_type: string
-	severity: RuleSeverity
-	ip: string
-	details: Record<string, unknown>
-	action_taken: string | null
-	resolved: boolean
-	created_at: string
-}
 
 export async function createThreat(
 	q: Queryable,
@@ -23,8 +11,8 @@ export async function createThreat(
 		details: Record<string, unknown>
 		action_taken?: string
 	},
-): Promise<ThreatRow> {
-	return q.one<ThreatRow>(
+): Promise<Threat> {
+	return q.one<Threat>(
 		sql`
 			INSERT INTO vdr_threats (threat_type, severity, ip, details, action_taken)
 			VALUES (${threat.threat_type}, ${threat.severity}, ${threat.ip}, ${sql.json(threat.details)}, ${threat.action_taken ?? null})
@@ -34,15 +22,13 @@ export async function createThreat(
 }
 
 /** The newest threats, optionally only resolved or only open ones. */
-export async function listThreats(
-	resolved?: boolean,
-): Promise<{ data: ThreatRow[]; total: number }> {
-	const conditions = resolved === undefined ? [] : [sql`resolved = ${resolved}`]
+export async function listThreats(resolved?: boolean): Promise<ThreatList> {
+	const filter = resolved === undefined ? sql`` : sql`WHERE resolved = ${resolved}`
 
-	const rows = await db.many<ThreatRow>(
+	const rows = await db.many<Threat>(
 		sql`
 			SELECT *
-			FROM vdr_threats ${sql.where(conditions)}
+			FROM vdr_threats ${filter}
 			ORDER BY created_at DESC
 			LIMIT 100
 		`,
@@ -51,8 +37,8 @@ export async function listThreats(
 	return toList(rows)
 }
 
-export async function setThreatResolved(id: string, resolved: boolean): Promise<ThreatRow | null> {
-	return db.first<ThreatRow>(
+export async function setThreatResolved(id: string, resolved: boolean): Promise<Threat | null> {
+	return db.first<Threat>(
 		sql`
 			UPDATE vdr_threats
 			SET resolved = ${resolved}
