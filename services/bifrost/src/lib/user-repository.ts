@@ -231,8 +231,8 @@ export function createUserRepository(db: Db) {
 		},
 
 		/**
-		 * Remembers a browser of the user until `expiresAt`, and keeps only their
-		 * `limit` newest. Returns false, and changes nothing, when `id` is another
+		 * Remembers a browser of the user until `expiresAt`, and keeps only the
+		 * `limit` that signed in last. Returns false, and changes nothing, when `id` is another
 		 * user's browser.
 		 */
 		async rememberDevice(id: string, userId: string, expiresAt: Date, limit: number) {
@@ -252,7 +252,7 @@ export function createUserRepository(db: Db) {
 						WHERE user_id = ${userId} AND id NOT IN (
 							SELECT id FROM known_devices
 							WHERE user_id = ${userId}
-							ORDER BY created_at DESC, id
+							ORDER BY expires_at DESC, id
 							LIMIT ${limit}
 						)
 					`,

@@ -421,18 +421,17 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 			expect(await repo.isKnownDevice('d1', 'bob@example.com')).toBe(false)
 		})
 
-		it('keeps only the newest browsers of a user', async () => {
+		it('keeps only the browsers of a user that signed in last', async () => {
 			const alice = await testDb.insertUser({ email: 'alice@example.com' })
 
-			for (const id of ['d1', 'd2', 'd3']) {
-				await repo.rememberDevice(id, alice, inAYear(), 2)
-
-				await testDb.db.exec(
-					sql`UPDATE known_devices SET created_at = created_at - interval '1 minute'`,
-				)
+			// The first browser signs in again after the second.
+			for (const [minute, id] of ['d1', 'd2', 'd1', 'd3'].entries()) {
+				await repo.rememberDevice(id, alice, new Date(inAYear().getTime() + minute * 60_000), 2)
 			}
 
-			expect(await repo.isKnownDevice('d1', 'alice@example.com')).toBe(false)
+			expect(await repo.isKnownDevice('d1', 'alice@example.com')).toBe(true)
+
+			expect(await repo.isKnownDevice('d2', 'alice@example.com')).toBe(false)
 
 			expect(await repo.isKnownDevice('d3', 'alice@example.com')).toBe(true)
 		})
