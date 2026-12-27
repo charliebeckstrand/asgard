@@ -1,5 +1,4 @@
 import type { Context, MiddlewareHandler } from 'hono'
-import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import type { Role } from 'skuld'
 import {
 	AuthError,
@@ -12,6 +11,7 @@ import {
 	secondFactorMethods,
 } from '../auth/index.js'
 import { record } from '../lib/activity.js'
+import { deleteHostCookie, getHostCookie, setHostCookie } from '../lib/cookies.js'
 import { mfaRepository } from '../lib/repositories.js'
 import type { Session } from '../lib/schemas.js'
 
@@ -21,36 +21,19 @@ export type SessionEnv = {
 	}
 }
 
-// Sent as `__Host-session`: Secure, path `/` and no Domain, so a sibling
-// subdomain or a plain-HTTP page can't set or overwrite it.
-const COOKIE_NAME = 'session'
+const SESSION_COOKIE = 'session'
 
-function getSessionToken(c: Context): string | undefined {
-	return getCookie(c, COOKIE_NAME, 'host')
-}
-
-function setSessionCookie(c: Context, token: string): void {
-	setCookie(c, COOKIE_NAME, token, {
-		prefix: 'host',
-		httpOnly: true,
-		secure: true,
-		sameSite: 'Lax',
-		path: '/',
-		maxAge: SESSION_TTL_SECONDS,
-	})
-}
-
-// `__Host-device` marks a browser that signed in before, so a password sign-in
-// from it skips the wait that someone else's wrong guesses set off.
-const DEVICE_COOKIE_NAME = 'device'
+// Marks a browser that signed in before, so a password sign-in from it skips the
+// wait that someone else's wrong guesses set off.
+const DEVICE_COOKIE = 'device'
 
 /** The token of the browser's `__Host-device` cookie, if it has one. */
 export function getDeviceToken(c: Context): string | undefined {
-	return getCookie(c, DEVICE_COOKIE_NAME, 'host')
+	return getHostCookie(c, DEVICE_COOKIE)
 }
 
 export function clearSessionCookie(c: Context): void {
-	deleteCookie(c, COOKIE_NAME, { prefix: 'host', secure: true, path: '/' })
+	deleteHostCookie(c, SESSION_COOKIE)
 }
 
 /** Waits for `check`, and clears the cookie when its last wrong try ended the session. */
@@ -75,20 +58,15 @@ export async function signIn(
 	method: 'password' | 'passkey' | OAuthProvider,
 ) {
 	const { token, session } = await createSession(userId, {
-		replacing: getSessionToken(c),
+		replacing: getHostCookie(c, SESSION_COOKIE),
 		twoStep: method === 'passkey',
 	})
 
-	setSessionCookie(c, token)
+	setHostCookie(c, SESSION_COOKIE, token, SESSION_TTL_SECONDS)
 
-	setCookie(c, DEVICE_COOKIE_NAME, await rememberDevice(userId, getDeviceToken(c)), {
-		prefix: 'host',
-		httpOnly: true,
-		secure: true,
-		sameSite: 'Lax',
-		path: '/',
-		maxAge: KNOWN_DEVICE_TTL_SECONDS,
-	})
+	const device = await rememberDevice(userId, getDeviceToken(c))
+
+	setHostCookie(c, DEVICE_COOKIE, device, KNOWN_DEVICE_TTL_SECONDS)
 
 	await record(c, { userId, actorId: userId, action: 'signed_in', detail: method })
 
@@ -102,7 +80,7 @@ export async function signIn(
  */
 export function session(): MiddlewareHandler<SessionEnv> {
 	return async (c, next) => {
-		const token = getSessionToken(c)
+		const token = getHostCookie(c, SESSION_COOKIE)
 
 		const current = token ? await findSession(token) : null
 

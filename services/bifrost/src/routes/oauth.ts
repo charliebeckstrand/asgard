@@ -1,8 +1,6 @@
 import { createRoute, z } from '@hono/zod-openapi'
 import { createRouter, errorResponse, jsonResponse } from 'grid'
 import { getIpAddress, safeEqual } from 'grid/middleware'
-import type { Context } from 'hono'
-import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import {
 	AuthError,
 	completeOAuth,
@@ -18,6 +16,7 @@ import {
 import { OAUTH_PROVIDERS, OAUTH_STATE_TTL_SECONDS } from '../auth/oauth.js'
 import { recordChange } from '../lib/activity.js'
 import { requireAppOrigin } from '../lib/app-origin.js'
+import { deleteHostCookie, getHostCookie, setHostCookie } from '../lib/cookies.js'
 import { logger } from '../lib/log.js'
 import { oauthRepository } from '../lib/repositories.js'
 import {
@@ -34,7 +33,7 @@ import {
 
 // `__Host-oauth` holds the `state` of the sign-in this browser started, so a
 // callback URL from someone else's sign-in can't sign this browser in.
-const STATE_COOKIE_NAME = 'oauth'
+const STATE_COOKIE = 'oauth'
 
 const PROVIDER_NAMES: Record<OAuthProvider, string> = { github: 'GitHub', google: 'Google' }
 
@@ -98,17 +97,6 @@ function withError(path: string, code: string): string {
 	return `${path}?error=${encodeURIComponent(code)}`
 }
 
-function setStateCookie(c: Context, state: string) {
-	setCookie(c, STATE_COOKIE_NAME, state, {
-		prefix: 'host',
-		httpOnly: true,
-		secure: true,
-		sameSite: 'Lax',
-		path: '/',
-		maxAge: OAUTH_STATE_TTL_SECONDS,
-	})
-}
-
 export const oauthRoutes = createRouter<SessionEnv>()
 	.openapi(providersRoute, (c) => c.json({ providers: enabledProviders() }, 200))
 	.openapi(listIdentitiesRoute, async (c) => {
@@ -162,7 +150,7 @@ oauthRoutes.get('/:provider/start', async (c) => {
 			linkTo,
 		})
 
-		setStateCookie(c, state)
+		setHostCookie(c, STATE_COOKIE, state, OAUTH_STATE_TTL_SECONDS)
 
 		return c.redirect(url, 302)
 	} catch (err) {
@@ -185,9 +173,9 @@ oauthRoutes.get('/:provider/callback', async (c) => {
 
 	const code = c.req.query('code')
 
-	const cookie = getCookie(c, STATE_COOKIE_NAME, 'host')
+	const cookie = getHostCookie(c, STATE_COOKIE)
 
-	deleteCookie(c, STATE_COOKIE_NAME, { prefix: 'host', secure: true, path: '/' })
+	deleteHostCookie(c, STATE_COOKIE)
 
 	// The callback is not from this browser's sign-in.
 	if (!state || !cookie || !safeEqual(cookie, state)) {
