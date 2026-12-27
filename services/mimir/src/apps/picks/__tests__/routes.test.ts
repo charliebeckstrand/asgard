@@ -11,7 +11,7 @@ describe('picks', () => {
 	it('lists the picks of a season', async () => {
 		vi.mocked(listPicks).mockResolvedValue({ 5: { g1: { team: 't1', line: null } } })
 
-		const res = await send('GET', '/api/predictions/2026')
+		const res = await send('GET', '/api/picks/2026')
 
 		expect(res.status).toBe(200)
 
@@ -23,7 +23,7 @@ describe('picks', () => {
 	it('saves the picks of a week', async () => {
 		vi.mocked(savePicks).mockImplementation(async (_user, _season, _week, picks) => picks)
 
-		const res = await send('PUT', '/api/predictions/2026/5', {
+		const res = await send('PUT', '/api/picks/2026/5', {
 			picks: { g1: { team: 't1', line: -3.5 } },
 		})
 
@@ -35,7 +35,7 @@ describe('picks', () => {
 	})
 
 	it('deletes the picks of a week', async () => {
-		const res = await send('DELETE', '/api/predictions/2026/5')
+		const res = await send('DELETE', '/api/picks/2026/5')
 
 		expect(res.status).toBe(204)
 
@@ -43,12 +43,12 @@ describe('picks', () => {
 	})
 
 	it.each([
-		['/api/predictions/1999/5', { g1: { team: 't1', line: null } }],
-		['/api/predictions/2026/0', { g1: { team: 't1', line: null } }],
-		['/api/predictions/2026/5', { g1: { team: '<script>', line: null } }],
-		['/api/predictions/2026/5', { g1: 't1' }],
-		['/api/predictions/2026/5', { g1: { team: 't1', line: 99 } }],
-		['/api/predictions/2026/5', { g1: { team: 't1' } }],
+		['/api/picks/1999/5', { g1: { team: 't1', line: null } }],
+		['/api/picks/2026/0', { g1: { team: 't1', line: null } }],
+		['/api/picks/2026/5', { g1: { team: '<script>', line: null } }],
+		['/api/picks/2026/5', { g1: 't1' }],
+		['/api/picks/2026/5', { g1: { team: 't1', line: 99 } }],
+		['/api/picks/2026/5', { g1: { team: 't1' } }],
 	])('refuses PUT %s with %j', async (path, picks) => {
 		const res = await send('PUT', path, { picks })
 

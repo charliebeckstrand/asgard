@@ -8,8 +8,9 @@ import type { UserEnv } from '../middleware/user.ts'
  * shares with the others from `lib/`, and nothing from another app.
  */
 export interface App {
-	/** The key of its data in a user's export. */
+	/** The start of its paths, `/api/{name}`, and the key of its data in a user's export. */
 	name: string
+	/** Mounted at `/api/{name}`, so a path here leaves the app out, such as `/folders`. */
 	routes: OpenAPIHono<UserEnv>
 	/** Everything it keeps about a user, for their export. */
 	exportData(userId: string): Promise<unknown>

@@ -14,7 +14,7 @@ const weekParams = z.object({ season: SeasonSchema, week: WeekSchema })
 
 const listPicksRoute = createRoute({
 	method: 'get',
-	path: '/predictions/{season}',
+	path: '/{season}',
 	tags: ['Predictions'],
 	summary: 'List your picks of a season',
 	description: 'Each week with picks, by week number. A week with none is absent.',
@@ -30,7 +30,7 @@ const listPicksRoute = createRoute({
 
 const savePicksRoute = createRoute({
 	method: 'put',
-	path: '/predictions/{season}/{week}',
+	path: '/{season}/{week}',
 	tags: ['Predictions'],
 	summary: 'Replace your picks of a week',
 	description: 'The picks app checks which games can still take a pick before it sends them.',
@@ -50,7 +50,7 @@ const savePicksRoute = createRoute({
 
 const deletePicksRoute = createRoute({
 	method: 'delete',
-	path: '/predictions/{season}/{week}',
+	path: '/{season}/{week}',
 	tags: ['Predictions'],
 	summary: 'Delete your picks of a week',
 	description: 'Sending it twice leaves the same picks.',

@@ -6,7 +6,7 @@ import { NumbersResultSchema, NumbersStatsSchema } from './schemas.ts'
 
 const getStatsRoute = createRoute({
 	method: 'get',
-	path: '/games/numbers/stats',
+	path: '/stats',
 	tags: ['Numbers'],
 	summary: 'Get your numbers stats',
 	description: 'The stats of each mode.',
@@ -18,7 +18,7 @@ const getStatsRoute = createRoute({
 
 const recordResultRoute = createRoute({
 	method: 'post',
-	path: '/games/numbers/results',
+	path: '/results',
 	tags: ['Numbers'],
 	summary: 'Count a finished run',
 	description:

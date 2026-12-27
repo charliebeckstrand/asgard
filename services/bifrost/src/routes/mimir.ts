@@ -98,13 +98,17 @@ async function forward(c: Context<SessionEnv>): Promise<Response> {
 	return new Response(res.body, { status: res.status, headers: forwarded })
 }
 
+// The apps in Mimir, and what they share. Mimir's `/api/account` stays out: it
+// deletes all of a user's data, so only `/auth/account` calls it, after a recent
+// sign-in.
+const FORWARDED = ['places', 'picks', 'numbers', 'vinyl', 'photos']
+
+// From before each path started with its app, and still answered by Mimir (its
+// `apps/moved-paths.ts`). They go once Midgard calls none of them.
+const MOVED = ['trips', 'predictions', 'games']
+
 const mimirRoutes = new Hono<SessionEnv>()
 
-mimirRoutes.all('/places/*', forward)
-mimirRoutes.all('/trips/*', forward)
-mimirRoutes.all('/photos/*', forward)
-mimirRoutes.all('/predictions/*', forward)
-mimirRoutes.all('/games/*', forward)
-mimirRoutes.all('/vinyl/*', forward)
+for (const name of [...FORWARDED, ...MOVED]) mimirRoutes.all(`/${name}/*`, forward)
 
 export { mimirRoutes }
