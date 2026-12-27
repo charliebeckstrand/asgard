@@ -43,8 +43,8 @@ export const SecurityEventSchema = z
 		details,
 		service: serviceName,
 		account: z.string().nullable().openapi({
-			description: 'Account the event names, from details.email',
-			example: 'alice@example.com',
+			description: 'SHA-256 of the email the event names, from details.email',
+			example: 'ff8d9819fc0e12bf0d24892e45987e249a28dce836a85cad60e28eaaa8c6d976',
 		}),
 		created_at: TimestampSchema,
 	})

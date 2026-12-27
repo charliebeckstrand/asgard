@@ -73,7 +73,7 @@
 					"name": {
 						"type": "string",
 						"nullable": true,
-						"description": "The name the user gave at sign-up, or null when none"
+						"description": "The name the user gave, or null when none"
 					},
 					"is_active": {
 						"type": "boolean"

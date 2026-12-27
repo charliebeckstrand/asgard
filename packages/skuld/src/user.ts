@@ -9,7 +9,7 @@ export const UserSchema = z
 		name: z
 			.string()
 			.nullable()
-			.openapi({ description: 'The name the user gave at sign-up, or null when none' }),
+			.openapi({ description: 'The name the user gave, or null when none' }),
 		is_active: z.boolean(),
 		is_verified: z.boolean(),
 		roles: z
