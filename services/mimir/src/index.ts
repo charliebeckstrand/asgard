@@ -4,6 +4,7 @@ import { createMimirApp } from './app.js'
 import { db } from './lib/db.js'
 import { environment } from './lib/env.js'
 import { logger } from './lib/log.js'
+import { resizesDone } from './lib/storage.js'
 
 const env = environment()
 const log = logger()
@@ -26,5 +27,9 @@ const server = serve(
 setupLifecycle({
 	server,
 	logger: log,
-	onShutdown: () => db.close(),
+	onShutdown: async () => {
+		await resizesDone()
+
+		await db.close()
+	},
 })

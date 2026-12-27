@@ -235,17 +235,17 @@ describe('places', () => {
 	})
 
 	it('deletes no photo when it refuses a write, since another save can hold it', async () => {
-		// The corrected draft of the same upload is saved while the first save still runs.
-		mockKeepPhoto.mockImplementationOnce(async () => {
+		// The corrected draft, without the missing photo, is saved while the first save still runs.
+		mockKeepPhoto.mockImplementation(async (key: string) => {
+			if (key === photo('a')) return true
+
 			await addPlace(USER, {
 				...draft,
 				visits: [{ visitedAt: '2026-09-27', rating: 4, photos: [photo('a')] }],
 			})
 
-			return true
+			return false
 		})
-
-		mockKeepPhoto.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
 
 		await expect(
 			addPlace(USER, {

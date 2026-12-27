@@ -1,3 +1,4 @@
+import { eachAtOnce } from '../lib/each-at-once.js'
 import { DataError } from '../lib/errors.js'
 import { isRecord } from '../lib/is-record.js'
 import { logger } from '../lib/log.js'
@@ -115,13 +116,14 @@ async function heldPhotos(userId: string): Promise<Set<string>> {
 	return photoKeys(records(places), records(trips))
 }
 
+/** The uploads one save copies at once. */
+const KEEPS_AT_ONCE = 10
+
 /**
  * Keeps each upload of `photos` that the documents don't hold yet under its
- * saved key, with its view, and answers those saved keys. This is the slow
- * part of a write, a download, a resize and two writes for each photo, so it
- * runs before the write takes its lock and a connection. One at a time, so
- * the resizes of a save with many photos don't fill the memory. Keeping an
- * upload twice writes the same objects, so two saves of one upload agree.
+ * saved key, with its view, and answers those saved keys. It waits on the
+ * bucket, so it runs before the write takes its lock and a connection. Keeping
+ * an upload twice writes the same objects, so two saves of one upload agree.
  *
  * A save refused after this leaves what it kept. Deleting it could delete the
  * photo of another save of the same upload, such as the corrected draft, and a
@@ -130,21 +132,17 @@ async function heldPhotos(userId: string): Promise<Set<string>> {
 async function keepUploads(userId: string, photos: string[]): Promise<Set<string>> {
 	const uploads = new Set(photos.filter(isUpload))
 
-	const kept = new Set<string>()
-
-	if (uploads.size === 0) return kept
+	if (uploads.size === 0) return uploads
 
 	const held = await heldPhotos(userId)
 
-	for (const key of uploads) {
-		if (held.has(savedKey(key))) continue
+	const added = [...uploads].filter((key) => !held.has(savedKey(key)))
 
+	await eachAtOnce(KEEPS_AT_ONCE, added, async (key) => {
 		if (!(await keepPhoto(key))) throw photoMissing()
+	})
 
-		kept.add(savedKey(key))
-	}
-
-	return kept
+	return new Set(added.map(savedKey))
 }
 
 /**
