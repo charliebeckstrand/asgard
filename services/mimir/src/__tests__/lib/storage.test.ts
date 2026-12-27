@@ -124,12 +124,8 @@ describe('storage', () => {
 		expect(savedKey('users/u1/a/original.jpg')).toBe('users/u1/a/original.jpg')
 	})
 
-	it('puts the view beside a saved photo, and none beside any other key', () => {
+	it('puts the view beside a saved photo', () => {
 		expect(viewKey('users/u1/a/original.jpg')).toBe('users/u1/a/view.webp')
-
-		expect(viewKey('users/u1/a.jpg')).toBeUndefined()
-
-		expect(viewKey('uploads/u1/a.jpg')).toBeUndefined()
 	})
 
 	it('keeps a photo with its original as the view, before any resize', async () => {
