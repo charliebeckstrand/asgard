@@ -134,26 +134,14 @@ export function isFromApp(c: Context): boolean {
 	return fromApp
 }
 
-/** The eight groups of an IPv6 address, each a number, with `::` and a dotted IPv4 tail expanded. */
+/** The eight groups of an IPv6 address, each a number. */
 function ipv6Groups(ip: string): number[] {
-	let text = ip
+	// A URL writes a dotted IPv4 tail as two groups, but refuses a zone, such as `%eth0`.
+	const text = new URL(`http://[${ip.replace(/%.*/, '')}]`).hostname.slice(1, -1)
 
-	const dotted = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text)
-
-	if (dotted) {
-		const [a, b, c, d] = dotted.slice(1).map(Number) as [number, number, number, number]
-
-		text = `${text.slice(0, dotted.index)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`
-	}
-
-	const [head = '', tail] = text.split('::')
-
-	const parse = (part: string) =>
-		part ? part.split(':').map((group) => Number.parseInt(group, 16)) : []
-
-	const front = parse(head)
-
-	const back = tail === undefined ? [] : parse(tail)
+	const [front = [], back = []] = text
+		.split('::')
+		.map((part) => (part ? part.split(':').map((group) => Number.parseInt(group, 16)) : []))
 
 	return [...front, ...Array<number>(8 - front.length - back.length).fill(0), ...back]
 }
