@@ -45,80 +45,77 @@ The `vali` package centralizes the patterns that used to be duplicated. When you
 | Start a Postgres testcontainer | `startPostgres` from `vali/containers` |
 | Apply a service's migrations to it | `migrate` from `saga` |
 | Skip a suite when Docker is unavailable | `describe.skipIf(!dockerAvailable)` from `vali/containers` |
-| A temporary folder for test files | `createTempDir` from `vali/fixtures` |
+| A temporary folder for test files, removed when the test ends | `createTempDir` from `vali/fixtures` |
 
 If you find yourself re-implementing one of these, stop and import from `vali` instead. If a new pattern is being duplicated across two or more test files, propose extracting it into `vali` (two uses earn the abstraction; one does not).
 
 ## Mocking patterns
 
-### Standard ESM mock (synchronous)
+### Module mocks
 
-Hoist mock state with `vi.hoisted` so the `vi.mock` factory can reference it. **Place `stubServiceEnv()` and `vi.hoisted` before any source imports** — module evaluation reads `process.env` and the mocks need to be in place first.
+Mock a whole module by its path, and reach its functions with `vi.mocked`. **Place `stubServiceEnv()` and `vi.mock` before any source imports**: module evaluation reads `process.env`, and the mocks need to be in place first.
 
 ```ts
 import { stubServiceEnv } from 'vali/env'
 
 stubServiceEnv()
 
-const { mockRepo } = vi.hoisted(() => ({
-    mockRepo: { getUsers: vi.fn(), getUserById: vi.fn() },
-}))
+vi.mock('../handlers/places.js') // each function becomes a `vi.fn()`; constants keep their values
 
-vi.mock('../lib/repo.js', () => ({ createRepo: () => mockRepo }))
+import { createMimirApp } from '../app.js'
+import { listPlaces } from '../handlers/places.js'
 
-import { createApp } from '../app.js'
+vi.mocked(listPlaces).mockResolvedValue([])
 ```
 
-### Repositories against a real database
+Write a factory only to keep part of a module (`importOriginal`) or to give a mock behavior. Use `vi.hoisted` only when a factory needs a value from the test file.
 
-Bifrost's repositories take the database as an argument, so integration tests pass one in; no module mocking. `startTestDb()` in `services/bifrost/src/lib/__tests__/test-db.ts` starts Postgres with bifrost's migrations applied, and `reset()` empties every table.
+### Who may call a route
+
+`services/bifrost/src/__tests__/access.test.ts` checks every route of Bifrost's spec for a missing signature or session, a missing second step, an old sign-in, an unverified email and a missing role. Don't repeat those in a route's own test. A new route joins the lists there.
+
+### Handlers and repositories against a real database
+
+`setupTestDb()` gives the tests of a file a Postgres with the service's migrations applied, empties the tables before each test, and stops it at the end. Call it once, at the top of the file. Bifrost's (`src/lib/__tests__/test-db.ts`) returns the `db` that its repositories take, and helpers that insert rows; Vidar's and Mimir's (`src/__tests__/test-db.ts`) point `DATABASE_URL` at the container, since their handlers use the service's own `db`.
 
 ```ts
-let testDb: TestDb
-let users: UserRepository
+const { db, insertUser } = setupTestDb()
+
+const users = createUserRepository(db)
 
 describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
-    beforeAll(async () => {
-        testDb = await startTestDb()
-
-        users = createUserRepository(testDb.db)
-    }, 60_000)
-
-    afterAll(async () => {
-        await testDb?.stop()
-    })
-
-    beforeEach(async () => {
-        await testDb.reset()
-    })
-
     // ...
 })
 ```
 
 ### Bifrost's shared mocks and fixtures
 
-Bifrost's app tests share three modules in `services/bifrost/src/__tests__/`. Use them instead of writing the factory again:
+Bifrost's app tests share these modules in `services/bifrost/src/__tests__/`. Use them instead of writing the factory again:
 
 ```ts
 vi.mock('vidar/client', () => import('../vidar-client-mock.js')) // the ban check lets every request through
 
 vi.mock('../../lib/db.js', () => import('../db-mock.js')) // `db.ping` resolves true
 
+// Records each request that a rate limit saw in `limited`, and lets it through.
+vi.mock('grid/middleware', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('grid/middleware')>()),
+    ...(await import('../rate-limit-mock.js')),
+}))
+
 import { makeSession, makeUser, ORIGIN, USER_ID } from '../fixtures.js'
 
 const session = makeSession({ two_step: true, user: makeUser({ is_verified: false }) })
 ```
 
-`makeUser()` is a verified user with the `user` role and `makeSession()` a one-step session of it; pass only the fields the test depends on. A test that also needs Vidar's admin calls spreads the mock: `vi.mock('vidar/client', async () => ({ ...(await import('../vidar-client-mock.js')), listBans: ... }))`. Unit tests of `src/auth/` automock the client with `vi.mock('vidar/client')`.
+`makeUser()` is a verified user with the `user` role and `makeSession()` a one-step session of it. `makeCredentials()` is what a sign-in reads about that user, and `makeFactors()` the second factors of a user who has none. Pass only the fields the test depends on. A test that also needs Vidar's admin calls spreads the mock: `vi.mock('vidar/client', async () => ({ ...(await import('../vidar-client-mock.js')), listBans: ... }))`. Unit tests of `src/auth/` automock the client with `vi.mock('vidar/client')`.
 
 ## Integration tests (testcontainers)
 
 - Suffix the file `*.integration.test.ts` so coverage tooling can target them separately if needed.
-- Gate with `describe.skipIf(!dockerAvailable)` and put the hooks inside it, so a skipped suite starts nothing. One gated suite per file; nest the rest under it to share the container.
-- Use `beforeAll(async () => { ... }, 60_000)` for container startup — the default 5s timeout is not enough.
-- Empty the tables in `beforeEach` (bifrost: `testDb.reset()`).
-- Apply migrations from `<service>/migrations` via saga's `migrate({ url }, migrationsDir)` rather than re-encoding schema in the test (drift risk). Bifrost's `startTestDb()` does this.
+- Gate with `describe.skipIf(!dockerAvailable)`. One gated suite per file, with the rest nested under it: a file whose tests all skip runs no hooks, so it starts no container.
+- Without a `setupTestDb()`, start the container in a `beforeAll(async () => { ... }, 60_000)`, since the default timeout is too short, and empty the tables in `beforeEach`.
+- Apply migrations from `<service>/migrations` via saga's `migrate({ url }, migrationsDir)` rather than re-encoding schema in the test (drift risk).
 
 ## Async assertions — prefer `vi.waitFor`
 
@@ -141,7 +138,7 @@ await vi.waitFor(() => {
 - `beforeEach(() => { vi.clearAllMocks() })` to reset call history. `vi.resetAllMocks()` if the mock impl needs to be re-stubbed.
 - `afterAll` to stop containers and close pools.
 - Don't share mutable state between tests — declare per-test fixtures in the `it` body or a `beforeEach`.
-- Undo what a test changes even when it fails: `vi.unstubAllEnvs()` in `afterEach` after `vi.stubEnv`, and `onTestFinished(() => tmp.cleanup())` right after `createTempDir`, not a cleanup on the test's last line.
+- Undo what a test changes even when it fails: `vi.unstubAllEnvs()` in `afterEach` after `vi.stubEnv`, and `onTestFinished` for a change that one test makes, not a cleanup on the test's last line.
 - Freeze the clock in tests that depend on elapsed time, such as rate-limit buckets: `vi.useFakeTimers()` in `beforeEach` (`{ toFake: ['Date'] }` when only `Date.now()` matters) and `vi.useRealTimers()` in `afterEach`. On a slow runner the bucket refills mid-test.
 
 ## Naming
@@ -158,7 +155,7 @@ Before finishing a test file, confirm:
 1. ☐ Blank lines between `expect`s and around AAA blocks.
 2. ☐ All `vi.hoisted` / `vi.mock` calls come **before** source imports.
 3. ☐ No re-implementation of vali utilities (env stubbing, migrations).
-4. ☐ Integration tests are Docker-gated and have a 60s `beforeAll` timeout.
+4. ☐ Integration tests are Docker-gated and use `setupTestDb()`.
 5. ☐ No `setTimeout(..., N)` polling — `vi.waitFor` instead.
 6. ☐ No dead mocks (`vi.fn()` declared but never asserted on or read by the test).
 7. ☐ `describe`/`it` names describe the behavior, not the implementation.

@@ -97,7 +97,7 @@ export async function deleteUnused(
 export async function presentPhoto(photo: string): Promise<Photo> {
 	return {
 		key: photo,
-		url: await photoUrl(viewKey(photo) ?? photo),
+		url: await photoUrl(viewKey(photo)),
 		originalUrl: await photoUrl(photo),
 	}
 }

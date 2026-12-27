@@ -131,56 +131,35 @@ describe('errorHandler', () => {
 		)
 	})
 
-	it('logs an unexpected error through the request logger', async () => {
+	it('logs an unexpected error and answers with a generic message', async () => {
 		const res = await app.request('/unexpected-error')
 
 		expect(res.status).toBe(500)
+
+		expect(await res.json()).toEqual({
+			error: 'Internal Server Error',
+			message: 'An unexpected error occurred',
+			statusCode: 500,
+		})
 
 		expect(logger.error).toHaveBeenCalledWith(
 			{ err: expect.objectContaining({ message: 'Something broke' }) },
 			'unhandled error',
 		)
 	})
-
-	it('returns 500 with generic message for unexpected errors', async () => {
-		const res = await app.request('/unexpected-error')
-
-		expect(res.status).toBe(500)
-
-		const body = (await res.json()) as ErrorResponse
-
-		expect(body.error).toBe('Internal Server Error')
-
-		expect(body.message).toBe('An unexpected error occurred')
-
-		expect(body.statusCode).toBe(500)
-	})
 })
 
 describe('notFoundHandler', () => {
-	it('returns 404 with method and path in message', async () => {
-		const res = await app.request('/does-not-exist')
+	it.each(['GET', 'POST'])('names the %s request that no route takes', async (method) => {
+		const res = await app.request('/does-not-exist', { method })
 
 		expect(res.status).toBe(404)
 
-		const body = (await res.json()) as ErrorResponse
-
-		expect(body.error).toBe('Not Found')
-
-		expect(body.message).toContain('GET')
-
-		expect(body.message).toContain('/does-not-exist')
-
-		expect(body.statusCode).toBe(404)
-
-		expect(body.code).toBe('route_not_found')
-	})
-
-	it('includes correct method in not found message', async () => {
-		const res = await app.request('/missing', { method: 'POST' })
-
-		const body = (await res.json()) as ErrorResponse
-
-		expect(body.message).toContain('POST')
+		expect(await res.json()).toEqual({
+			error: 'Not Found',
+			message: expect.stringContaining(`${method} /does-not-exist`),
+			statusCode: 404,
+			code: 'route_not_found',
+		})
 	})
 })

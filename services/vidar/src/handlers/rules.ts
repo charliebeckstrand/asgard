@@ -5,7 +5,7 @@ import { logger } from '../lib/log.js'
 import { banForAtLeast } from './bans.js'
 import { createThreat } from './threats.js'
 
-export interface Rule {
+interface Rule {
 	id: string
 	name: string
 	event_type: string
@@ -17,7 +17,7 @@ export interface Rule {
 	distinct_accounts?: number
 }
 
-export const RULES: Rule[] = [
+const RULES: Rule[] = [
 	{
 		id: 'brute_force',
 		name: 'Brute Force Detection',
@@ -51,16 +51,6 @@ export const RULES: Rule[] = [
 	},
 ]
 
-function formatDuration(minutes: number): string {
-	if (minutes >= 60) {
-		const hours = Math.floor(minutes / 60)
-
-		return `${hours}h`
-	}
-
-	return `${minutes}m`
-}
-
 /**
  * Runs the rules that watch `eventType` for `ip`. One address's rules run one
  * at a time, behind a lock held to the end of the transaction, so two events
@@ -89,7 +79,7 @@ export async function evaluateRules(ip: string, eventType: string): Promise<void
 				ip,
 				details: { rule_id: rule.id, rule_name: rule.name },
 				action_taken: banned
-					? `Banned for ${formatDuration(rule.ban_duration_minutes)}`
+					? `Banned for ${rule.ban_duration_minutes / 60}h`
 					: 'Already banned for longer',
 			})
 
@@ -131,9 +121,5 @@ async function ruleTriggered(q: Queryable, ip: string, rule: Rule): Promise<bool
 		   )`,
 	)
 
-	if (row.event_count < rule.threshold) return false
-
-	if (rule.distinct_accounts && row.account_count < rule.distinct_accounts) return false
-
-	return true
+	return row.event_count >= rule.threshold && row.account_count >= (rule.distinct_accounts ?? 0)
 }

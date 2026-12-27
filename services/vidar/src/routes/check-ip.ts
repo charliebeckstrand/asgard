@@ -23,12 +23,8 @@ const checkIpRoute = createRoute({
 	},
 })
 
-const app = createRouter()
-
-export const checkIp = app.openapi(checkIpRoute, async (c) => {
+export const checkIp = createRouter().openapi(checkIpRoute, async (c) => {
 	const { ip } = c.req.valid('query')
 
-	const result = await isIpBanned(ip)
-
-	return c.json(result, 200)
+	return c.json({ banned: await isIpBanned(ip) }, 200)
 })

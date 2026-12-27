@@ -39,9 +39,7 @@ const resolveThreatRoute = createRoute({
 	},
 })
 
-const app = createRouter()
-
-export const threats = app
+export const threats = createRouter()
 	.openapi(listThreatsRoute, async (c) => {
 		const result = await listThreats(c.req.valid('query').resolved)
 

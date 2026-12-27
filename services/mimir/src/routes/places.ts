@@ -6,6 +6,10 @@ import { requireRole, requireUser, type UserEnv } from '../middleware/user.js'
 
 const params = z.object({ id: z.string().min(1).openapi({ description: 'The id of the place' }) })
 
+const invalidPlace = errorResponse(
+	'Invalid place, a visit outside its trip (`visit-outside-trip`), or another user’s photo (`photo-not-yours`)',
+)
+
 const listPlacesRoute = createRoute({
 	method: 'get',
 	path: '/places',
@@ -29,9 +33,7 @@ const addPlaceRoute = createRoute({
 	},
 	responses: {
 		201: jsonResponse(PlaceSchema, 'Place added'),
-		400: errorResponse(
-			'Invalid place, a visit outside its trip (`visit-outside-trip`), or another user’s photo (`photo-not-yours`)',
-		),
+		400: invalidPlace,
 		401: errorResponse('Not signed in'),
 		403: errorResponse('No user role, or email not verified'),
 		409: errorResponse(
@@ -53,9 +55,7 @@ const updatePlaceRoute = createRoute({
 	},
 	responses: {
 		200: jsonResponse(PlaceSchema, 'Place replaced'),
-		400: errorResponse(
-			'Invalid place, a visit outside its trip (`visit-outside-trip`), or another user’s photo (`photo-not-yours`)',
-		),
+		400: invalidPlace,
 		401: errorResponse('Not signed in'),
 		403: errorResponse('No user role, or email not verified'),
 		404: errorResponse('No place with that id (`place-not-found`)'),

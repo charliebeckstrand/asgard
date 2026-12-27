@@ -71,7 +71,7 @@ describe('banCheck middleware', () => {
 		})
 
 		it('blocks the request with 403 when Vidar reports banned', async () => {
-			fetchMock.mockResolvedValueOnce(jsonResponse({ banned: true, reason: 'brute-force' }))
+			fetchMock.mockResolvedValueOnce(jsonResponse({ banned: true }))
 
 			const res = await makeApp().request('/test')
 
@@ -112,59 +112,32 @@ describe('banCheck middleware', () => {
 			expect(res.status).toBe(200)
 		})
 
-		it('fails open (proceeds) on Vidar 5xx', async () => {
-			fetchMock.mockResolvedValueOnce(new Response('boom', { status: 503 }))
+		it.each([
+			['Vidar fails', () => Promise.resolve(new Response('boom', { status: 503 }))],
+			['Vidar is unreachable', () => Promise.reject(new TypeError('connect ECONNREFUSED'))],
+			[
+				'the answer has another shape',
+				() => Promise.resolve(jsonResponse({ unexpected: 'shape' })),
+			],
+		])('lets the request through when %s', async (_, answer) => {
+			fetchMock.mockImplementationOnce(answer)
 
 			const res = await makeApp().request('/test')
 
 			expect(res.status).toBe(200)
 		})
 
-		it('fails open on Vidar network error', async () => {
-			fetchMock.mockRejectedValueOnce(new TypeError('connect ECONNREFUSED'))
-
-			const res = await makeApp().request('/test')
-
-			expect(res.status).toBe(200)
-		})
-
-		it('fails open on schema-invalid Vidar response', async () => {
-			fetchMock.mockResolvedValueOnce(jsonResponse({ unexpected: 'shape' }))
-
-			const res = await makeApp().request('/test')
-
-			expect(res.status).toBe(200)
-		})
-
-		it('opens the circuit after repeated 401 responses from a wrong API key', async () => {
+		it.each([401, 500])('stops asking Vidar after repeated %i answers', async (status) => {
 			const app = makeApp()
 
 			for (let i = 0; i < 6; i++) {
-				fetchMock.mockResolvedValueOnce(new Response('nope', { status: 401 }))
+				fetchMock.mockResolvedValueOnce(new Response('nope', { status }))
 
 				await app.request('/test')
 			}
 
 			const callsBefore = fetchMock.mock.calls.length
 
-			await app.request('/test')
-
-			expect(fetchMock.mock.calls.length).toBe(callsBefore)
-		})
-
-		it('opens the circuit after repeated 5xx responses', async () => {
-			const app = makeApp()
-
-			for (let i = 0; i < 6; i++) {
-				fetchMock.mockResolvedValueOnce(new Response('boom', { status: 500 }))
-
-				await app.request('/test')
-			}
-
-			const callsBefore = fetchMock.mock.calls.length
-
-			// Once the breaker is open, subsequent requests must NOT hit fetch
-			// (the breaker short-circuits to fail-open).
 			await app.request('/test')
 
 			expect(fetchMock.mock.calls.length).toBe(callsBefore)
@@ -173,6 +146,14 @@ describe('banCheck middleware', () => {
 })
 
 describe('reportEvent', () => {
+	/** Waits for the request that reports the event. */
+	const reported = () =>
+		vi.waitFor(() => {
+			expect(fetchMock).toHaveBeenCalledWith(`${VIDAR_URL}/vidar/events`, expect.anything())
+
+			return fetchMock.mock.calls[0]?.[1] as RequestInit
+		})
+
 	beforeEach(() => {
 		configure({ ...base, vidarUrl: VIDAR_URL })
 	})
@@ -196,41 +177,25 @@ describe('reportEvent', () => {
 	})
 
 	it('reports an IPv6 address as its /64', async () => {
-		fetchMock.mockResolvedValueOnce(new Response(null, { status: 200 }))
+		fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
 
 		reportEvent({ type: 'login_failed', ip: '2001:db8:1:2::77' })
 
-		const init = await vi.waitFor(() => {
-			const found = fetchMock.mock.calls.find(([url]) => String(url).includes('/vidar/events'))
-
-			expect(found).toBeDefined()
-
-			return (found as [unknown, RequestInit])[1]
-		})
+		const init = await reported()
 
 		expect(JSON.parse(init.body as string)).toMatchObject({ ip: '2001:db8:1:2::' })
 	})
 
 	it('posts the event payload to /vidar/events', async () => {
-		fetchMock.mockResolvedValueOnce(new Response(null, { status: 200 }))
+		fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
 
 		reportEvent({ type: 'login_failed', ip: '1.2.3.4', details: { user_id: 'u1' } })
 
-		const call = await vi.waitFor(() => {
-			const found = fetchMock.mock.calls.find(([url]) => String(url).includes('/vidar/events'))
-
-			expect(found).toBeDefined()
-
-			return found as [unknown, RequestInit]
-		})
-
-		const [, init] = call
+		const init = await reported()
 
 		expect(init.method).toBe('POST')
 
-		const body = JSON.parse(init.body as string) as Record<string, unknown>
-
-		expect(body).toEqual({
+		expect(JSON.parse(init.body as string)).toEqual({
 			ip: '1.2.3.4',
 			event_type: 'login_failed',
 			details: { user_id: 'u1' },
@@ -290,7 +255,7 @@ describe('admin calls', () => {
 	})
 
 	it('lifts a ban', async () => {
-		fetchMock.mockResolvedValueOnce(jsonResponse({ message: 'Ban removed' }))
+		fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
 
 		expect(await removeBan('203.0.113.7')).toBe(true)
 

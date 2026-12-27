@@ -1,35 +1,43 @@
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { resolve } from 'node:path'
 import { migrate, sql } from 'saga'
-import { startPostgres } from 'vali/containers'
+import { type StartedPostgreSqlContainer, startPostgres } from 'vali/containers'
+import { stubServiceEnv } from 'vali/env'
 import { db } from '../lib/db.js'
 
-const migrationsDir = resolve(dirname(fileURLToPath(import.meta.url)), '../../migrations')
+const migrationsDir = resolve(import.meta.dirname, '../../migrations')
 
 /**
- * Starts Postgres in a container with Vidar's migrations applied, and points
- * `DATABASE_URL` at it, so the handlers' own `db` reaches it. Call before any
- * query: the pool reads the address on its first one. Returns the teardown.
+ * Gives the tests of a file a Postgres container with Vidar's migrations applied,
+ * and empties every table before each test. `DATABASE_URL` points at it, so the
+ * handlers' own `db` reaches it: the pool reads the address on its first query.
  */
-export async function startTestDb(): Promise<() => Promise<void>> {
-	const container = await startPostgres()
+export function setupTestDb(): void {
+	let container: StartedPostgreSqlContainer | undefined
 
-	vi.stubEnv('DATABASE_URL', container.getConnectionUri())
+	beforeAll(async () => {
+		container = await startPostgres()
 
-	await migrate({ url: container.getConnectionUri() }, migrationsDir)
+		const url = container.getConnectionUri()
 
-	return async () => {
+		stubServiceEnv({
+			DATABASE_URL: url,
+			VIDAR_API_KEY: 'test-vidar-api-key-that-is-at-least-32-chars',
+		})
+
+		await migrate({ url }, migrationsDir)
+	}, 60_000)
+
+	afterAll(async () => {
 		await db.close()
 
 		vi.unstubAllEnvs()
 
-		await container.stop()
-	}
-}
+		await container?.stop()
+	})
 
-/** Empties every table, so each test starts clean. */
-export async function resetTables(): Promise<void> {
-	await db.exec(sql`TRUNCATE vdr_security_events, vdr_bans, vdr_threats`)
+	beforeEach(async () => {
+		await db.exec(sql`TRUNCATE vdr_security_events, vdr_bans, vdr_threats`)
+	})
 }
 
 /** Stores `count` events of one type from `ip`, `minutesAgo` minutes old. */

@@ -11,6 +11,7 @@ import {
 	presentPlace,
 	readPlace,
 	records,
+	replaceRecord,
 } from './travel.js'
 
 /** The most places one user keeps, so no account can fill the database. */
@@ -60,13 +61,9 @@ function draftPhotos(draft: PlaceDraft): string[] {
  * stays in the document instead of disappearing on the next write.
  */
 export async function storedPlaces(userId: string, q?: Queryable): Promise<StoredPlace[]> {
-	const places: StoredPlace[] = []
-
-	for (const record of records(await readDocument(userId, 'places', q))) {
-		const place = readPlace(record)
-
-		if (place !== undefined) places.push(place)
-	}
+	const places = records(await readDocument(userId, 'places', q)).flatMap(
+		(record) => readPlace(record) ?? [],
+	)
 
 	return places.sort((a, b) => lastVisit(b).localeCompare(lastVisit(a)))
 }
@@ -115,10 +112,7 @@ export async function updatePlace(userId: string, id: string, draft: PlaceDraft)
 			visits: storedVisits(draft),
 		}
 
-		return {
-			result: updated,
-			places: places.map((record) => (hasId(record, id) ? updated : record)),
-		}
+		return { result: updated, places: replaceRecord(places, updated) }
 	})
 
 	return presentPlace(place)

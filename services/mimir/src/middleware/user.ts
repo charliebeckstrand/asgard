@@ -28,9 +28,7 @@ function parse(header: string | undefined): ForwardedUser | null {
 	if (!header) return null
 
 	try {
-		const parsed = ForwardedUserSchema.safeParse(JSON.parse(header))
-
-		return parsed.success ? parsed.data : null
+		return ForwardedUserSchema.safeParse(JSON.parse(header)).data ?? null
 	} catch {
 		return null
 	}

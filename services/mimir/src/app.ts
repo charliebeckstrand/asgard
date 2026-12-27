@@ -1,9 +1,10 @@
 import { createApp } from 'grid'
 import { rateLimit } from 'grid/middleware'
+import { bearerAuth } from 'hono/bearer-auth'
 import { except } from 'hono/combine'
 
+import { environment } from './lib/env.js'
 import { logger } from './lib/log.js'
-import { apiKeyAuth } from './middleware/api-key.js'
 import { forwardedUser, type UserEnv, userKey } from './middleware/user.js'
 import { accountRoutes } from './routes/account.js'
 import { health } from './routes/health.js'
@@ -36,7 +37,9 @@ export function createMimirApp() {
 	// one request. Sixty, then two a second.
 	const limit = rateLimit({ rate: 2, burst: 60, key: userKey })
 
-	app.use(`${BASE_PATH}/*`, except(HEALTH_PATH, apiKeyAuth(), forwardedUser(), limit))
+	const apiKey = bearerAuth({ token: environment().MIMIR_API_KEY })
+
+	app.use(`${BASE_PATH}/*`, except(HEALTH_PATH, apiKey, forwardedUser(), limit))
 
 	// Each upload URL lets the browser store 15 MB until the bucket's lifecycle
 	// rule clears it a day later, so a user gets 300 a day, refilled evenly.

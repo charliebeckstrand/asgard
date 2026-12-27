@@ -1,35 +1,41 @@
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { migrate } from 'saga'
-import { startPostgres } from 'vali/containers'
+import { resolve } from 'node:path'
+import { migrate, sql } from 'saga'
+import { type StartedPostgreSqlContainer, startPostgres } from 'vali/containers'
+import { stubServiceEnv } from 'vali/env'
 import { db } from '../lib/db.js'
 
-export const migrationsDir = resolve(dirname(fileURLToPath(import.meta.url)), '../../migrations')
+const migrationsDir = resolve(import.meta.dirname, '../../migrations')
 
 /**
- * Starts Postgres in a container with Mimir's migrations applied, and points
- * `DATABASE_URL` at it, so the handlers' own `db` reaches it. Call before any
- * query: the pool reads the address on its first one. `prepare` runs before the
- * migrations, for a test of what they do to older data. Returns the teardown.
+ * Gives the tests of a file a Postgres container with Mimir's migrations applied,
+ * and empties every table before each test. `DATABASE_URL` points at it, so the
+ * handlers' own `db` reaches it: the pool reads the address on its first query.
  */
-export async function startTestDb(
-	prepare?: (url: string) => Promise<void>,
-): Promise<() => Promise<void>> {
-	const container = await startPostgres()
+export function setupTestDb(): void {
+	let container: StartedPostgreSqlContainer | undefined
 
-	const url = container.getConnectionUri()
+	beforeAll(async () => {
+		container = await startPostgres()
 
-	vi.stubEnv('DATABASE_URL', url)
+		const url = container.getConnectionUri()
 
-	await prepare?.(url)
+		stubServiceEnv({
+			DATABASE_URL: url,
+			MIMIR_API_KEY: 'test-mimir-api-key-that-is-at-least-32-chars',
+		})
 
-	await migrate({ url }, migrationsDir)
+		await migrate({ url }, migrationsDir)
+	}, 60_000)
 
-	return async () => {
+	afterAll(async () => {
 		await db.close()
 
 		vi.unstubAllEnvs()
 
-		await container.stop()
-	}
+		await container?.stop()
+	})
+
+	beforeEach(async () => {
+		await db.exec(sql`TRUNCATE documents, vinyl_records, vinyl_folders`)
+	})
 }

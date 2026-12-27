@@ -2,23 +2,21 @@ import { randomUUID } from 'node:crypto'
 import { sql } from 'saga'
 import { dockerAvailable } from 'vali/containers'
 import { promote, resetSecondFactors } from '../admins.js'
-import type { MfaRepository } from '../mfa-repository.js'
 import { createMfaRepository } from '../mfa-repository.js'
-import type { PasskeyRepository } from '../passkey-repository.js'
 import { createPasskeyRepository } from '../passkey-repository.js'
 import { createSessionRepository } from '../session-repository.js'
-import type { UserRepository } from '../user-repository.js'
 import { createUserRepository } from '../user-repository.js'
-import { startTestDb, type TestDb } from './test-db.js'
+import { setupTestDb } from './test-db.js'
 
-let testDb: TestDb
-let users: UserRepository
-let passkeys: PasskeyRepository
-let mfa: MfaRepository
+const { db, insertSession, insertUser, makeAdmin } = setupTestDb()
+
+const users = createUserRepository(db)
+
+const passkeys = createPasskeyRepository(db)
+
+const mfa = createMfaRepository(db)
 
 const secret = new Uint8Array([1, 2, 3])
-
-const insertUser = (email?: string) => testDb.insertUser({ email })
 
 async function addTotp(userId: string) {
 	await mfa.setPendingTotp(userId, secret)
@@ -26,35 +24,13 @@ async function addTotp(userId: string) {
 	await mfa.confirmTotp(userId, 100)
 }
 
-async function makeAdmin(userId: string) {
-	await testDb.db.exec(sql`UPDATE users SET roles = '{user,admin}' WHERE id = ${userId}`)
-}
-
 describe.skipIf(!dockerAvailable)('createMfaRepository (integration)', () => {
-	beforeAll(async () => {
-		testDb = await startTestDb()
-
-		users = createUserRepository(testDb.db)
-
-		passkeys = createPasskeyRepository(testDb.db)
-
-		mfa = createMfaRepository(testDb.db)
-	}, 60_000)
-
-	afterAll(async () => {
-		await testDb?.stop()
-	})
-
-	beforeEach(async () => {
-		await testDb.reset()
-	})
-
 	it('gives an admin email codes that they did not turn on', async () => {
 		const userId = await insertUser()
 
 		expect(await mfa.getFactors(userId)).toMatchObject({ email: false })
 
-		await testDb.db.exec(sql`UPDATE users SET roles = '{user,admin}' WHERE id = ${userId}`)
+		await makeAdmin(userId)
 
 		expect(await mfa.getFactors(userId)).toMatchObject({ email: true })
 	})
@@ -217,15 +193,10 @@ describe.skipIf(!dockerAvailable)('createMfaRepository (integration)', () => {
 		const openSession = async (userId: string, twoStep: boolean) => {
 			const id = randomUUID()
 
-			await createSessionRepository(testDb.db).createSession(
-				id,
-				userId,
-				new Date(Date.now() + 60_000),
-				{
-					limit: 10,
-					twoStep,
-				},
-			)
+			await createSessionRepository(db).createSession(id, userId, new Date(Date.now() + 60_000), {
+				limit: 10,
+				twoStep,
+			})
 
 			return id
 		}
@@ -243,7 +214,7 @@ describe.skipIf(!dockerAvailable)('createMfaRepository (integration)', () => {
 
 			expect(await mfa.getFactors(other)).toMatchObject({ email: false })
 
-			const session = await createSessionRepository(testDb.db).findSession(id)
+			const session = await createSessionRepository(db).findSession(id)
 
 			expect(session?.pending).toBe(false)
 		})
@@ -259,7 +230,7 @@ describe.skipIf(!dockerAvailable)('createMfaRepository (integration)', () => {
 
 			await mfa.setEmailCodes(userId, false)
 
-			const rows = await testDb.db.many(sql`SELECT id FROM sessions WHERE user_id = ${userId}`)
+			const rows = await db.many(sql`SELECT id FROM sessions WHERE user_id = ${userId}`)
 
 			expect(rows).toEqual([{ id: passed }])
 
@@ -323,9 +294,7 @@ describe.skipIf(!dockerAvailable)('createMfaRepository (integration)', () => {
 
 			expect(await mfa.countFailedStep(userId, 3, 60)).toBe(false)
 
-			const rows = await testDb.db.many(
-				sql`SELECT count FROM failed_steps WHERE user_id = ${userId}`,
-			)
+			const rows = await db.many(sql`SELECT count FROM failed_steps WHERE user_id = ${userId}`)
 
 			expect(rows[0].count).toBe(3)
 		})
@@ -335,7 +304,7 @@ describe.skipIf(!dockerAvailable)('createMfaRepository (integration)', () => {
 
 			await mfa.countFailedStep(userId, 1, 60)
 
-			await testDb.db.exec(
+			await db.exec(
 				sql`UPDATE failed_steps SET last_failed_at = now() - interval '61 seconds' WHERE user_id = ${userId}`,
 			)
 
@@ -375,13 +344,13 @@ describe.skipIf(!dockerAvailable)('createMfaRepository (integration)', () => {
 
 			await mfa.countFailedStep(recent, 5, 60)
 
-			await testDb.db.exec(
+			await db.exec(
 				sql`UPDATE failed_steps SET last_failed_at = now() - interval '2 days' WHERE user_id = ${old}`,
 			)
 
 			expect(await mfa.deleteStaleFailedSteps(24 * 60 * 60)).toBe(1)
 
-			const rows = await testDb.db.many(sql`SELECT user_id FROM failed_steps`)
+			const rows = await db.many(sql`SELECT user_id FROM failed_steps`)
 
 			expect(rows).toEqual([{ user_id: recent }])
 		})
@@ -391,11 +360,11 @@ describe.skipIf(!dockerAvailable)('createMfaRepository (integration)', () => {
 		it('promotes a user whose only second factor is an authenticator app', async () => {
 			const userId = await insertUser('carol@x.dev')
 
-			await testDb.db.exec(sql`UPDATE users SET is_verified = true WHERE id = ${userId}`)
+			await db.exec(sql`UPDATE users SET is_verified = true WHERE id = ${userId}`)
 
 			await addTotp(userId)
 
-			expect(await promote(testDb.db, 'carol@x.dev')).toBe('promoted')
+			expect(await promote(db, 'carol@x.dev')).toBe('promoted')
 		})
 
 		it('resets every second factor and session of an admin', async () => {
@@ -414,15 +383,13 @@ describe.skipIf(!dockerAvailable)('createMfaRepository (integration)', () => {
 
 			await makeAdmin(adminId)
 
-			await testDb.db.exec(
-				sql`INSERT INTO sessions (id, user_id, expires_at) VALUES ('s1', ${adminId}, now() + interval '1 day')`,
-			)
+			await insertSession('s1', adminId)
 
 			const bystanderId = await insertUser()
 
 			await addTotp(bystanderId)
 
-			expect(await resetSecondFactors(testDb.db, 'Dave@x.dev')).toBe('reset')
+			expect(await resetSecondFactors(db, 'Dave@x.dev')).toBe('reset')
 
 			expect(await mfa.getFactors(adminId)).toEqual({
 				email: true,
@@ -431,7 +398,7 @@ describe.skipIf(!dockerAvailable)('createMfaRepository (integration)', () => {
 				recovery_codes: 0,
 			})
 
-			expect(await testDb.db.exec(sql`SELECT 1 FROM sessions WHERE user_id = ${adminId}`)).toBe(0)
+			expect(await db.exec(sql`SELECT 1 FROM sessions WHERE user_id = ${adminId}`)).toBe(0)
 
 			expect((await users.getUserById(adminId))?.roles).toEqual(['user', 'admin'])
 
@@ -443,13 +410,13 @@ describe.skipIf(!dockerAvailable)('createMfaRepository (integration)', () => {
 
 			await mfa.setEmailCodes(userId, true)
 
-			await resetSecondFactors(testDb.db, 'fay@x.dev')
+			await resetSecondFactors(db, 'fay@x.dev')
 
 			expect(await mfa.getFactors(userId)).toMatchObject({ email: false })
 		})
 
 		it('reports an unknown email on reset', async () => {
-			expect(await resetSecondFactors(testDb.db, 'nobody@x.dev')).toBe('not_found')
+			expect(await resetSecondFactors(db, 'nobody@x.dev')).toBe('not_found')
 		})
 	})
 })

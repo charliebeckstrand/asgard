@@ -14,7 +14,7 @@ import {
 
 import type { VidarApp } from './app.js'
 import { type CircuitBreaker, createCircuitBreaker } from './circuit-breaker.js'
-import { type CheckIpResponse, CheckIpResponseSchema } from './lib/schemas.js'
+import { CheckIpResponseSchema } from './lib/schemas.js'
 
 export interface VidarClientConfig {
 	vidarUrl?: string
@@ -89,8 +89,8 @@ async function askVidar<T>(fn: (vidar: Vidar) => Promise<T>): Promise<T> {
 	}
 }
 
-/** Null when Vidar can't answer, so the caller fails open. */
-async function checkIpBan(ip: string): Promise<CheckIpResponse | null> {
+/** False when Vidar can't answer, so the ban check fails open. */
+async function isBanned(ip: string): Promise<boolean> {
 	return callVidar(async ({ client }) => {
 		const res = await client.vidar['check-ip'].$get(
 			{ query: { ip: networkAddress(ip) } },
@@ -98,12 +98,10 @@ async function checkIpBan(ip: string): Promise<CheckIpResponse | null> {
 		)
 
 		if (isVidarFault(res.status)) throw new Error(`Vidar returned ${res.status}`)
-		if (!res.ok) return null
+		if (!res.ok) return false
 
-		const parsed = CheckIpResponseSchema.safeParse(await res.json())
-
-		return parsed.success ? parsed.data : null
-	}).catch(() => null)
+		return CheckIpResponseSchema.safeParse(await res.json()).data?.banned ?? false
+	}).catch(() => false)
 }
 
 /**
@@ -190,9 +188,7 @@ export function removeBan(ip: string): Promise<boolean> {
  */
 export function banCheck(): MiddlewareHandler {
 	return async (c, next) => {
-		const result = await checkIpBan(getIpAddress(c))
-
-		if (result?.banned) {
+		if (await isBanned(getIpAddress(c))) {
 			throw Object.assign(new HTTPException(403, { message: 'Unauthorized' }), {
 				code: 'address_banned',
 			})

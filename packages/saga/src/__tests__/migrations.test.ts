@@ -16,10 +16,6 @@ beforeEach(async () => {
 	tmp = await createTempDir('saga-migrations-')
 })
 
-afterEach(async () => {
-	await tmp.cleanup()
-})
-
 function file(name: string, checksum = `sum-${name}`): Migration {
 	return { name, checksum, sql: '' }
 }

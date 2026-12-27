@@ -1,7 +1,3 @@
-import { stubServiceEnv } from 'vali/env'
-
-stubServiceEnv({ VIDAR_API_KEY: 'test-vidar-api-key-that-is-at-least-32-chars' })
-
 import { sql } from 'saga'
 import { dockerAvailable } from 'vali/containers'
 import {
@@ -11,11 +7,11 @@ import {
 	setThreatResolved,
 } from '../../handlers/threats.js'
 import { db } from '../../lib/db.js'
-import { resetTables, startTestDb } from '../test-db.js'
+import { setupTestDb } from '../test-db.js'
 
 const IP = '203.0.113.42'
 
-let stopDb: (() => Promise<void>) | undefined
+setupTestDb()
 
 /** Stores a threat from `ip`, made `minutesAgo` minutes ago, and returns its id. */
 function insertThreat(ip: string, { minutesAgo = 0, resolved = false } = {}) {
@@ -27,37 +23,18 @@ function insertThreat(ip: string, { minutesAgo = 0, resolved = false } = {}) {
 }
 
 describe.skipIf(!dockerAvailable)('threats (integration)', () => {
-	beforeAll(async () => {
-		stopDb = await startTestDb()
-	}, 60_000)
-
-	afterAll(async () => {
-		await stopDb?.()
-	})
-
-	beforeEach(async () => {
-		await resetTables()
-	})
-
 	it('stores a threat as open', async () => {
-		const threat = await createThreat(db, {
+		const threat = {
 			threat_type: 'brute_force',
-			severity: 'medium',
+			severity: 'medium' as const,
 			ip: IP,
 			details: { rule_id: 'brute_force', count: 10 },
 			action_taken: 'Banned for 1h',
-		})
+		}
 
-		expect(threat).toMatchObject({
-			threat_type: 'brute_force',
-			severity: 'medium',
-			ip: IP,
-			details: { rule_id: 'brute_force', count: 10 },
-			action_taken: 'Banned for 1h',
-			resolved: false,
-		})
+		await createThreat(db, threat)
 
-		expect((await listThreats()).data.map((row) => row.id)).toEqual([threat.id])
+		expect((await listThreats()).data).toMatchObject([{ ...threat, resolved: false }])
 	})
 
 	it('lists the newest threats first', async () => {

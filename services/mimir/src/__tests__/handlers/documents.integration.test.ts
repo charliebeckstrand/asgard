@@ -1,8 +1,3 @@
-import { stubServiceEnv } from 'vali/env'
-
-stubServiceEnv({ MIMIR_API_KEY: 'test-mimir-api-key-that-is-at-least-32-chars' })
-
-import { sql } from 'saga'
 import { dockerAvailable } from 'vali/containers'
 import {
 	changeDocument,
@@ -10,26 +5,13 @@ import {
 	deleteDocuments,
 	readDocument,
 } from '../../handlers/documents.js'
-import { db } from '../../lib/db.js'
-import { startTestDb } from '../test-db.js'
+import { setupTestDb } from '../test-db.js'
 
 const USER = '00000000-0000-4000-8000-000000000001'
 
+setupTestDb()
+
 describe.skipIf(!dockerAvailable)('documents', () => {
-	let stopDb: (() => Promise<void>) | undefined
-
-	beforeAll(async () => {
-		stopDb = await startTestDb()
-	}, 60_000)
-
-	afterAll(async () => {
-		await stopDb?.()
-	})
-
-	beforeEach(async () => {
-		await db.exec(sql`TRUNCATE documents`)
-	})
-
 	it('reads a document that does not exist as undefined', async () => {
 		expect(await readDocument(USER, 'visits')).toBeUndefined()
 	})

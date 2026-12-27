@@ -1,17 +1,6 @@
-import { stubServiceEnv } from 'vali/env'
-
-stubServiceEnv({ MIMIR_API_KEY: 'test-mimir-api-key-that-is-at-least-32-chars' })
-
-const { mockDeletePhotos, mockKeepPhoto } = vi.hoisted(() => ({
-	mockDeletePhotos: vi.fn(),
-	mockKeepPhoto: vi.fn(),
-}))
-
-vi.mock('../../lib/storage.js', async (original) => ({
-	...(await original<typeof import('../../lib/storage.js')>()),
-	photoUrl: async (key: string) => `https://bucket.test/${key}?signed`,
-	deletePhotos: mockDeletePhotos,
-	keepPhoto: mockKeepPhoto,
+vi.mock('../../lib/storage.js', async (importOriginal) => ({
+	...(await importOriginal<typeof import('../../lib/storage.js')>()),
+	...(await import('./storage-mock.js')),
 }))
 
 import { sql } from 'saga'
@@ -33,8 +22,9 @@ import {
 } from '../../handlers/vinyl.js'
 import { db } from '../../lib/db.js'
 import { MAX_FOLDERS, MAX_RECORDS, type VinylDraft } from '../../lib/schemas.js'
-import { startTestDb } from '../test-db.js'
+import { setupTestDb } from '../test-db.js'
 import { photo, read, saved, USER } from './photo-keys.js'
+import { deletePhotos, keepPhoto } from './storage-mock.js'
 
 const OTHER_USER = '00000000-0000-4000-8000-000000000002'
 
@@ -52,28 +42,16 @@ const draft: VinylDraft = {
 
 const { tracks: _tracks, ...summary } = draft
 
+setupTestDb()
+
 /** The title and the folder of each record, newest added first. */
 async function shelves() {
 	return (await listRecords(USER)).map(({ title, folderId }) => ({ title, folderId }))
 }
 
 describe.skipIf(!dockerAvailable)('vinyl', () => {
-	let stopDb: (() => Promise<void>) | undefined
-
-	beforeAll(async () => {
-		stopDb = await startTestDb()
-	}, 60_000)
-
-	afterAll(async () => {
-		await stopDb?.()
-	})
-
-	beforeEach(async () => {
-		await db.exec(sql`TRUNCATE vinyl_records, vinyl_folders`)
-
-		mockDeletePhotos.mockReset().mockResolvedValue(undefined)
-
-		mockKeepPhoto.mockReset().mockResolvedValue(true)
+	beforeEach(() => {
+		vi.clearAllMocks()
 	})
 
 	describe('records', () => {
@@ -179,7 +157,7 @@ describe.skipIf(!dockerAvailable)('vinyl', () => {
 				photos: [photo('a'), photo('b')],
 			})
 
-			expect(mockKeepPhoto.mock.calls.flat()).toEqual([photo('cover'), photo('a'), photo('b')])
+			expect(keepPhoto.mock.calls.flat()).toEqual([photo('cover'), photo('a'), photo('b')])
 
 			expect(record).toMatchObject({
 				cover: { kind: 'photo', ...read('cover') },
@@ -196,7 +174,7 @@ describe.skipIf(!dockerAvailable)('vinyl', () => {
 
 			expect(record.cover).toEqual(cover)
 
-			expect(mockKeepPhoto).not.toHaveBeenCalled()
+			expect(keepPhoto).not.toHaveBeenCalled()
 		})
 
 		it('deletes the photos an edit drops, and keeps the others without a copy', async () => {
@@ -206,13 +184,13 @@ describe.skipIf(!dockerAvailable)('vinyl', () => {
 				photos: [photo('a'), photo('b')],
 			})
 
-			mockKeepPhoto.mockClear()
+			keepPhoto.mockClear()
 
 			await updateRecord(USER, id, { ...draft, photos: [saved('b')] })
 
-			expect(mockKeepPhoto).not.toHaveBeenCalled()
+			expect(keepPhoto).not.toHaveBeenCalled()
 
-			expect(mockDeletePhotos).toHaveBeenCalledExactlyOnceWith([saved('cover'), saved('a')])
+			expect(deletePhotos).toHaveBeenCalledExactlyOnceWith([saved('cover'), saved('a')])
 		})
 
 		it('deletes a photo only once no record holds it', async () => {
@@ -223,11 +201,11 @@ describe.skipIf(!dockerAvailable)('vinyl', () => {
 
 			await removeRecords(USER, [first.id])
 
-			expect(mockDeletePhotos).not.toHaveBeenCalled()
+			expect(deletePhotos).not.toHaveBeenCalled()
 
 			await removeRecords(USER, [second.id])
 
-			expect(mockDeletePhotos).toHaveBeenCalledExactlyOnceWith([saved('a')])
+			expect(deletePhotos).toHaveBeenCalledExactlyOnceWith([saved('a')])
 		})
 
 		it('refuses a photo that is gone, and one of another user', async () => {

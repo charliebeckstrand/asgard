@@ -73,11 +73,11 @@ const webAddress = (field: string) =>
 			`\`${field}\` must be a web address.`,
 		)
 
-const coordinate = (field: string, limit: number) =>
-	z
-		.number(`\`${field}\` must be a number between -${limit} and ${limit}.`)
-		.min(-limit, `\`${field}\` must be a number between -${limit} and ${limit}.`)
-		.max(limit, `\`${field}\` must be a number between -${limit} and ${limit}.`)
+const coordinate = (field: string, limit: number) => {
+	const message = `\`${field}\` must be a number between -${limit} and ${limit}.`
+
+	return z.number(message).min(-limit, message).max(limit, message)
+}
 
 /** Photos on one trip. */
 const MAX_TRIP_PHOTOS = 50
@@ -115,6 +115,8 @@ const createdAt = z
 	.refine((value) => !Number.isNaN(Date.parse(value)))
 	.openapi({ description: 'When it was added, ISO 8601' })
 
+const PHOTO_KEY_MESSAGE = 'A photo must be the key of an uploaded photo.'
+
 /**
  * A photo in a draft: the key `POST /api/photos/uploads` gave for a new photo,
  * `uploads/{userId}/{uuid}.{ext}`, or the stored key of a kept one,
@@ -122,10 +124,10 @@ const createdAt = z
  * a stored photo can't point anywhere else.
  */
 const PhotoKeySchema = z
-	.string('A photo must be the key of an uploaded photo.')
+	.string(PHOTO_KEY_MESSAGE)
 	.regex(
 		/^(users\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/original|uploads\/[0-9a-f-]{36}\/[0-9a-f-]{36})\.[a-z]{3,4}$/,
-		'A photo must be the key of an uploaded photo.',
+		PHOTO_KEY_MESSAGE,
 	)
 	.openapi({ description: 'The key `POST /api/photos/uploads` gave, or a stored photo’s key' })
 
@@ -384,15 +386,17 @@ export const CreatedTripSchema = z
 	})
 	.openapi('CreatedTrip')
 
+const SIZE_MESSAGE = '`size` must be a number of bytes.'
+
 export const PhotoUploadRequestSchema = z
 	.object({
 		contentType: z.enum(Object.keys(PHOTO_TYPES) as [PhotoType, ...PhotoType[]], {
 			error: '`contentType` must be image/jpeg, image/png or image/webp.',
 		}),
 		size: z
-			.number('`size` must be a number of bytes.')
-			.int('`size` must be a number of bytes.')
-			.min(1, '`size` must be a number of bytes.')
+			.number(SIZE_MESSAGE)
+			.int(SIZE_MESSAGE)
+			.min(1, SIZE_MESSAGE)
 			.max(MAX_PHOTO_BYTES, 'A photo can be at most 15 MB.')
 			.openapi({ description: 'The size of the photo in bytes, at most 15 MB' }),
 	})
@@ -444,18 +448,22 @@ const FeedIdSchema = z
 	.string()
 	.regex(/^[A-Za-z0-9_-]{1,32}$/, 'An id must be 1 to 32 letters, digits, `_` or `-`.')
 
+const SEASON_MESSAGE = '`season` must be a year.'
+
 export const SeasonSchema = z.coerce
-	.number('`season` must be a year.')
-	.int('`season` must be a year.')
-	.min(2000, '`season` must be a year.')
-	.max(2100, '`season` must be a year.')
+	.number(SEASON_MESSAGE)
+	.int(SEASON_MESSAGE)
+	.min(2000, SEASON_MESSAGE)
+	.max(2100, SEASON_MESSAGE)
 	.openapi({ description: 'The year the season starts in', example: 2026 })
 
+const WEEK_MESSAGE = '`week` must be a week number.'
+
 export const WeekSchema = z.coerce
-	.number('`week` must be a week number.')
-	.int('`week` must be a week number.')
-	.min(1, '`week` must be a week number.')
-	.max(MAX_WEEK, '`week` must be a week number.')
+	.number(WEEK_MESSAGE)
+	.int(WEEK_MESSAGE)
+	.min(1, WEEK_MESSAGE)
+	.max(MAX_WEEK, WEEK_MESSAGE)
 	.openapi({ description: 'The week of the regular season, from 1', example: 5 })
 
 /**
@@ -509,11 +517,11 @@ const ScoreSchema = z
 	.min(0, SCORE_MESSAGE)
 	.max(MAX_SCORE, SCORE_MESSAGE)
 
+const SEED_MESSAGE = '`seed` must be 1 to 32 lower-case letters and digits.'
+
 export const NumbersResultSchema = z
 	.object({
-		seed: z
-			.string('`seed` must be 1 to 32 lower-case letters and digits.')
-			.regex(/^[a-z0-9]{1,32}$/, '`seed` must be 1 to 32 lower-case letters and digits.'),
+		seed: z.string(SEED_MESSAGE).regex(/^[a-z0-9]{1,32}$/, SEED_MESSAGE),
 		score: ScoreSchema,
 		mode: NumbersModeSchema,
 		beatCpu: z.boolean('`beatCpu` must be true or false.').optional().openapi({

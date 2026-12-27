@@ -8,7 +8,7 @@ vi.mock('vidar/client')
 
 import { hash } from '@node-rs/argon2'
 import { reportEvent } from 'vidar/client'
-import { makeUser } from '../../__tests__/fixtures.js'
+import { makeCredentials, makeUser } from '../../__tests__/fixtures.js'
 import { isBreachedPassword } from '../../lib/breached-passwords.js'
 import { userRepository } from '../../lib/repositories.js'
 import { turnstileSiteKey, verifyTurnstile } from '../../lib/turnstile.js'
@@ -23,7 +23,6 @@ import {
 	registerUser,
 	rememberDevice,
 } from '../credentials.js'
-import { AuthError } from '../errors.js'
 import { hashToken } from '../sessions.js'
 
 const IP = '203.0.113.1'
@@ -43,12 +42,9 @@ beforeEach(() => {
 
 	mockRepo.insertUser.mockResolvedValue(TEST_USER)
 
-	mockRepo.getCredentialsByEmail.mockResolvedValue({
-		id: TEST_USER.id,
-		hashed_password: hashedPassword,
-		is_active: true,
-		is_verified: true,
-	})
+	mockRepo.getCredentialsByEmail.mockResolvedValue(
+		makeCredentials({ hashed_password: hashedPassword }),
+	)
 
 	mockRepo.countFailedLogin.mockResolvedValue(true)
 
@@ -57,20 +53,6 @@ beforeEach(() => {
 	vi.mocked(turnstileSiteKey).mockReturnValue(null)
 
 	vi.mocked(isBreachedPassword).mockResolvedValue(false)
-})
-
-describe('AuthError', () => {
-	it('has correct name and code properties', () => {
-		const err = new AuthError('invalid_credentials', 'bad password')
-
-		expect(err.name).toBe('AuthError')
-
-		expect(err.code).toBe('invalid_credentials')
-
-		expect(err.message).toBe('bad password')
-
-		expect(err).toBeInstanceOf(Error)
-	})
 })
 
 describe('authenticateUser', () => {
@@ -85,32 +67,21 @@ describe('authenticateUser', () => {
 	})
 
 	it('throws invalid_credentials for wrong password', async () => {
-		await expect(authenticateUser('alice@example.com', 'wrong-password', IP)).rejects.toThrow(
-			AuthError,
+		await expect(authenticateUser('alice@example.com', 'wrong-password', IP)).rejects.toMatchObject(
+			{ code: 'invalid_credentials' },
 		)
-
-		try {
-			await authenticateUser('alice@example.com', 'wrong-password', IP)
-		} catch (err) {
-			expect((err as AuthError).code).toBe('invalid_credentials')
-		}
 	})
 
 	it('throws invalid_credentials for unknown email', async () => {
 		mockRepo.getCredentialsByEmail.mockResolvedValue(null)
 
-		await expect(authenticateUser('nobody@example.com', 'any-password', IP)).rejects.toThrow(
-			AuthError,
-		)
+		await expect(authenticateUser('nobody@example.com', 'any-password', IP)).rejects.toMatchObject({
+			code: 'invalid_credentials',
+		})
 	})
 
 	it('refuses a password for an account made with GitHub or Google', async () => {
-		mockRepo.getCredentialsByEmail.mockResolvedValue({
-			id: TEST_USER.id,
-			hashed_password: null,
-			is_active: true,
-			is_verified: true,
-		})
+		mockRepo.getCredentialsByEmail.mockResolvedValue(makeCredentials({ hashed_password: null }))
 
 		await expect(
 			authenticateUser('alice@example.com', 'dummy-timing-pad', IP),
@@ -120,46 +91,13 @@ describe('authenticateUser', () => {
 	})
 
 	it('throws account_inactive for inactive user', async () => {
-		mockRepo.getCredentialsByEmail.mockResolvedValue({
-			id: TEST_USER.id,
-			hashed_password: hashedPassword,
-			is_active: false,
-			is_verified: true,
-		})
-
-		try {
-			await authenticateUser('alice@example.com', 'correct-password', IP)
-
-			expect.unreachable('should have thrown')
-		} catch (err) {
-			expect((err as AuthError).code).toBe('account_inactive')
-		}
-	})
-
-	it('accepts a correct password for an admin', async () => {
-		mockRepo.getCredentialsByEmail.mockResolvedValue({
-			id: TEST_USER.id,
-			hashed_password: hashedPassword,
-			is_active: true,
-			is_verified: true,
-		})
-
-		await expect(authenticateUser('alice@example.com', 'correct-password', IP)).resolves.toBe(
-			TEST_USER.id,
+		mockRepo.getCredentialsByEmail.mockResolvedValue(
+			makeCredentials({ hashed_password: hashedPassword, is_active: false }),
 		)
-	})
 
-	it('reports invalid_credentials for an admin with a wrong password', async () => {
-		mockRepo.getCredentialsByEmail.mockResolvedValue({
-			id: TEST_USER.id,
-			hashed_password: hashedPassword,
-			is_active: true,
-			is_verified: true,
-		})
-
-		const err = await authenticateUser('alice@example.com', 'wrong-password', IP).catch((e) => e)
-
-		expect((err as AuthError).code).toBe('invalid_credentials')
+		await expect(
+			authenticateUser('alice@example.com', 'correct-password', IP),
+		).rejects.toMatchObject({ code: 'account_inactive' })
 	})
 
 	it('reports a failed login to Vidar', async () => {
@@ -238,12 +176,9 @@ describe('failed login limit', () => {
 	})
 
 	it('clears the count for an inactive account with the right password', async () => {
-		mockRepo.getCredentialsByEmail.mockResolvedValue({
-			id: TEST_USER.id,
-			hashed_password: hashedPassword,
-			is_active: false,
-			is_verified: true,
-		})
+		mockRepo.getCredentialsByEmail.mockResolvedValue(
+			makeCredentials({ hashed_password: hashedPassword, is_active: false }),
+		)
 
 		await authenticateUser('alice@example.com', 'correct-password', IP).catch(() => {})
 
@@ -368,14 +303,6 @@ describe('registerUser', () => {
 		mockRepo.insertUser.mockResolvedValue(null)
 
 		expect(await registerUser('alice@example.com', 'password123', IP)).toBeNull()
-	})
-
-	it('re-throws non-duplicate errors', async () => {
-		mockRepo.insertUser.mockRejectedValue(new Error('connection refused'))
-
-		await expect(registerUser('bob@example.com', 'password123', IP)).rejects.toThrow(
-			'connection refused',
-		)
 	})
 
 	it("counts the sign-up against the address's network", async () => {
