@@ -43,5 +43,3 @@ export function createActivityRepository(db: Db) {
 		},
 	}
 }
-
-export type ActivityRepository = ReturnType<typeof createActivityRepository>

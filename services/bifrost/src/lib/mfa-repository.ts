@@ -224,5 +224,3 @@ export function createMfaRepository(db: Db) {
 		},
 	}
 }
-
-export type MfaRepository = ReturnType<typeof createMfaRepository>

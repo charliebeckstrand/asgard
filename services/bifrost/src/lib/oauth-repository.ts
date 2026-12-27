@@ -182,5 +182,3 @@ export function createOAuthRepository(db: Db) {
 		},
 	}
 }
-
-export type OAuthRepository = ReturnType<typeof createOAuthRepository>
