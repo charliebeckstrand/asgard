@@ -9,7 +9,7 @@ const migrationsDir = resolve(import.meta.dirname, '../../migrations')
 /**
  * Gives the tests of a file a Postgres container with Mimir's migrations applied,
  * and empties every table before each test. `DATABASE_URL` points at it, so the
- * handlers' own `db` reaches it: the pool reads the address on its first query.
+ * apps' own `db` reaches it: the pool reads the address on its first query.
  */
 export function setupTestDb(): void {
 	let container: StartedPostgreSqlContainer | undefined

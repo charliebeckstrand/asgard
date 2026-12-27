@@ -1,0 +1,127 @@
+import { randomUUID } from 'node:crypto'
+import { readDocument } from '../../lib/documents.ts'
+import { DataError } from '../../lib/errors.ts'
+import type { Place, PlaceDraft, StoredPlace, StoredVisit } from './schemas.ts'
+import {
+	changeTravel,
+	checkVisitsOnTrips,
+	findPlace,
+	hasId,
+	presentPlace,
+	readPlace,
+	records,
+	replaceRecord,
+} from './travel.ts'
+
+/** The most places one user keeps, so no account can fill the database. */
+export const MAX_PLACES = 1000
+
+/** The refusal of a write that would keep more than {@link MAX_PLACES}. */
+export function tooManyPlaces(): DataError {
+	return new DataError(
+		409,
+		'too-many-places',
+		`You can keep up to ${MAX_PLACES.toLocaleString('en-US')} places`,
+	)
+}
+
+function noPlace(): DataError {
+	return new DataError(404, 'place-not-found', 'No place with that id')
+}
+
+/** The day of the newest visit to a place. Its visits are stored newest first. */
+function lastVisit(place: StoredPlace): string {
+	return place.visits[0]?.visitedAt ?? ''
+}
+
+/** Newest visit first, the order visits are stored in. */
+export function newestFirst(visits: StoredVisit[]): StoredVisit[] {
+	return visits.sort((a, b) => b.visitedAt.localeCompare(a.visitedAt))
+}
+
+/**
+ * The visits of a draft as Mimir stores them: each with an id, newest first.
+ * A visit without an id is new, and gets one.
+ */
+function storedVisits(draft: PlaceDraft): StoredVisit[] {
+	return newestFirst(draft.visits.map((visit) => ({ ...visit, id: visit.id ?? randomUUID() })))
+}
+
+/** The photos of a draft's visits. */
+function draftPhotos(draft: PlaceDraft): string[] {
+	return draft.visits.flatMap((visit) => visit.photos)
+}
+
+/**
+ * Every place, newest visit first, with a URL for each photo. It leaves out any
+ * record that no longer reads as a place.
+ *
+ * The writes below don't start from this list. They change the matched record
+ * and keep the others as they are, so a record a stricter schema can't read
+ * stays in the document instead of disappearing on the next write.
+ */
+export async function listPlaces(userId: string): Promise<Place[]> {
+	const places = records(await readDocument(userId, 'places')).flatMap(
+		(record) => readPlace(record) ?? [],
+	)
+
+	places.sort((a, b) => lastVisit(b).localeCompare(lastVisit(a)))
+
+	return Promise.all(places.map(presentPlace))
+}
+
+/** Adds one place. Refused where the user already keeps {@link MAX_PLACES}. */
+export async function addPlace(userId: string, draft: PlaceDraft): Promise<Place> {
+	const place = await changeTravel(userId, draftPhotos(draft), (places, trips) => {
+		checkVisitsOnTrips(draft.visits, trips)
+
+		if (places.length >= MAX_PLACES) throw tooManyPlaces()
+
+		const added: StoredPlace = {
+			...draft,
+			id: randomUUID(),
+			createdAt: new Date().toISOString(),
+			visits: storedVisits(draft),
+		}
+
+		return { result: added, places: [added, ...places] }
+	})
+
+	return presentPlace(place)
+}
+
+/**
+ * Replaces one place, keeping its id and when it was added. A 404 where no
+ * place carries that id, rather than writing one under an id the caller made up.
+ */
+export async function updatePlace(userId: string, id: string, draft: PlaceDraft): Promise<Place> {
+	const place = await changeTravel(userId, draftPhotos(draft), (places, trips) => {
+		checkVisitsOnTrips(draft.visits, trips)
+
+		const held = findPlace(places, id)
+
+		if (held === undefined) throw noPlace()
+
+		const updated: StoredPlace = {
+			...draft,
+			id,
+			createdAt: held.createdAt,
+			visits: storedVisits(draft),
+		}
+
+		return { result: updated, places: replaceRecord(places, updated) }
+	})
+
+	return presentPlace(place)
+}
+
+/** Removes one place and its photos. A 404 where none carried that id. */
+export function removePlace(userId: string, id: string): Promise<void> {
+	return changeTravel(userId, [], (places) => {
+		const kept = places.filter((record) => !hasId(record, id))
+
+		if (kept.length === places.length) throw noPlace()
+
+		return { result: undefined, places: kept }
+	})
+}

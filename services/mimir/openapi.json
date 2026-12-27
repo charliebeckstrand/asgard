@@ -58,48 +58,72 @@
 			},
 			"AccountData": {
 				"type": "object",
+				"additionalProperties": {
+					"nullable": true
+				},
+				"description": "What each app keeps about the user, by the app’s name"
+			},
+			"Error": {
+				"type": "object",
 				"properties": {
-					"places": {
-						"$ref": "#/components/schemas/PlaceList"
+					"error": {
+						"type": "string"
 					},
-					"trips": {
-						"$ref": "#/components/schemas/TripList"
+					"message": {
+						"type": "string"
 					},
-					"predictions": {
-						"type": "object",
-						"additionalProperties": {
-							"$ref": "#/components/schemas/SeasonPicks"
-						},
-						"description": "The NFL picks, by season"
+					"statusCode": {
+						"type": "number"
 					},
-					"numbers": {
-						"$ref": "#/components/schemas/StoredNumbers"
-					},
-					"vinyl": {
-						"type": "object",
-						"properties": {
-							"folders": {
-								"$ref": "#/components/schemas/VinylFolderList"
-							},
-							"records": {
-								"type": "array",
-								"items": {
-									"$ref": "#/components/schemas/VinylRecord"
-								}
-							}
-						},
-						"required": [
-							"folders",
-							"records"
-						]
+					"code": {
+						"type": "string",
+						"description": "A stable name for the error, when the service gives one"
 					}
 				},
 				"required": [
-					"places",
-					"trips",
-					"predictions",
-					"numbers",
-					"vinyl"
+					"error",
+					"message",
+					"statusCode"
+				]
+			},
+			"PhotoUpload": {
+				"type": "object",
+				"properties": {
+					"key": {
+						"type": "string",
+						"description": "What a draft sends for the photo once it is uploaded"
+					},
+					"uploadUrl": {
+						"type": "string",
+						"description": "PUT the photo here within five minutes, with the same `content-type` and exactly `size` bytes"
+					}
+				},
+				"required": [
+					"key",
+					"uploadUrl"
+				]
+			},
+			"PhotoUploadRequest": {
+				"type": "object",
+				"properties": {
+					"contentType": {
+						"type": "string",
+						"enum": [
+							"image/jpeg",
+							"image/png",
+							"image/webp"
+						]
+					},
+					"size": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 15728640,
+						"description": "The size of the photo in bytes, at most 15 MB"
+					}
+				},
+				"required": [
+					"contentType",
+					"size"
 				]
 			},
 			"PlaceList": {
@@ -269,6 +293,94 @@
 					"longitude"
 				]
 			},
+			"PlaceDraft": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/Location"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"name": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 2000,
+								"description": "The business or place name"
+							},
+							"category": {
+								"$ref": "#/components/schemas/PlaceCategory"
+							},
+							"url": {
+								"type": "string",
+								"maxLength": 2000,
+								"description": "The website, as the user typed it. It can leave out the scheme, and a link to it then opens `https://`",
+								"example": "katzs.com"
+							},
+							"visits": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/VisitDraft"
+								},
+								"minItems": 1,
+								"maxItems": 200
+							}
+						},
+						"required": [
+							"name",
+							"category",
+							"visits"
+						]
+					}
+				]
+			},
+			"VisitDraft": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 64,
+						"description": "The id of a stored visit, kept on a write. Mimir gives a new visit its id."
+					},
+					"visitedAt": {
+						"type": "string",
+						"format": "date",
+						"description": "The day of the visit",
+						"example": "2026-09-27"
+					},
+					"rating": {
+						"type": "number",
+						"minimum": 0,
+						"maximum": 5,
+						"description": "0.5 to 5 in half steps, or 0 for none"
+					},
+					"review": {
+						"type": "string",
+						"maxLength": 2000
+					},
+					"tripId": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 64,
+						"description": "The user's trip the visit was part of. `visitedAt` must fall in its days."
+					},
+					"photos": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"pattern": "^(users\\/[0-9a-f-]{36}\\/[0-9a-f-]{36}\\/original|uploads\\/[0-9a-f-]{36}\\/[0-9a-f-]{36})\\.[a-z]{3,4}$",
+							"description": "The key `POST /api/photos/uploads` gave, or a stored photo’s key"
+						},
+						"maxItems": 12,
+						"description": "Pictures of the visit, in the order the user put them"
+					}
+				},
+				"required": [
+					"visitedAt",
+					"rating",
+					"photos"
+				]
+			},
 			"TripList": {
 				"type": "array",
 				"items": {
@@ -369,6 +481,145 @@
 					}
 				}
 			},
+			"CreatedTrip": {
+				"type": "object",
+				"properties": {
+					"trip": {
+						"$ref": "#/components/schemas/Trip"
+					},
+					"places": {
+						"allOf": [
+							{
+								"$ref": "#/components/schemas/PlaceList"
+							},
+							{
+								"description": "The places the stops added or changed"
+							}
+						]
+					}
+				},
+				"required": [
+					"trip",
+					"places"
+				]
+			},
+			"NewTrip": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/TripDraft"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"stops": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/TripStop"
+								},
+								"maxItems": 100
+							}
+						}
+					}
+				]
+			},
+			"TripStop": {
+				"anyOf": [
+					{
+						"type": "object",
+						"properties": {
+							"placeId": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 64,
+								"description": "A stored place the visit is added to"
+							},
+							"visit": {
+								"$ref": "#/components/schemas/VisitDraft"
+							}
+						},
+						"required": [
+							"placeId",
+							"visit"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"place": {
+								"$ref": "#/components/schemas/PlaceDraft"
+							}
+						},
+						"required": [
+							"place"
+						]
+					}
+				],
+				"description": "A visit to a stored place, or a new place with its one visit. Mimir sets the visit’s `tripId`. A visit with the `id` of one of the place’s visits replaces it."
+			},
+			"TripDraft": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/TripLocation"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"name": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 2000,
+								"description": "What the user calls the trip"
+							},
+							"startsOn": {
+								"type": "string",
+								"format": "date",
+								"description": "The first day of the trip",
+								"example": "2026-09-25"
+							},
+							"endsOn": {
+								"type": "string",
+								"format": "date",
+								"description": "The last day of the trip, on or after `startsOn`",
+								"example": "2026-09-28"
+							},
+							"photos": {
+								"type": "array",
+								"items": {
+									"type": "string",
+									"pattern": "^(users\\/[0-9a-f-]{36}\\/[0-9a-f-]{36}\\/original|uploads\\/[0-9a-f-]{36}\\/[0-9a-f-]{36})\\.[a-z]{3,4}$",
+									"description": "The key `POST /api/photos/uploads` gave, or a stored photo’s key"
+								},
+								"maxItems": 50,
+								"description": "Pictures of the trip, in the order the user put them"
+							}
+						},
+						"required": [
+							"name",
+							"startsOn",
+							"endsOn",
+							"photos"
+						]
+					}
+				]
+			},
+			"TripOrder": {
+				"type": "object",
+				"properties": {
+					"visitIds": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 64
+						},
+						"maxItems": 1000,
+						"description": "The ids of visits of the trip, first to last"
+					}
+				},
+				"required": [
+					"visitIds"
+				]
+			},
 			"SeasonPicks": {
 				"type": "object",
 				"additionalProperties": {
@@ -399,97 +650,108 @@
 				},
 				"description": "The pick of each game id: the picked team and its line when it was saved"
 			},
-			"StoredNumbers": {
+			"SavePicks": {
+				"type": "object",
+				"properties": {
+					"picks": {
+						"$ref": "#/components/schemas/WeekPicks"
+					}
+				},
+				"required": [
+					"picks"
+				]
+			},
+			"NumbersStats": {
 				"type": "object",
 				"properties": {
 					"solo": {
-						"type": "object",
-						"properties": {
-							"scores": {
-								"type": "array",
-								"items": {
-									"type": "integer",
-									"minimum": 0
-								},
-								"description": "How many runs ended on each score, from 0 to 20"
-							},
-							"cpu": {
-								"type": "object",
-								"properties": {
-									"played": {
-										"type": "integer",
-										"minimum": 0
-									},
-									"beat": {
-										"type": "integer",
-										"minimum": 0
-									}
-								},
-								"required": [
-									"played",
-									"beat"
-								],
-								"description": "Vs CPU only: the runs that came with `beatCpu`, from 2026-11-16, and the runs of those that beat the CPU"
-							},
-							"seeds": {
-								"type": "array",
-								"items": {
-									"type": "string"
-								},
-								"description": "The seed of each counted run, from 2026-11-18. A later run of one of these seeds is a replay, and counts nowhere."
-							}
-						},
-						"required": [
-							"scores"
-						]
+						"$ref": "#/components/schemas/NumbersModeStats"
 					},
 					"vsCpu": {
-						"type": "object",
-						"properties": {
-							"scores": {
-								"type": "array",
-								"items": {
-									"type": "integer",
-									"minimum": 0
-								},
-								"description": "How many runs ended on each score, from 0 to 20"
-							},
-							"cpu": {
-								"type": "object",
-								"properties": {
-									"played": {
-										"type": "integer",
-										"minimum": 0
-									},
-									"beat": {
-										"type": "integer",
-										"minimum": 0
-									}
-								},
-								"required": [
-									"played",
-									"beat"
-								],
-								"description": "Vs CPU only: the runs that came with `beatCpu`, from 2026-11-16, and the runs of those that beat the CPU"
-							},
-							"seeds": {
-								"type": "array",
-								"items": {
-									"type": "string"
-								},
-								"description": "The seed of each counted run, from 2026-11-18. A later run of one of these seeds is a replay, and counts nowhere."
-							}
-						},
-						"required": [
-							"scores"
-						]
+						"$ref": "#/components/schemas/NumbersModeStats"
 					}
 				},
 				"required": [
 					"solo",
 					"vsCpu"
 				],
-				"description": "The results of the numbers app, by mode"
+				"description": "The stats of each mode"
+			},
+			"NumbersModeStats": {
+				"type": "object",
+				"properties": {
+					"played": {
+						"type": "integer",
+						"description": "The counted runs"
+					},
+					"wins": {
+						"type": "integer",
+						"description": "The runs that filled all 20 slots"
+					},
+					"best": {
+						"type": "integer",
+						"nullable": true,
+						"description": "The highest score, or none"
+					},
+					"average": {
+						"type": "number",
+						"nullable": true,
+						"description": "The mean score, or none"
+					},
+					"scores": {
+						"type": "array",
+						"items": {
+							"type": "integer",
+							"minimum": 0
+						},
+						"description": "How many runs ended on each score, from 0 to 20"
+					},
+					"winRate": {
+						"type": "number",
+						"nullable": true,
+						"description": "Vs CPU only: the share, from 0 to 1, of the runs that beat the CPU, of the runs since Mimir counts the outcome (2026-11-16). None for solo, and none before the first such run."
+					}
+				},
+				"required": [
+					"played",
+					"wins",
+					"best",
+					"average",
+					"scores",
+					"winRate"
+				]
+			},
+			"NumbersResult": {
+				"type": "object",
+				"properties": {
+					"seed": {
+						"type": "string",
+						"pattern": "^[a-z0-9]{1,32}$"
+					},
+					"score": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 20
+					},
+					"mode": {
+						"type": "string",
+						"enum": [
+							"solo",
+							"vsCpu"
+						],
+						"description": "The mode of the run"
+					},
+					"beatCpu": {
+						"type": "boolean",
+						"description": "Whether a vs CPU run ended with more slots filled than the CPU, for the share of wins. A solo run ignores it."
+					}
+				},
+				"required": [
+					"seed",
+					"score",
+					"mode"
+				],
+				"description": "One finished run: a bust, a win, or a reset after the first placement"
 			},
 			"VinylFolderList": {
 				"type": "array",
@@ -513,136 +775,63 @@
 					"name"
 				]
 			},
-			"VinylRecord": {
+			"NewVinylFolder": {
 				"allOf": [
 					{
-						"$ref": "#/components/schemas/VinylRecordSummary"
+						"$ref": "#/components/schemas/VinylFolderDraft"
 					},
 					{
 						"type": "object",
 						"properties": {
-							"tracks": {
+							"recordIds": {
 								"type": "array",
 								"items": {
-									"$ref": "#/components/schemas/VinylTrack"
+									"type": "string",
+									"format": "uuid"
 								},
-								"maxItems": 500,
-								"description": "In the order of the sides"
+								"maxItems": 5000,
+								"description": "Records that move into the new folder. An id that names none is left out."
 							}
-						},
-						"required": [
-							"tracks"
-						]
-					}
-				],
-				"description": "A record with its tracks"
-			},
-			"VinylGrade": {
-				"type": "string",
-				"enum": [
-					"M",
-					"NM",
-					"VG+",
-					"VG",
-					"G+",
-					"G",
-					"F",
-					"P"
-				],
-				"description": "The Goldmine scale: mint, near mint, very good plus, very good, good plus, good, fair, poor"
-			},
-			"VinylCover": {
-				"oneOf": [
-					{
-						"type": "object",
-						"properties": {
-							"kind": {
-								"type": "string",
-								"enum": [
-									"release"
-								]
-							},
-							"id": {
-								"type": "string",
-								"format": "uuid"
-							}
-						},
-						"required": [
-							"kind",
-							"id"
-						]
-					},
-					{
-						"type": "object",
-						"properties": {
-							"kind": {
-								"type": "string",
-								"enum": [
-									"release-group"
-								]
-							},
-							"id": {
-								"type": "string",
-								"format": "uuid"
-							}
-						},
-						"required": [
-							"kind",
-							"id"
-						]
-					},
-					{
-						"$ref": "#/components/schemas/VinylPhotoCover"
-					}
-				],
-				"description": "The front cover: of a MusicBrainz release or release group in the Cover Art Archive, or a photo. A record without one has a plain sleeve."
-			},
-			"VinylPhotoCover": {
-				"allOf": [
-					{
-						"$ref": "#/components/schemas/Photo"
-					},
-					{
-						"type": "object",
-						"properties": {
-							"kind": {
-								"type": "string",
-								"enum": [
-									"photo"
-								]
-							}
-						},
-						"required": [
-							"kind"
-						]
+						}
 					}
 				]
 			},
-			"VinylTrack": {
+			"VinylFolderDraft": {
 				"type": "object",
 				"properties": {
-					"position": {
+					"name": {
 						"type": "string",
 						"minLength": 1,
-						"maxLength": 2000,
-						"description": "The side and number",
-						"example": "A1"
-					},
-					"title": {
-						"type": "string",
-						"minLength": 1,
-						"maxLength": 2000
-					},
-					"seconds": {
-						"type": "integer",
-						"minimum": 0,
-						"maximum": 86400
+						"maxLength": 100
 					}
 				},
 				"required": [
-					"position",
-					"title"
+					"name"
 				]
+			},
+			"VinylFolderOrder": {
+				"type": "object",
+				"properties": {
+					"ids": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"format": "uuid"
+						},
+						"maxItems": 200,
+						"description": "The ids of your folders, first to last"
+					}
+				},
+				"required": [
+					"ids"
+				]
+			},
+			"VinylRecordList": {
+				"type": "array",
+				"items": {
+					"$ref": "#/components/schemas/VinylRecordSummary"
+				},
+				"description": "Newest added first"
 			},
 			"VinylRecordSummary": {
 				"type": "object",
@@ -806,456 +995,136 @@
 				],
 				"description": "A record without its tracks"
 			},
-			"Error": {
-				"type": "object",
-				"properties": {
-					"error": {
-						"type": "string"
-					},
-					"message": {
-						"type": "string"
-					},
-					"statusCode": {
-						"type": "number"
-					},
-					"code": {
-						"type": "string",
-						"description": "A stable name for the error, when the service gives one"
-					}
-				},
-				"required": [
-					"error",
-					"message",
-					"statusCode"
-				]
+			"VinylGrade": {
+				"type": "string",
+				"enum": [
+					"M",
+					"NM",
+					"VG+",
+					"VG",
+					"G+",
+					"G",
+					"F",
+					"P"
+				],
+				"description": "The Goldmine scale: mint, near mint, very good plus, very good, good plus, good, fair, poor"
 			},
-			"PlaceDraft": {
-				"allOf": [
+			"VinylCover": {
+				"oneOf": [
 					{
-						"$ref": "#/components/schemas/Location"
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"release"
+								]
+							},
+							"id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"kind",
+							"id"
+						]
 					},
 					{
 						"type": "object",
 						"properties": {
-							"name": {
+							"kind": {
 								"type": "string",
-								"minLength": 1,
-								"maxLength": 2000,
-								"description": "The business or place name"
+								"enum": [
+									"release-group"
+								]
 							},
-							"category": {
-								"$ref": "#/components/schemas/PlaceCategory"
-							},
-							"url": {
+							"id": {
 								"type": "string",
-								"maxLength": 2000,
-								"description": "The website, as the user typed it. It can leave out the scheme, and a link to it then opens `https://`",
-								"example": "katzs.com"
-							},
-							"visits": {
-								"type": "array",
-								"items": {
-									"$ref": "#/components/schemas/VisitDraft"
-								},
-								"minItems": 1,
-								"maxItems": 200
+								"format": "uuid"
 							}
 						},
 						"required": [
-							"name",
-							"category",
-							"visits"
+							"kind",
+							"id"
+						]
+					},
+					{
+						"$ref": "#/components/schemas/VinylPhotoCover"
+					}
+				],
+				"description": "The front cover: of a MusicBrainz release or release group in the Cover Art Archive, or a photo. A record without one has a plain sleeve."
+			},
+			"VinylPhotoCover": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/Photo"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"photo"
+								]
+							}
+						},
+						"required": [
+							"kind"
 						]
 					}
 				]
 			},
-			"VisitDraft": {
+			"VinylRecord": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/VinylRecordSummary"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"tracks": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/VinylTrack"
+								},
+								"maxItems": 500,
+								"description": "In the order of the sides"
+							}
+						},
+						"required": [
+							"tracks"
+						]
+					}
+				],
+				"description": "A record with its tracks"
+			},
+			"VinylTrack": {
 				"type": "object",
 				"properties": {
-					"id": {
+					"position": {
 						"type": "string",
 						"minLength": 1,
-						"maxLength": 64,
-						"description": "The id of a stored visit, kept on a write. Mimir gives a new visit its id."
+						"maxLength": 2000,
+						"description": "The side and number",
+						"example": "A1"
 					},
-					"visitedAt": {
+					"title": {
 						"type": "string",
-						"format": "date",
-						"description": "The day of the visit",
-						"example": "2026-09-27"
-					},
-					"rating": {
-						"type": "number",
-						"minimum": 0,
-						"maximum": 5,
-						"description": "0.5 to 5 in half steps, or 0 for none"
-					},
-					"review": {
-						"type": "string",
+						"minLength": 1,
 						"maxLength": 2000
 					},
-					"tripId": {
-						"type": "string",
-						"minLength": 1,
-						"maxLength": 64,
-						"description": "The user's trip the visit was part of. `visitedAt` must fall in its days."
-					},
-					"photos": {
-						"type": "array",
-						"items": {
-							"type": "string",
-							"pattern": "^(users\\/[0-9a-f-]{36}\\/[0-9a-f-]{36}\\/original|uploads\\/[0-9a-f-]{36}\\/[0-9a-f-]{36})\\.[a-z]{3,4}$",
-							"description": "The key `POST /api/photos/uploads` gave, or a stored photo’s key"
-						},
-						"maxItems": 12,
-						"description": "Pictures of the visit, in the order the user put them"
-					}
-				},
-				"required": [
-					"visitedAt",
-					"rating",
-					"photos"
-				]
-			},
-			"CreatedTrip": {
-				"type": "object",
-				"properties": {
-					"trip": {
-						"$ref": "#/components/schemas/Trip"
-					},
-					"places": {
-						"allOf": [
-							{
-								"$ref": "#/components/schemas/PlaceList"
-							},
-							{
-								"description": "The places the stops added or changed"
-							}
-						]
-					}
-				},
-				"required": [
-					"trip",
-					"places"
-				]
-			},
-			"NewTrip": {
-				"allOf": [
-					{
-						"$ref": "#/components/schemas/TripDraft"
-					},
-					{
-						"type": "object",
-						"properties": {
-							"stops": {
-								"type": "array",
-								"items": {
-									"$ref": "#/components/schemas/TripStop"
-								},
-								"maxItems": 100
-							}
-						}
-					}
-				]
-			},
-			"TripStop": {
-				"anyOf": [
-					{
-						"type": "object",
-						"properties": {
-							"placeId": {
-								"type": "string",
-								"minLength": 1,
-								"maxLength": 64,
-								"description": "A stored place the visit is added to"
-							},
-							"visit": {
-								"$ref": "#/components/schemas/VisitDraft"
-							}
-						},
-						"required": [
-							"placeId",
-							"visit"
-						]
-					},
-					{
-						"type": "object",
-						"properties": {
-							"place": {
-								"$ref": "#/components/schemas/PlaceDraft"
-							}
-						},
-						"required": [
-							"place"
-						]
-					}
-				],
-				"description": "A visit to a stored place, or a new place with its one visit. Mimir sets the visit’s `tripId`. A visit with the `id` of one of the place’s visits replaces it."
-			},
-			"TripDraft": {
-				"allOf": [
-					{
-						"$ref": "#/components/schemas/TripLocation"
-					},
-					{
-						"type": "object",
-						"properties": {
-							"name": {
-								"type": "string",
-								"minLength": 1,
-								"maxLength": 2000,
-								"description": "What the user calls the trip"
-							},
-							"startsOn": {
-								"type": "string",
-								"format": "date",
-								"description": "The first day of the trip",
-								"example": "2026-09-25"
-							},
-							"endsOn": {
-								"type": "string",
-								"format": "date",
-								"description": "The last day of the trip, on or after `startsOn`",
-								"example": "2026-09-28"
-							},
-							"photos": {
-								"type": "array",
-								"items": {
-									"type": "string",
-									"pattern": "^(users\\/[0-9a-f-]{36}\\/[0-9a-f-]{36}\\/original|uploads\\/[0-9a-f-]{36}\\/[0-9a-f-]{36})\\.[a-z]{3,4}$",
-									"description": "The key `POST /api/photos/uploads` gave, or a stored photo’s key"
-								},
-								"maxItems": 50,
-								"description": "Pictures of the trip, in the order the user put them"
-							}
-						},
-						"required": [
-							"name",
-							"startsOn",
-							"endsOn",
-							"photos"
-						]
-					}
-				]
-			},
-			"TripOrder": {
-				"type": "object",
-				"properties": {
-					"visitIds": {
-						"type": "array",
-						"items": {
-							"type": "string",
-							"minLength": 1,
-							"maxLength": 64
-						},
-						"maxItems": 1000,
-						"description": "The ids of visits of the trip, first to last"
-					}
-				},
-				"required": [
-					"visitIds"
-				]
-			},
-			"PhotoUpload": {
-				"type": "object",
-				"properties": {
-					"key": {
-						"type": "string",
-						"description": "What a draft sends for the photo once it is uploaded"
-					},
-					"uploadUrl": {
-						"type": "string",
-						"description": "PUT the photo here within five minutes, with the same `content-type` and exactly `size` bytes"
-					}
-				},
-				"required": [
-					"key",
-					"uploadUrl"
-				]
-			},
-			"PhotoUploadRequest": {
-				"type": "object",
-				"properties": {
-					"contentType": {
-						"type": "string",
-						"enum": [
-							"image/jpeg",
-							"image/png",
-							"image/webp"
-						]
-					},
-					"size": {
-						"type": "integer",
-						"minimum": 1,
-						"maximum": 15728640,
-						"description": "The size of the photo in bytes, at most 15 MB"
-					}
-				},
-				"required": [
-					"contentType",
-					"size"
-				]
-			},
-			"SavePicks": {
-				"type": "object",
-				"properties": {
-					"picks": {
-						"$ref": "#/components/schemas/WeekPicks"
-					}
-				},
-				"required": [
-					"picks"
-				]
-			},
-			"NumbersStats": {
-				"type": "object",
-				"properties": {
-					"solo": {
-						"$ref": "#/components/schemas/NumbersModeStats"
-					},
-					"vsCpu": {
-						"$ref": "#/components/schemas/NumbersModeStats"
-					}
-				},
-				"required": [
-					"solo",
-					"vsCpu"
-				],
-				"description": "The stats of each mode"
-			},
-			"NumbersModeStats": {
-				"type": "object",
-				"properties": {
-					"played": {
-						"type": "integer",
-						"description": "The counted runs"
-					},
-					"wins": {
-						"type": "integer",
-						"description": "The runs that filled all 20 slots"
-					},
-					"best": {
-						"type": "integer",
-						"nullable": true,
-						"description": "The highest score, or none"
-					},
-					"average": {
-						"type": "number",
-						"nullable": true,
-						"description": "The mean score, or none"
-					},
-					"scores": {
-						"type": "array",
-						"items": {
-							"type": "integer",
-							"minimum": 0
-						},
-						"description": "How many runs ended on each score, from 0 to 20"
-					},
-					"winRate": {
-						"type": "number",
-						"nullable": true,
-						"description": "Vs CPU only: the share, from 0 to 1, of the runs that beat the CPU, of the runs since Mimir counts the outcome (2026-11-16). None for solo, and none before the first such run."
-					}
-				},
-				"required": [
-					"played",
-					"wins",
-					"best",
-					"average",
-					"scores",
-					"winRate"
-				]
-			},
-			"NumbersResult": {
-				"type": "object",
-				"properties": {
-					"seed": {
-						"type": "string",
-						"pattern": "^[a-z0-9]{1,32}$"
-					},
-					"score": {
+					"seconds": {
 						"type": "integer",
 						"minimum": 0,
-						"maximum": 20
-					},
-					"mode": {
-						"type": "string",
-						"enum": [
-							"solo",
-							"vsCpu"
-						],
-						"description": "The mode of the run"
-					},
-					"beatCpu": {
-						"type": "boolean",
-						"description": "Whether a vs CPU run ended with more slots filled than the CPU, for the share of wins. A solo run ignores it."
+						"maximum": 86400
 					}
 				},
 				"required": [
-					"seed",
-					"score",
-					"mode"
-				],
-				"description": "One finished run: a bust, a win, or a reset after the first placement"
-			},
-			"NewVinylFolder": {
-				"allOf": [
-					{
-						"$ref": "#/components/schemas/VinylFolderDraft"
-					},
-					{
-						"type": "object",
-						"properties": {
-							"recordIds": {
-								"type": "array",
-								"items": {
-									"type": "string",
-									"format": "uuid"
-								},
-								"maxItems": 5000,
-								"description": "Records that move into the new folder. An id that names none is left out."
-							}
-						}
-					}
+					"position",
+					"title"
 				]
-			},
-			"VinylFolderDraft": {
-				"type": "object",
-				"properties": {
-					"name": {
-						"type": "string",
-						"minLength": 1,
-						"maxLength": 100
-					}
-				},
-				"required": [
-					"name"
-				]
-			},
-			"VinylFolderOrder": {
-				"type": "object",
-				"properties": {
-					"ids": {
-						"type": "array",
-						"items": {
-							"type": "string",
-							"format": "uuid"
-						},
-						"maxItems": 200,
-						"description": "The ids of your folders, first to last"
-					}
-				},
-				"required": [
-					"ids"
-				]
-			},
-			"VinylRecordList": {
-				"type": "array",
-				"items": {
-					"$ref": "#/components/schemas/VinylRecordSummary"
-				},
-				"description": "Newest added first"
 			},
 			"NewVinylRecord": {
 				"allOf": [
@@ -1616,6 +1485,87 @@
 					},
 					"401": {
 						"description": "No user",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/photos/uploads": {
+			"post": {
+				"tags": [
+					"Photos"
+				],
+				"summary": "Start a photo upload",
+				"description": "Answers with a key and a URL to PUT the photo to. Once uploaded, a visit, trip or vinyl record draft sends the key, and the save keeps the photo under a new key it answers with. An upload no save keeps within a day is deleted.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/PhotoUploadRequest"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Upload ready",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PhotoUpload"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Not a JPEG, PNG or WebP, or larger than 15 MB",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "No user role, or email not verified",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"429": {
+						"description": "Too many uploads today",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"503": {
+						"description": "Photos are unavailable",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -2206,87 +2156,6 @@
 					},
 					"409": {
 						"description": "No room is left for it (`too-much-data`)",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/Error"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
-		"/api/photos/uploads": {
-			"post": {
-				"tags": [
-					"Photos"
-				],
-				"summary": "Start a photo upload",
-				"description": "Answers with a key and a URL to PUT the photo to. Once uploaded, a visit, trip or vinyl record draft sends the key, and the save keeps the photo under a new key it answers with. An upload no save keeps within a day is deleted.",
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/PhotoUploadRequest"
-							}
-						}
-					}
-				},
-				"responses": {
-					"200": {
-						"description": "Upload ready",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/PhotoUpload"
-								}
-							}
-						}
-					},
-					"400": {
-						"description": "Not a JPEG, PNG or WebP, or larger than 15 MB",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/Error"
-								}
-							}
-						}
-					},
-					"401": {
-						"description": "Not signed in",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/Error"
-								}
-							}
-						}
-					},
-					"403": {
-						"description": "No user role, or email not verified",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/Error"
-								}
-							}
-						}
-					},
-					"429": {
-						"description": "Too many uploads today",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/Error"
-								}
-							}
-						}
-					},
-					"503": {
-						"description": "Photos are unavailable",
 						"content": {
 							"application/json": {
 								"schema": {

@@ -1,17 +1,17 @@
-import { createRoute } from '@hono/zod-openapi'
+import { createRoute, z } from '@hono/zod-openapi'
 import { createRouter, errorResponse, jsonResponse } from 'grid'
-import { deleteDocuments } from '../handlers/documents.ts'
-import { listNumbers } from '../handlers/numbers.ts'
-import { listPlaces } from '../handlers/places.ts'
-import { listAllPicks } from '../handlers/predictions.ts'
-import { listTrips } from '../handlers/trips.ts'
-import { deleteVinyl, exportRecords, listFolders } from '../handlers/vinyl.ts'
-import { AccountDataSchema } from '../lib/schemas.ts'
+import { apps } from '../apps/index.ts'
+import { db } from '../lib/db.ts'
+import { deleteDocuments } from '../lib/documents.ts'
 import { deleteUserPhotos } from '../lib/storage.ts'
 import { requireUser, type UserEnv } from '../middleware/user.ts'
 
 // Bifrost calls these itself when a user exports or deletes their account. It
 // doesn't forward `/api/account`, so no app reaches them.
+
+const AccountDataSchema = z
+	.record(z.string(), z.unknown())
+	.openapi('AccountData', { description: 'What each app keeps about the user, by the app’s name' })
 
 const getAccountDataRoute = createRoute({
 	method: 'get',
@@ -43,22 +43,21 @@ const accountRoutes = createRouter<UserEnv>()
 accountRoutes.openapi(getAccountDataRoute, async (c) => {
 	const { id } = requireUser(c)
 
-	const [places, trips, predictions, numbers, folders, records] = await Promise.all([
-		listPlaces(id),
-		listTrips(id),
-		listAllPicks(id),
-		listNumbers(id),
-		listFolders(id),
-		exportRecords(id),
-	])
+	const data = await Promise.all(
+		apps.map(async ({ name, exportData }) => [name, await exportData(id)] as const),
+	)
 
-	return c.json({ places, trips, predictions, numbers, vinyl: { folders, records } }, 200)
+	return c.json(Object.fromEntries(data), 200)
 })
 
 accountRoutes.openapi(deleteAccountDataRoute, async (c) => {
 	const { id } = requireUser(c)
 
-	await Promise.all([deleteDocuments(id), deleteVinyl(id)])
+	await db.tx(async (tx) => {
+		await deleteDocuments(id, tx)
+
+		for (const app of apps) await app.deleteData?.(id, tx)
+	})
 
 	// After the data, so no write can save a photo this misses. A failure
 	// answers 500, and bifrost keeps the account until a retry finishes.
