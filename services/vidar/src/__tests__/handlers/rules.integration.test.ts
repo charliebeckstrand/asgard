@@ -87,6 +87,35 @@ describe.skipIf(!dockerAvailable)('evaluateRules (integration)', () => {
 
 			expect(await threats()).toHaveLength(1)
 		})
+
+		it('makes one threat of a burst that lands while an evaluation waits its turn', async () => {
+			const waiting = () =>
+				db.val<number>(
+					sql`SELECT count(*)::int FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`,
+				)
+
+			await insertEvents(IP, 'login_failed', 5)
+
+			const evaluations: Promise<void>[] = []
+
+			await db.tx(async (tx) => {
+				await tx.exec(sql`SELECT pg_advisory_xact_lock(hashtext(${IP}))`)
+
+				evaluations.push(evaluateRules(IP, 'login_failed'))
+
+				await vi.waitFor(async () => expect(await waiting()).toBe(1))
+
+				await insertEvents(IP, 'login_failed', 10)
+
+				evaluations.push(evaluateRules(IP, 'login_failed'))
+
+				await vi.waitFor(async () => expect(await waiting()).toBe(2))
+			})
+
+			await Promise.all(evaluations)
+
+			expect(await threats()).toHaveLength(1)
+		})
 	})
 
 	describe('credential_stuffing', () => {

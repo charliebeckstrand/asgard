@@ -78,6 +78,32 @@ describe('banCheck middleware', () => {
 			expect(res.status).toBe(403)
 		})
 
+		it('names the ban with a code', async () => {
+			fetchMock.mockResolvedValueOnce(jsonResponse({ banned: true }))
+
+			const app = makeApp()
+
+			app.onError((err, c) => c.json({ code: 'code' in err ? err.code : undefined }))
+
+			const res = await app.request('/test')
+
+			expect(await res.json()).toEqual({ code: 'address_banned' })
+		})
+
+		it('checks the /64 of an IPv6 address, with the API key', async () => {
+			configure({ ...base, vidarUrl: VIDAR_URL, vidarApiKey: 'key' })
+
+			fetchMock.mockResolvedValueOnce(jsonResponse({ banned: false }))
+
+			await makeApp().request('/test', { headers: { 'do-connecting-ip': '2001:db8:1:2:3:4:5:6' } })
+
+			const [url, init] = fetchMock.mock.calls[0] ?? []
+
+			expect(new URL(url).searchParams.get('ip')).toBe('2001:db8:1:2::')
+
+			expect(new Headers(init.headers).get('authorization')).toBe('Bearer key')
+		})
+
 		it('proceeds when Vidar reports not-banned', async () => {
 			fetchMock.mockResolvedValueOnce(jsonResponse({ banned: false }))
 

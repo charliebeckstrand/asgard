@@ -140,7 +140,7 @@ describe('GET /vidar/threats', () => {
 
 		expect(res.status).toBe(200)
 
-		expect(mockListThreats).toHaveBeenCalledWith({ resolved: false })
+		expect(mockListThreats).toHaveBeenCalledWith(false)
 	})
 })
 

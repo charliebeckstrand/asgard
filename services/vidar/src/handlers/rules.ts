@@ -116,6 +116,10 @@ export async function evaluateRules(ip: string, eventType: string): Promise<void
  * Counts matching events inside the rule's window, ignoring events already
  * counted towards an earlier trigger of the same rule (its latest threat),
  * so one burst can't trigger the rule again once a ban expires.
+ *
+ * `now()` is when the transaction began, before it waited for the lock, and is
+ * the time its threat gets. So it counts events up to then: one that landed
+ * during the wait would be newer than the threat, and count a second time.
  */
 async function ruleTriggered(q: Queryable, ip: string, rule: Rule): Promise<boolean> {
 	const row = await q.one<{ event_count: number; account_count: number }>(
@@ -126,6 +130,7 @@ async function ruleTriggered(q: Queryable, ip: string, rule: Rule): Promise<bool
 		 WHERE ip = ${ip}
 		   AND event_type = ${rule.event_type}
 		   AND created_at > now() - make_interval(mins => ${rule.window_minutes}::int)
+		   AND created_at <= now()
 		   AND created_at > COALESCE(
 		     (SELECT max(created_at) FROM vdr_threats WHERE ip = ${ip} AND threat_type = ${rule.id}),
 		     '-infinity'
