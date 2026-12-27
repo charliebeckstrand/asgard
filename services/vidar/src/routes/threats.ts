@@ -1,12 +1,6 @@
 import { createRoute, z } from '@hono/zod-openapi'
 import { createRouter, errorResponse, HTTPException, jsonRequest, jsonResponse } from 'grid'
-import {
-	IdSchema,
-	IpAddressSchema,
-	ResolveThreatSchema,
-	ThreatListSchema,
-	ThreatSchema,
-} from 'skuld'
+import { IdSchema, ResolveThreatSchema, ThreatListSchema, ThreatSchema } from 'skuld'
 import { listThreats, setThreatResolved } from '../handlers/threats.js'
 
 const listThreatsRoute = createRoute({
@@ -14,12 +8,11 @@ const listThreatsRoute = createRoute({
 	path: '/threats',
 	tags: ['Threats'],
 	summary: 'List detected threats',
-	description: 'Returns detected threat incidents, optionally filtered by resolution status or IP.',
+	description: 'Returns detected threat incidents, optionally filtered by resolution status.',
 	security: [{ Bearer: [] }],
 	request: {
 		query: z.object({
 			resolved: z.stringbool().optional().openapi({ description: 'Filter by resolved status' }),
-			ip: IpAddressSchema.optional().openapi({ description: 'Filter by IP address' }),
 		}),
 	},
 	responses: {
@@ -50,7 +43,7 @@ const app = createRouter()
 
 export const threats = app
 	.openapi(listThreatsRoute, async (c) => {
-		const result = await listThreats(c.req.valid('query'))
+		const result = await listThreats(c.req.valid('query').resolved)
 
 		return c.json(result, 200)
 	})

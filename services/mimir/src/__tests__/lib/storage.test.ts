@@ -14,8 +14,10 @@ import {
 	CopyObjectCommand,
 	DeleteObjectCommand,
 	GetObjectCommand,
+	HeadObjectCommand,
 	ListObjectsV2Command,
 	NoSuchKey,
+	NotFound,
 	PutObjectCommand,
 	S3Client,
 } from '@aws-sdk/client-s3'
@@ -26,6 +28,7 @@ import {
 	isOwnPhoto,
 	keepPhoto,
 	photoUrl,
+	resizesDone,
 	savedKey,
 	uploadUrl,
 	viewKey,
@@ -41,21 +44,34 @@ afterEach(() => {
 	vi.restoreAllMocks()
 })
 
+const missing = { message: 'missing', $metadata: { httpStatusCode: 404 } }
+
 /**
- * Stubs the bucket: GET answers `object`, or NoSuchKey without one, a list
- * answers `listed` under its prefix, and every other command succeeds.
+ * Stubs the bucket: GET and COPY read `object`, or answer NoSuchKey without
+ * one, a list answers `listed` under its prefix, and every other command succeeds.
+ * What `first` answers, when it answers, comes before those.
  */
-function stubBucket(object?: { body: Uint8Array; contentType: string }, listed: string[] = []) {
+function stubBucket(
+	object?: { body: Uint8Array; contentType: string },
+	listed: string[] = [],
+	first?: (command: unknown) => Promise<unknown> | undefined,
+) {
 	return vi.spyOn(S3Client.prototype, 'send').mockImplementation(async (command: unknown) => {
+		const answer = first?.(command)
+
+		if (answer) return answer
+
 		if (command instanceof ListObjectsV2Command) {
 			const prefix = command.input.Prefix ?? ''
 
 			return { Contents: listed.filter((key) => key.startsWith(prefix)).map((Key) => ({ Key })) }
 		}
 
-		if (!(command instanceof GetObjectCommand)) return {}
+		const reads = command instanceof GetObjectCommand || command instanceof CopyObjectCommand
 
-		if (!object) throw new NoSuchKey({ message: 'NoSuchKey', $metadata: { httpStatusCode: 404 } })
+		if (!reads) return {}
+
+		if (!object) throw new NoSuchKey(missing)
 
 		return {
 			Body: { transformToByteArray: async () => object.body },
@@ -116,7 +132,34 @@ describe('storage', () => {
 		expect(viewKey('uploads/u1/a.jpg')).toBeUndefined()
 	})
 
-	it('keeps a photo with a view at most 2048 px on its long side, turned upright', async () => {
+	it('keeps a photo with its original as the view, before any resize', async () => {
+		// Its resize never gets the photo to read.
+		const get = Promise.withResolvers<never>()
+
+		const send = stubBucket(
+			{ body: new Uint8Array([1]), contentType: 'image/jpeg' },
+			[],
+			(command) => (command instanceof GetObjectCommand ? get.promise : undefined),
+		)
+
+		expect(await keepPhoto('uploads/u1/a.jpg')).toBe(true)
+
+		expect(sent(send, CopyObjectCommand)).toEqual(
+			['original.jpg', 'view.webp'].map((file) => ({
+				Bucket: 'ivory-photos',
+				CopySource: 'ivory-photos/uploads/u1/a.jpg',
+				Key: `users/u1/a/${file}`,
+			})),
+		)
+
+		expect(sent(send, PutObjectCommand)).toEqual([])
+
+		get.reject(new Error('down'))
+
+		await resizesDone()
+	})
+
+	it('then resizes the view to at most 2048 px on its long side, turned upright', async () => {
 		// 3000 by 1000 px, stored on its side: EXIF orientation 6 turns it upright.
 		const body = await sharp({
 			create: { width: 3000, height: 1000, channels: 3, background: '#808080' },
@@ -127,7 +170,9 @@ describe('storage', () => {
 
 		const send = stubBucket({ body, contentType: 'image/jpeg' })
 
-		expect(await keepPhoto('uploads/u1/a.jpg')).toBe(true)
+		await keepPhoto('uploads/u1/a.jpg')
+
+		await resizesDone()
 
 		const [put] = sent(send, PutObjectCommand) as {
 			Key: string
@@ -145,28 +190,42 @@ describe('storage', () => {
 			height: 2048,
 		})
 
-		expect(sent(send, CopyObjectCommand)).toEqual([
-			{
-				Bucket: 'ivory-photos',
-				CopySource: 'ivory-photos/uploads/u1/a.jpg',
-				Key: 'users/u1/a/original.jpg',
-			},
-		])
+		expect(sent(send, DeleteObjectCommand)).toEqual([])
 	})
 
-	it('keeps a photo it cannot read as its own view', async () => {
+	it('leaves the original as the view of a photo it cannot read', async () => {
 		const body = new TextEncoder().encode('not an image')
 
 		const send = stubBucket({ body, contentType: 'image/png' })
 
 		expect(await keepPhoto('uploads/u1/a.png')).toBe(true)
 
-		expect(sent(send, PutObjectCommand)).toEqual([
-			{ Bucket: 'ivory-photos', Key: 'users/u1/a/view.webp', Body: body, ContentType: 'image/png' },
+		await resizesDone()
+
+		expect(sent(send, PutObjectCommand)).toEqual([])
+	})
+
+	it('deletes the view of a photo that was deleted during its resize', async () => {
+		const body = await sharp({
+			create: { width: 10, height: 10, channels: 3, background: '#808080' },
+		})
+			.png()
+			.toBuffer()
+
+		const send = stubBucket({ body, contentType: 'image/png' }, [], (command) =>
+			command instanceof HeadObjectCommand ? Promise.reject(new NotFound(missing)) : undefined,
+		)
+
+		await keepPhoto('uploads/u1/a.png')
+
+		await resizesDone()
+
+		expect(sent(send, DeleteObjectCommand)).toEqual([
+			{ Bucket: 'ivory-photos', Key: 'users/u1/a/view.webp' },
 		])
 	})
 
-	it('keeps at most two photos at once', async () => {
+	it('resizes at most two photos at once', async () => {
 		let inFlight = 0
 
 		let most = 0
@@ -182,13 +241,12 @@ describe('storage', () => {
 
 			inFlight--
 
-			return {
-				Body: { transformToByteArray: async () => new Uint8Array([1]) },
-				ContentType: 'image/png',
-			}
+			return { Body: { transformToByteArray: async () => new Uint8Array([1]) } }
 		})
 
 		await Promise.all(Array.from({ length: 6 }, (_, index) => keepPhoto(`uploads/u1/${index}.png`)))
+
+		await resizesDone()
 
 		expect(most).toBe(2)
 	})
@@ -198,9 +256,9 @@ describe('storage', () => {
 
 		expect(await keepPhoto('uploads/u1/a.jpg')).toBe(false)
 
-		expect(sent(send, PutObjectCommand)).toEqual([])
+		await resizesDone()
 
-		expect(sent(send, CopyObjectCommand)).toEqual([])
+		expect(sent(send, GetObjectCommand)).toEqual([])
 	})
 
 	it('deletes each saved photo with its view', async () => {

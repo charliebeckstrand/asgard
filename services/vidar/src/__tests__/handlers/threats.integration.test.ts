@@ -15,8 +15,6 @@ import { resetTables, startTestDb } from '../test-db.js'
 
 const IP = '203.0.113.42'
 
-const OTHER_IP = '203.0.113.7'
-
 let stopDb: (() => Promise<void>) | undefined
 
 /** Stores a threat from `ip`, made `minutesAgo` minutes ago, and returns its id. */
@@ -79,17 +77,9 @@ describe.skipIf(!dockerAvailable)('threats (integration)', () => {
 
 		const resolved = await insertThreat(IP, { resolved: true })
 
-		expect((await listThreats({ resolved: false })).data.map((row) => row.id)).toEqual([open])
+		expect((await listThreats(false)).data.map((row) => row.id)).toEqual([open])
 
-		expect((await listThreats({ resolved: true })).data.map((row) => row.id)).toEqual([resolved])
-	})
-
-	it('lists only the threats from one address', async () => {
-		const mine = await insertThreat(IP)
-
-		await insertThreat(OTHER_IP)
-
-		expect((await listThreats({ ip: IP })).data.map((row) => row.id)).toEqual([mine])
+		expect((await listThreats(true)).data.map((row) => row.id)).toEqual([resolved])
 	})
 
 	it('resolves a threat and reopens it', async () => {

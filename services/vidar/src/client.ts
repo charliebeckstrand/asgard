@@ -184,15 +184,18 @@ export function removeBan(ip: string): Promise<boolean> {
 }
 
 /**
- * Middleware that answers 403 to addresses Vidar has banned. Fails open when
- * Vidar is unconfigured or unreachable. Needs grid's clientIp middleware.
+ * Middleware that answers 403 with `code: "address_banned"` to addresses Vidar
+ * has banned. Fails open when Vidar is unconfigured or unreachable. Needs
+ * grid's clientIp middleware.
  */
 export function banCheck(): MiddlewareHandler {
 	return async (c, next) => {
 		const result = await checkIpBan(getIpAddress(c))
 
 		if (result?.banned) {
-			throw new HTTPException(403, { message: 'Unauthorized' })
+			throw Object.assign(new HTTPException(403, { message: 'Unauthorized' }), {
+				code: 'address_banned',
+			})
 		}
 
 		await next()

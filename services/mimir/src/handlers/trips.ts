@@ -15,6 +15,8 @@ import { readDocument } from './documents.js'
 import { MAX_PLACES, newestFirst, tooManyPlaces } from './places.js'
 import {
 	changeTravel,
+	findPlace,
+	findTrip,
 	hasId,
 	onTrip,
 	presentPlace,
@@ -108,9 +110,7 @@ export async function createTrip(
 				continue
 			}
 
-			const held =
-				changed.get(stop.placeId) ??
-				places.map(readPlace).find((place) => place?.id === stop.placeId)
+			const held = changed.get(stop.placeId) ?? findPlace(places, stop.placeId)
 
 			if (held === undefined) {
 				throw new HTTPException(400, { message: 'A stop names a place you don’t keep' })
@@ -158,7 +158,7 @@ export async function createTrip(
  */
 export async function updateTrip(userId: string, id: string, draft: TripDraft): Promise<Trip> {
 	const trip = await changeTravel(userId, draft.photos, (places, trips) => {
-		const held = trips.map(readTrip).find((stored) => stored?.id === id)
+		const held = findTrip(trips, id)
 
 		if (held === undefined) throw noTrip()
 
@@ -195,7 +195,7 @@ export async function updateTrip(userId: string, id: string, draft: TripDraft): 
  */
 export async function orderTrip(userId: string, id: string, visitIds: string[]): Promise<Trip> {
 	const trip = await changeTravel(userId, [], (places, trips) => {
-		const held = trips.map(readTrip).find((stored) => stored?.id === id)
+		const held = findTrip(trips, id)
 
 		if (held === undefined) throw noTrip()
 

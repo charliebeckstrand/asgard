@@ -113,6 +113,33 @@ describe('trips', () => {
 		await expect(createTrip(USER, draft)).rejects.toMatchObject({ status: 409 })
 	})
 
+	it('keeps the uploads of a trip ten at once', async () => {
+		let inFlight = 0
+
+		let most = 0
+
+		mockKeepPhoto.mockImplementation(async () => {
+			inFlight++
+
+			most = Math.max(most, inFlight)
+
+			await Promise.resolve()
+
+			inFlight--
+
+			return true
+		})
+
+		await createTrip(USER, {
+			...draft,
+			photos: Array.from({ length: 30 }, (_, index) => photo(`${index}`)),
+		})
+
+		expect(mockKeepPhoto).toHaveBeenCalledTimes(30)
+
+		expect(most).toBe(10)
+	})
+
 	it("refuses another user's photo", async () => {
 		const other = 'users/00000000-0000-4000-8000-000000000002/a.jpg'
 
