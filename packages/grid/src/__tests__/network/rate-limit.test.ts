@@ -153,7 +153,7 @@ describe('rateLimit', () => {
 
 		expect((await app.request('/x', from('2001:db8:1:2::2'))).status).toBe(429)
 
-		expect(onLimited).toHaveBeenCalledWith('2001:db8:1:2::')
+		expect(onLimited).toHaveBeenCalledWith('2001:db8:1:2::', expect.anything())
 	})
 
 	it('calls onLimited with the address it turned away', async () => {
@@ -167,7 +167,7 @@ describe('rateLimit', () => {
 
 		await app.request('/x', from('203.0.113.7'))
 
-		expect(onLimited).toHaveBeenCalledWith('203.0.113.7')
+		expect(onLimited).toHaveBeenCalledWith('203.0.113.7', expect.anything())
 	})
 
 	it('counts by the key it is given', async () => {
