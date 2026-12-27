@@ -1,7 +1,7 @@
 import { createRoute } from '@hono/zod-openapi'
-import { createRouter, errorResponse, jsonRequest, jsonResponse } from 'grid'
+import { createRouter, errorResponse, jsonRequest } from 'grid'
 import { ingestEvent } from '../handlers/events.js'
-import { IngestEventSchema, SecurityEventSchema } from '../lib/schemas.js'
+import { IngestEventSchema } from '../lib/schemas.js'
 
 const ingestRoute = createRoute({
 	method: 'post',
@@ -15,17 +15,13 @@ const ingestRoute = createRoute({
 		body: jsonRequest(IngestEventSchema),
 	},
 	responses: {
-		201: jsonResponse(SecurityEventSchema, 'Event ingested'),
+		204: { description: 'Event ingested' },
 		401: errorResponse('Unauthorized'),
 	},
 })
 
-const app = createRouter()
+export const events = createRouter().openapi(ingestRoute, async (c) => {
+	await ingestEvent(c.req.valid('json'))
 
-export const events = app.openapi(ingestRoute, async (c) => {
-	const body = c.req.valid('json')
-
-	const event = await ingestEvent(body)
-
-	return c.json(event, 201)
+	return c.body(null, 204)
 })

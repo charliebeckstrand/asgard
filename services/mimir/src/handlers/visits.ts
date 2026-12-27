@@ -1,5 +1,6 @@
 import type { Queryable } from 'saga'
 import { DataError } from '../lib/errors.js'
+import { isRecord } from '../lib/is-record.js'
 import type { VisitScope, Visits } from '../lib/schemas.js'
 import { changeDocument, readDocument } from './documents.js'
 import { storedPlaces } from './places.js'
@@ -17,44 +18,32 @@ export const MAX_REGIONS = 1000
 function names(input: unknown): string[] {
 	if (!Array.isArray(input)) return []
 
-	const found = new Set<string>()
+	const trimmed = input.filter((entry) => typeof entry === 'string').map((entry) => entry.trim())
 
-	for (const entry of input) {
-		if (typeof entry !== 'string') continue
-
-		const trimmed = entry.trim()
-
-		if (trimmed !== '') found.add(trimmed)
-	}
-
-	return [...found].sort((a, b) => a.localeCompare(b))
+	return [...new Set(trimmed)].filter((name) => name !== '').sort((a, b) => a.localeCompare(b))
 }
 
 /** Reads a stored document as the two scopes. */
 function parseVisits(input: unknown): Visits {
-	if (typeof input !== 'object' || input === null) return { states: [], countries: [] }
+	const scopes = isRecord(input) ? input : {}
 
-	const { states, countries } = input as { states?: unknown; countries?: unknown }
-
-	return { states: names(states), countries: names(countries) }
+	return { states: names(scopes.states), countries: names(scopes.countries) }
 }
 
 /**
- * What a user with no visits document has already said: a region they recorded
- * a place in is a region they went to. Nothing is written until their first
- * change, which keeps these along with it.
+ * The visited regions a document holds. A user with no document has already
+ * said some: a region they recorded a place in is a region they went to.
+ * Nothing is written until their first change, which keeps these along with it.
  */
-async function seed(userId: string, q?: Queryable): Promise<Visits> {
+async function readVisits(userId: string, document: unknown, q?: Queryable): Promise<Visits> {
+	if (document !== undefined) return parseVisits(document)
+
 	const places = await storedPlaces(userId, q)
 
 	return parseVisits({
 		states: places.map((place) => place.state),
 		countries: places.map((place) => place.country),
 	})
-}
-
-async function readVisits(userId: string, document: unknown, q?: Queryable): Promise<Visits> {
-	return document === undefined ? seed(userId, q) : parseVisits(document)
 }
 
 /** Every visited region, each scope alphabetical. */

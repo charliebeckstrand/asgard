@@ -30,22 +30,18 @@ describe.skipIf(!dockerAvailable)('events (integration)', () => {
 	})
 
 	it('stores the event with the account its details name', async () => {
-		const event = await ingestEvent({
+		const event = {
 			ip: IP,
 			event_type: 'login_failed',
 			details: { email: 'a@example.com' },
 			service: 'bifrost',
-		})
+		}
 
-		expect(event).toMatchObject({
-			ip: IP,
-			event_type: 'login_failed',
-			details: { email: 'a@example.com' },
-			service: 'bifrost',
-			account: 'a@example.com',
-		})
+		await ingestEvent(event)
 
-		expect(await countEvents()).toBe(1)
+		expect(
+			await db.many(sql`SELECT ip, event_type, details, service, account FROM vdr_security_events`),
+		).toEqual([{ ...event, account: 'a@example.com' }])
 	})
 
 	it('evaluates the rules once the event is stored', async () => {

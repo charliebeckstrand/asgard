@@ -27,11 +27,8 @@ function emptyMode(): StoredNumbersMode {
 function stored(document: unknown): StoredNumbers {
 	const modes = isRecord(document) ? document : {}
 
-	const read = (mode: NumbersMode) => {
-		const parsed = StoredNumbersModeSchema.safeParse(modes[mode])
-
-		return parsed.success ? parsed.data : emptyMode()
-	}
+	const read = (mode: NumbersMode) =>
+		StoredNumbersModeSchema.safeParse(modes[mode]).data ?? emptyMode()
 
 	return { solo: read('solo'), vsCpu: read('vsCpu') }
 }
@@ -59,7 +56,7 @@ function stats(numbers: StoredNumbers): NumbersStats {
 
 /** The stats of each mode. */
 export async function readNumbersStats(userId: string): Promise<NumbersStats> {
-	return stats(stored(await readDocument(userId, 'numbers')))
+	return stats(await listNumbers(userId))
 }
 
 /** Every stored result of the user, for their export. */

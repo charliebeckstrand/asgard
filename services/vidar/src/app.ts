@@ -1,8 +1,9 @@
 import { createApp } from 'grid'
+import { bearerAuth } from 'hono/bearer-auth'
 import { except } from 'hono/combine'
 
+import { environment } from './lib/env.js'
 import { logger } from './lib/log.js'
-import { apiKeyAuth } from './middleware/api-key.js'
 import { bans } from './routes/bans.js'
 import { checkIp } from './routes/check-ip.js'
 import { events } from './routes/events.js'
@@ -20,7 +21,7 @@ export function createVidarApp() {
 		logger: logger(),
 	})
 
-	app.use(`${BASE_PATH}/*`, except(HEALTH_PATH, apiKeyAuth()))
+	app.use(`${BASE_PATH}/*`, except(HEALTH_PATH, bearerAuth({ token: environment().VIDAR_API_KEY })))
 
 	return app
 		.route(BASE_PATH, health)

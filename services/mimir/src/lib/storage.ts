@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { dirname } from 'node:path/posix'
 import {
 	CopyObjectCommand,
 	DeleteObjectCommand,
@@ -133,9 +134,6 @@ const UPLOADS = 'uploads/'
 /** An upload's key: `uploads/{userId}/{photoId}.{ext}`. */
 const UPLOAD_KEY = /^uploads\/([^/]+)\/([^/]+)\.([a-z0-9]+)$/
 
-/** A saved photo's key: `users/{userId}/{photoId}/original.{ext}`. */
-const SAVED_KEY = /^(users\/[^/]+\/[^/]+\/)original\.[a-z0-9]+$/
-
 /** Where a user's saved photos live in the bucket. */
 function userPrefix(userId: string): string {
 	return `${SAVED}${userId}/`
@@ -161,11 +159,9 @@ export function savedKey(key: string): string {
 	return upload ? `${SAVED}${upload[1]}/${upload[2]}/original.${upload[3]}` : key
 }
 
-/** The key of a saved photo's view, or `undefined` for a key with none. */
-export function viewKey(key: string): string | undefined {
-	const saved = SAVED_KEY.exec(key)
-
-	return saved ? `${saved[1]}view.webp` : undefined
+/** The key of the view beside a saved photo, whose key ends in `original.{ext}`. */
+export function viewKey(saved: string): string {
+	return `${dirname(saved)}/view.webp`
 }
 
 /** Whether a key is one of the user's own, saved or uploaded. */
@@ -210,7 +206,7 @@ export async function keepPhoto(key: string): Promise<boolean> {
 
 	const saved = savedKey(key)
 
-	const copy = (to: string | undefined) =>
+	const copy = (to: string) =>
 		client.send(
 			new CopyObjectCommand({ Bucket: name, CopySource: `${name}/${encodeURI(key)}`, Key: to }),
 		)
@@ -326,13 +322,7 @@ async function resizeView(saved: string): Promise<void> {
  * as does deleting with no bucket.
  */
 export function deletePhotos(keys: Iterable<string>): Promise<void> {
-	return deleteObjects(
-		[...keys].flatMap((key) => {
-			const view = viewKey(key)
-
-			return view ? [key, view] : [key]
-		}),
-	)
+	return deleteObjects([...keys].flatMap((key) => [key, viewKey(key)]))
 }
 
 /** Deletes objects of the bucket. Deleting one that isn't there succeeds, as does deleting with no bucket. */

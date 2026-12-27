@@ -6,6 +6,7 @@ import {
 	type Place,
 	type StoredPlace,
 	type StoredTrip,
+	type StoredVisit,
 	type Trip,
 	type TripDraft,
 	type TripStop,
@@ -13,6 +14,7 @@ import {
 import { readDocument } from './documents.js'
 import { MAX_PLACES, newestFirst, tooManyPlaces } from './places.js'
 import {
+	allVisits,
 	changeTravel,
 	findPlace,
 	findTrip,
@@ -23,6 +25,7 @@ import {
 	readPlace,
 	readTrip,
 	records,
+	replaceRecord,
 } from './travel.js'
 
 /**
@@ -43,15 +46,16 @@ function stopVisit(stop: TripStop) {
 	return 'placeId' in stop ? stop.visit : stop.place.visits[0]
 }
 
+/** The visits on the trip with this id. */
+function tripVisits(places: unknown[], id: string): StoredVisit[] {
+	return allVisits(places).filter((visit) => visit.tripId === id)
+}
+
 /** Every trip, newest `startsOn` first, leaving out any record that no longer reads as one. */
 export async function listTrips(userId: string): Promise<Trip[]> {
-	const trips: StoredTrip[] = []
-
-	for (const record of records(await readDocument(userId, 'trips'))) {
-		const trip = readTrip(record)
-
-		if (trip !== undefined) trips.push(trip)
-	}
+	const trips = records(await readDocument(userId, 'trips')).flatMap(
+		(record) => readTrip(record) ?? [],
+	)
 
 	trips.sort(
 		(a, b) => b.startsOn.localeCompare(a.startsOn) || b.createdAt.localeCompare(a.createdAt),
@@ -132,14 +136,7 @@ export async function createTrip(
 			places:
 				stops.length === 0
 					? undefined
-					: [
-							...added,
-							...places.map((record) => {
-								const place = readPlace(record)
-
-								return (place && changed.get(place.id)) ?? record
-							}),
-						],
+					: [...added, ...[...changed.values()].reduce(replaceRecord, places)],
 			trips: [trip, ...trips],
 		}
 	})
@@ -160,9 +157,7 @@ export async function updateTrip(userId: string, id: string, draft: TripDraft): 
 
 		if (held === undefined) throw noTrip()
 
-		const visits = places.flatMap((record) => readPlace(record)?.visits ?? [])
-
-		if (visits.some((visit) => visit.tripId === id && !onTrip(visit.visitedAt, draft))) {
+		if (tripVisits(places, id).some((visit) => !onTrip(visit.visitedAt, draft))) {
 			throw new DataError(
 				'trip-days-exclude-visits',
 				'The new days would leave out a visit of the trip',
@@ -176,10 +171,7 @@ export async function updateTrip(userId: string, id: string, draft: TripDraft): 
 			visitOrder: held.visitOrder,
 		}
 
-		return {
-			result: updated,
-			trips: trips.map((record) => (hasId(record, id) ? updated : record)),
-		}
+		return { result: updated, trips: replaceRecord(trips, updated) }
 	})
 
 	return presentTrip(trip)
@@ -197,22 +189,14 @@ export async function orderTrip(userId: string, id: string, visitIds: string[]):
 
 		if (held === undefined) throw noTrip()
 
-		const onIt = new Set(
-			places
-				.flatMap((record) => readPlace(record)?.visits ?? [])
-				.filter((visit) => visit.tripId === id)
-				.map((visit) => visit.id),
-		)
+		const onIt = new Set(tripVisits(places, id).map((visit) => visit.id))
 
 		const ordered: StoredTrip = {
 			...held,
 			visitOrder: [...new Set(visitIds)].filter((visitId) => onIt.has(visitId)),
 		}
 
-		return {
-			result: ordered,
-			trips: trips.map((record) => (hasId(record, id) ? ordered : record)),
-		}
+		return { result: ordered, trips: replaceRecord(trips, ordered) }
 	})
 
 	return presentTrip(trip)
