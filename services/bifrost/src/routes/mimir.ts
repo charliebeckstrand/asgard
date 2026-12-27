@@ -2,7 +2,6 @@ import { HTTPException } from 'grid'
 import { type Context, Hono } from 'hono'
 import { environment } from '../lib/env.js'
 import { logger } from '../lib/log.js'
-import type { Session } from '../lib/schemas.js'
 import { requireSession, type SessionEnv } from '../middleware/session.js'
 
 // Apps' data lives in Mimir, which stays off the internet. Bifrost checks the
@@ -13,22 +12,30 @@ import { requireSession, type SessionEnv } from '../middleware/session.js'
 export const unavailable = () => new HTTPException(503, { message: 'App data is unavailable' })
 
 // Only what a JSON API needs. Cookies stay here.
-const RESPONSE_HEADERS = ['content-type', 'cache-control']
+const RESPONSE_HEADERS = ['content-type', 'cache-control', 'retry-after']
 
-type MimirUser = Pick<Session['user'], 'id' | 'roles' | 'is_verified'>
+const READ_TIMEOUT_MS = 10_000
+
+// A save copies its new photos before it answers. It gets as long as Midgard's
+// proxy waits (Next's default), because a save cut off here still commits in
+// Mimir, and a user who tries again would store it twice.
+const WRITE_TIMEOUT_MS = 30_000
 
 /**
- * Sends a request to Mimir as `user`, or with no user. Answers 503 when Mimir
- * can't be reached, fails, or refuses the key. Bifrost sends no user only to a
- * route that needs none, so a 401 means the key is wrong.
+ * Sends a request to Mimir as the user of the session, with this request's id, so
+ * the logs of both services line up. Answers 503 when Mimir can't be reached,
+ * fails, or refuses the key. The user is always sent, so a 401 means the key is
+ * wrong.
  */
 export async function requestMimir(
-	user: MimirUser | null,
+	c: Context<SessionEnv>,
 	path: string,
-	init: { method: string; headers?: Record<string, string>; body?: ArrayBuffer } = {
-		method: 'GET',
-	},
+	init: { method: string; headers?: Record<string, string>; body?: ArrayBuffer },
 ): Promise<Response> {
+	const { user } = requireSession(c)
+
+	const requestId = c.get('requestId')
+
 	const { MIMIR_URL, MIMIR_API_KEY } = environment()
 
 	if (!MIMIR_URL || !MIMIR_API_KEY) throw unavailable()
@@ -41,25 +48,24 @@ export async function requestMimir(
 			headers: {
 				...init.headers,
 				authorization: `Bearer ${MIMIR_API_KEY}`,
-				...(user && {
-					'x-mimir-user': JSON.stringify({
-						id: user.id,
-						roles: user.roles,
-						is_verified: user.is_verified,
-					}),
+				'x-mimir-user': JSON.stringify({
+					id: user.id,
+					roles: user.roles,
+					is_verified: user.is_verified,
 				}),
+				'x-request-id': requestId,
 			},
 			body: init.body,
-			signal: AbortSignal.timeout(10_000),
+			signal: AbortSignal.timeout(init.method === 'GET' ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS),
 		})
 	} catch (err) {
-		logger().error({ err, path }, 'mimir unreachable')
+		logger().error({ err, path, requestId }, 'mimir unreachable')
 
 		throw unavailable()
 	}
 
 	if (res.status === 401 || res.status >= 500) {
-		logger().error({ status: res.status, path }, 'mimir failed')
+		logger().error({ status: res.status, path, requestId }, 'mimir failed')
 
 		throw unavailable()
 	}
@@ -69,15 +75,13 @@ export async function requestMimir(
 
 /** Forwards the request with the user of the session, or a 401 without one. */
 async function forward(c: Context<SessionEnv>): Promise<Response> {
-	const { user } = requireSession(c)
-
 	const { pathname, search } = new URL(c.req.url)
 
 	const method = c.req.method
 
 	const contentType = c.req.header('content-type')
 
-	const res = await requestMimir(user, `${pathname}${search}`, {
+	const res = await requestMimir(c, `${pathname}${search}`, {
 		method,
 		headers: contentType ? { 'content-type': contentType } : {},
 		body: method === 'GET' || method === 'HEAD' ? undefined : await c.req.arrayBuffer(),

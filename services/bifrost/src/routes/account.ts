@@ -1,6 +1,7 @@
 import { createRoute, z } from '@hono/zod-openapi'
 import { createRouter, errorResponse, HTTPException, jsonRequest, jsonResponse } from 'grid'
 import { getIpAddress } from 'grid/middleware'
+import type { Context } from 'hono'
 import { EmailSchema, TimestampSchema, UserSchema } from 'skuld'
 import {
 	AuthError,
@@ -28,7 +29,6 @@ import {
 	NameSchema,
 	PasskeySchema,
 	PasswordSchema,
-	type Session,
 } from '../lib/schemas.js'
 import {
 	authorizeAccountDeletion,
@@ -227,11 +227,11 @@ const deleteAccountRoute = createRoute({
 })
 
 /**
- * Sends `method` to Mimir's `/api/account` for `user`. Any answer but a success
- * is a 503, so a refused deletion never passes for a done one.
+ * Sends `method` to Mimir's `/api/account` for the user of the session. Any
+ * answer but a success is a 503, so a refused deletion never passes for a done one.
  */
-async function accountData(user: Session['user'], method: 'GET' | 'DELETE'): Promise<Response> {
-	const res = await requestMimir(user, '/api/account', { method })
+async function accountData(c: Context<SessionEnv>, method: 'GET' | 'DELETE'): Promise<Response> {
+	const res = await requestMimir(c, '/api/account', { method })
 
 	if (!res.ok) {
 		logger().error({ status: res.status, method }, 'mimir refused account data')
@@ -254,7 +254,7 @@ export const accountRoutes = createRouter<SessionEnv>()
 			oauthRepository.getIdentities(user.id),
 			mfaRepository.getFactors(user.id),
 			activityRepository.listActivity(user.id),
-			accountData(user, 'GET').then((res) => res.json() as Promise<object>),
+			accountData(c, 'GET').then((res) => res.json() as Promise<object>),
 		])
 
 		return c.json(
@@ -355,7 +355,7 @@ export const accountRoutes = createRouter<SessionEnv>()
 		// try again from this session.
 		await sessionRepository.deleteUserSessions(user.id, { except: current.id })
 
-		await accountData(user, 'DELETE')
+		await accountData(c, 'DELETE')
 
 		const deleted = await userRepository.deleteUser(user.id)
 

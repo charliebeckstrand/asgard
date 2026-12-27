@@ -1,6 +1,7 @@
-import { defineConfig } from 'tsup'
+import base from '../../tsup.config.js'
 
-export default defineConfig({
+export default {
+	...base,
 	entry: {
 		index: 'src/index.ts',
 		log: 'src/entry/log.ts',
@@ -9,10 +10,4 @@ export default defineConfig({
 		manifest: 'src/entry/manifest.ts',
 		'server-lifecycle': 'src/entry/server-lifecycle.ts',
 	},
-	format: ['esm'],
-	target: 'node26',
-	outDir: 'dist',
-	clean: true,
-	sourcemap: true,
-	splitting: false,
-})
+}

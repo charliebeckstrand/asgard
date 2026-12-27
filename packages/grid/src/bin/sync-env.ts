@@ -1,4 +1,3 @@
-#!/usr/bin/env tsx
 import { parseArgs } from 'node:util'
 import { syncEnv } from '../env/sync.js'
 
@@ -6,7 +5,6 @@ import { syncEnv } from '../env/sync.js'
 const { values, positionals } = parseArgs({
 	options: {
 		rotate: { type: 'boolean' },
-		services: { type: 'string' },
 	},
 	allowPositionals: true,
 })
@@ -17,7 +15,7 @@ if (positionals.length > 0 && !values.rotate) {
 
 const rotate = values.rotate ? (positionals.length > 0 ? positionals : true) : undefined
 
-const result = syncEnv({ rotate, services: values.services?.split(',') })
+const result = syncEnv({ rotate })
 
 for (const key of result.rotated) console.log(`rotated ${key}`)
 for (const key of result.generated) console.log(`generated ${key}`)

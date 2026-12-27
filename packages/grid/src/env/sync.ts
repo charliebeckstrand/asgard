@@ -9,11 +9,10 @@ import {
 } from './manifest.js'
 
 export interface SyncEnvOptions {
-	/** Restrict writes to this set of service names. */
-	services?: string[]
 	/**
 	 * `true` regenerates every secret. A `string[]` regenerates only secrets whose
-	 * variable name appears in the list (across all services).
+	 * variable name appears in the list (across all services), and refuses a name
+	 * that no manifest has as a secret.
 	 */
 	rotate?: true | string[]
 	/** Defaults to the workspace root inferred from the current working directory. */
@@ -133,6 +132,12 @@ export function syncEnv(options: SyncEnvOptions = {}): SyncEnvResult {
 
 	if (Array.isArray(options.rotate)) {
 		for (const varName of options.rotate) {
+			const isSecret = [...manifests.values()].some(
+				({ manifest }) => manifest.vars?.[varName]?.type === 'secret',
+			)
+
+			if (!isSecret) throw new Error(`No manifest has a secret named ${varName}`)
+
 			for (const cacheKey of Object.keys(secrets)) {
 				if (cacheKey.endsWith(`:${varName}`)) {
 					delete secrets[cacheKey]
@@ -161,13 +166,9 @@ export function syncEnv(options: SyncEnvOptions = {}): SyncEnvResult {
 		}
 	}
 
-	const filter = options.services ? new Set(options.services) : null
-
 	const written: string[] = []
 
 	for (const [serviceName, { manifest, dir }] of manifests) {
-		if (filter && !filter.has(serviceName)) continue
-
 		const vars = resolveVars(serviceName, manifest, manifests, secrets)
 
 		const content = Object.entries(vars)
