@@ -5,7 +5,8 @@ export type { StartedPostgreSqlContainer }
 
 /**
  * Whether Docker answers, checked once per test file. Integration suites skip
- * without it, as in cloud sessions:
+ * without it, as in cloud sessions. In CI it is always true, so a missing or slow
+ * Docker fails the suites rather than skipping them:
  *
  * @example
  * ```ts
@@ -13,6 +14,8 @@ export type { StartedPostgreSqlContainer }
  * ```
  */
 export const dockerAvailable = (() => {
+	if (process.env.CI) return true
+
 	try {
 		execFileSync('docker', ['info'], { stdio: 'ignore', timeout: 5_000 })
 

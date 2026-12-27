@@ -43,7 +43,7 @@ Renovate's minor and patch updates of development tools and Node (`renovate.json
 
 - The SessionStart hook installs the Node in `.nvmrc` and the pinned pnpm. It runs only when the session's project directory is the repo; otherwise the container's older Node stays, and pnpm warns about the engine.
 - When turbo fails with "Exec format error" spawning tasks, run each task with `pnpm -r run <task>` (build first), or the per-package loop above.
-- There is no Docker, so `*.integration.test.ts` skip. A skip is not a pass: CI runs them.
+- There is no Docker, so `*.integration.test.ts` skip. A skip is not a pass: CI runs them, and there they fail rather than skip when Docker doesn't answer.
 - For a real Postgres without Docker, `npm i @embedded-postgres/linux-x64` in a scratch directory gives PG 18 binaries. Run `initdb` and `pg_ctl` as `nobody` (root is refused).
 - auth.ivoryimage.dev and docs.digitalocean.com are blocked. For App Platform spec values, read `apps.gen.go` in the digitalocean/godo repo.
 - pnpm refuses packages published less than a day ago. When a fresh release fails to install, pin the one before it.
