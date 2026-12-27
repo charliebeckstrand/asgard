@@ -1,7 +1,6 @@
 import { type Queryable, sql } from 'saga'
 import { type BanSource, toList } from 'skuld'
 import { db } from '../lib/db.js'
-import type { CheckIpResponse } from '../lib/schemas.js'
 
 export interface BanRow {
 	id: string
@@ -13,25 +12,13 @@ export interface BanRow {
 	created_at: string
 }
 
-export async function isIpBanned(ip: string): Promise<CheckIpResponse> {
-	const row = await db.first<Pick<BanRow, 'reason' | 'expires_at'>>(
-		sql`
-			SELECT reason, expires_at
-			FROM vdr_bans
-		 	WHERE ip = ${ip}
-			AND (expires_at IS NULL OR expires_at > now())
-		`,
+/** A ban counts until it expires. One with no expiry is permanent. */
+const inForce = sql`(expires_at IS NULL OR expires_at > now())`
+
+export async function isIpBanned(ip: string): Promise<boolean> {
+	return db.val<boolean>(
+		sql`SELECT EXISTS (SELECT 1 FROM vdr_bans WHERE ip = ${ip} AND ${inForce})`,
 	)
-
-	if (!row) {
-		return { banned: false }
-	}
-
-	return {
-		banned: true,
-		reason: row.reason,
-		expires_at: row.expires_at ?? undefined,
-	}
 }
 
 /**
@@ -64,8 +51,7 @@ export async function banForAtLeast(
 export async function removeBan(ip: string): Promise<boolean> {
 	const count = await db.exec(sql`
 		DELETE FROM vdr_bans
-		WHERE ip = ${ip}
-		AND (expires_at IS NULL OR expires_at > now())
+		WHERE ip = ${ip} AND ${inForce}
 	`)
 
 	return count > 0
@@ -75,7 +61,7 @@ export async function listActiveBans(): Promise<{ data: BanRow[]; total: number 
 	const rows = await db.many<BanRow>(
 		sql`
 			SELECT * FROM vdr_bans
-		 	WHERE expires_at IS NULL OR expires_at > now()
+		 	WHERE ${inForce}
 		 	ORDER BY created_at DESC
 		`,
 	)
@@ -84,8 +70,5 @@ export async function listActiveBans(): Promise<{ data: BanRow[]; total: number 
 }
 
 export async function cleanExpiredBans(): Promise<number> {
-	return db.exec(sql`
-		DELETE FROM vdr_bans
-		WHERE expires_at IS NOT NULL AND expires_at <= now()
-	`)
+	return db.exec(sql`DELETE FROM vdr_bans WHERE NOT ${inForce}`)
 }

@@ -40,24 +40,17 @@ describe.skipIf(!dockerAvailable)('threats (integration)', () => {
 	})
 
 	it('stores a threat as open', async () => {
-		const threat = await createThreat(db, {
+		const threat = {
 			threat_type: 'brute_force',
-			severity: 'medium',
+			severity: 'medium' as const,
 			ip: IP,
 			details: { rule_id: 'brute_force', count: 10 },
 			action_taken: 'Banned for 1h',
-		})
+		}
 
-		expect(threat).toMatchObject({
-			threat_type: 'brute_force',
-			severity: 'medium',
-			ip: IP,
-			details: { rule_id: 'brute_force', count: 10 },
-			action_taken: 'Banned for 1h',
-			resolved: false,
-		})
+		await createThreat(db, threat)
 
-		expect((await listThreats()).data.map((row) => row.id)).toEqual([threat.id])
+		expect((await listThreats()).data).toMatchObject([{ ...threat, resolved: false }])
 	})
 
 	it('lists the newest threats first', async () => {

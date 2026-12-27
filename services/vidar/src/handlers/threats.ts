@@ -21,16 +21,13 @@ export async function createThreat(
 		severity: RuleSeverity
 		ip: string
 		details: Record<string, unknown>
-		action_taken?: string
+		action_taken: string
 	},
-): Promise<ThreatRow> {
-	return q.one<ThreatRow>(
-		sql`
-			INSERT INTO vdr_threats (threat_type, severity, ip, details, action_taken)
-			VALUES (${threat.threat_type}, ${threat.severity}, ${threat.ip}, ${sql.json(threat.details)}, ${threat.action_taken ?? null})
-			RETURNING *
-		`,
-	)
+): Promise<void> {
+	await q.exec(sql`
+		INSERT INTO vdr_threats (threat_type, severity, ip, details, action_taken)
+		VALUES (${threat.threat_type}, ${threat.severity}, ${threat.ip}, ${sql.json(threat.details)}, ${threat.action_taken})
+	`)
 }
 
 /** The newest threats, optionally only resolved or only open ones. */
