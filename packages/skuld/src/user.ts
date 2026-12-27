@@ -1,6 +1,11 @@
 import { z } from '@hono/zod-openapi'
-import { RoleSchema } from './enums.js'
 import { EmailSchema, IdSchema, TimestampSchema } from './primitives.js'
+
+const RoleSchema = z.enum(['user', 'admin']).openapi({
+	description: '`user` can change data in the apps; `admin` can manage other users',
+})
+
+export type Role = z.infer<typeof RoleSchema>
 
 export const UserSchema = z
 	.object({
@@ -9,7 +14,7 @@ export const UserSchema = z
 		name: z
 			.string()
 			.nullable()
-			.openapi({ description: 'The name the user gave at sign-up, or null when none' }),
+			.openapi({ description: 'The name the user gave, or null when none' }),
 		is_active: z.boolean(),
 		is_verified: z.boolean(),
 		roles: z

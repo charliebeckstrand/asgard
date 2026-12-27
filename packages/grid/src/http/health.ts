@@ -1,7 +1,14 @@
 import { createRoute, z } from '@hono/zod-openapi'
-import { ConnectionStatusSchema, HealthStatusSchema } from 'skuld'
 import { createRouter } from './create-app.js'
 import { jsonResponse } from './responses.js'
+
+const HealthStatusSchema = z
+	.enum(['healthy', 'degraded', 'unhealthy'])
+	.openapi({ description: 'Service health status' })
+
+const ConnectionStatusSchema = z
+	.enum(['up', 'down', 'unknown'])
+	.openapi({ description: 'Connection status' })
 
 const ServiceStatusSchema = z.object({
 	status: ConnectionStatusSchema,

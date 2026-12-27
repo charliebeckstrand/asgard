@@ -1,7 +1,7 @@
 {
 	"name": "skuld",
 	"version": "0.1.0",
-	"description": "Shared Zod schemas — reusable primitives, composites, and enums for validation and OpenAPI",
+	"description": "The Zod schemas more than one package or service uses",
 	"type": "module",
 	"main": "./dist/index.js",
 	"types": "./src/index.ts",

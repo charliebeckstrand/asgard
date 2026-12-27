@@ -1,6 +1,7 @@
 import { type Queryable, sql } from 'saga'
-import { type BanSource, type CheckIpResponse, toList } from 'skuld'
+import { type BanSource, toList } from 'skuld'
 import { db } from '../lib/db.js'
+import type { CheckIpResponse } from '../lib/schemas.js'
 
 export interface BanRow {
 	id: string
