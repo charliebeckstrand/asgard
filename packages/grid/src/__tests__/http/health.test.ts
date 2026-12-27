@@ -43,7 +43,7 @@ describe('createHealthRoute', () => {
 
 	describe('with services probes', () => {
 		type HealthWithServices = HealthResponse & {
-			services: Record<string, { status: 'up' | 'down' | 'unknown'; latency: number }>
+			services: Record<string, { status: 'up' | 'down'; latency: number }>
 		}
 
 		it('returns 200 healthy when all probes are up', async () => {

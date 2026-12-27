@@ -820,8 +820,7 @@
 									"type": "string",
 									"enum": [
 										"up",
-										"down",
-										"unknown"
+										"down"
 									],
 									"description": "Connection status"
 								},
