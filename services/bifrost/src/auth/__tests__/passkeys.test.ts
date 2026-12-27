@@ -28,9 +28,8 @@ import * as repositories from '../../lib/repositories.js'
 import {
 	authenticatePasskey,
 	CHALLENGE_TTL_SECONDS,
+	createAuthenticationOptions,
 	createRegistrationOptions,
-	createSecondFactorOptions,
-	createSignInOptions,
 	deletePasskey,
 	getPasskeys,
 	registerPasskey,
@@ -177,11 +176,11 @@ describe('registerPasskey', () => {
 	})
 })
 
-describe('createSignInOptions', () => {
-	it('stores a challenge with no user', async () => {
+describe('createAuthenticationOptions', () => {
+	it('offers every passkey without a user, and stores a challenge', async () => {
 		webauthn.generateAuthenticationOptions.mockResolvedValue({ challenge: 'sign-in-challenge' })
 
-		await createSignInOptions()
+		await createAuthenticationOptions()
 
 		expect(webauthn.generateAuthenticationOptions).toHaveBeenCalledWith({
 			rpID: 'ivoryimage.dev',
@@ -194,13 +193,11 @@ describe('createSignInOptions', () => {
 			expect.any(Date),
 		)
 	})
-})
 
-describe('createSecondFactorOptions', () => {
 	it("names the user's passkeys and stores a challenge with no user", async () => {
 		webauthn.generateAuthenticationOptions.mockResolvedValue({ challenge: 'second-step' })
 
-		await createSecondFactorOptions(USER_ID)
+		await createAuthenticationOptions(USER_ID)
 
 		expect(passkeyRepository.getPasskeys).toHaveBeenCalledWith(USER_ID)
 

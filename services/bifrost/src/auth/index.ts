@@ -1,5 +1,5 @@
 export type { OAuthProvider } from '../lib/oauth-repository.js'
-export { getActivity, recordActivity } from './activity.js'
+export { turnstileSiteKey } from '../lib/turnstile.js'
 export {
 	addPassword,
 	changePassword,
@@ -13,7 +13,6 @@ export {
 	KNOWN_DEVICE_TTL_SECONDS,
 	registerUser,
 	rememberDevice,
-	turnstileSiteKey,
 } from './credentials.js'
 export {
 	confirmEmailChange,
@@ -33,14 +32,15 @@ export {
 	confirmTotp,
 	deleteTotp,
 	generateRecoveryCodes,
+	hasSecondFactor,
 	type SecondFactorProof,
-	secondFactorMethods,
 	startTotpSetup,
 	verifySession,
 } from './mfa.js'
 export {
 	completeOAuth,
 	enabledProviders,
+	OAUTH_STATE_TTL_SECONDS,
 	OAuthFailure,
 	safeReturnTo,
 	startOAuth,
@@ -48,9 +48,8 @@ export {
 } from './oauth.js'
 export {
 	authenticatePasskey,
+	createAuthenticationOptions,
 	createRegistrationOptions,
-	createSecondFactorOptions,
-	createSignInOptions,
 	deletePasskey,
 	getPasskeys,
 	registerPasskey,

@@ -15,9 +15,9 @@ export {
 
 // Security — threats and IP bans
 export {
+	type Ban,
 	type BanList,
 	BanListSchema,
-	type BanSource,
 	ResolveThreatSchema,
 	type RuleSeverity,
 	type Threat,

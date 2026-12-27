@@ -1,3 +1,4 @@
+import { networkAddress } from 'grid/middleware'
 import { type Db, type Queryable, sql } from 'saga'
 import type { User } from 'skuld'
 import { isEmailFree } from './free-email.js'
@@ -13,10 +14,6 @@ export interface CredentialsRow {
 }
 
 const userColumns = sql`id, email, name, is_active, is_verified, roles, created_at, updated_at`
-
-/** An address's network: itself for IPv4, its /64 for IPv6. */
-const network = (ip: string) =>
-	sql`network(set_masklen(${ip}::inet, CASE family(${ip}::inet) WHEN 6 THEN 64 ELSE 32 END))`
 
 /** The browser that changes a password: its session, and its known-browser id if it has one. */
 interface CurrentBrowser {
@@ -211,6 +208,8 @@ export function createUserRepository(db: Db) {
 		 * last day. Returns false, and counts nothing, when it has.
 		 */
 		async countSignUp(ip: string, limit: number) {
+			const network = networkAddress(ip)
+
 			return db.tx(async (tx) => {
 				// Lets other sign-ups wait, so two can't both take the last one.
 				await tx.exec(sql`LOCK TABLE sign_ups IN EXCLUSIVE MODE`)
@@ -219,13 +218,13 @@ export function createUserRepository(db: Db) {
 					sql`
 						SELECT count(*)::int AS count
 						FROM sign_ups
-						WHERE network = ${network(ip)} AND created_at > now() - interval '1 day'
+						WHERE network = ${network} AND created_at > now() - interval '1 day'
 					`,
 				)
 
 				if (count >= limit) return false
 
-				await tx.exec(sql`INSERT INTO sign_ups (network) VALUES (${network(ip)})`)
+				await tx.exec(sql`INSERT INTO sign_ups (network) VALUES (${network})`)
 
 				return true
 			})

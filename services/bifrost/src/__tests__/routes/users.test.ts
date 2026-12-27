@@ -12,7 +12,7 @@ vi.mock('../../lib/db.js', () => import('../db-mock.js'))
 
 import { createBifrostApp } from '../../app.js'
 import * as auth from '../../auth/index.js'
-import { sessionRepository, userRepository } from '../../lib/repositories.js'
+import { activityRepository, sessionRepository, userRepository } from '../../lib/repositories.js'
 import type { Activity } from '../../lib/schemas.js'
 import { ADMIN_ID, makeSession, makeUser, ORIGIN, USER_ID } from '../fixtures.js'
 
@@ -22,9 +22,9 @@ const mockFindSession = vi.mocked(auth.findSession)
 
 const mockDeleteUserSessions = vi.mocked(sessionRepository.deleteUserSessions)
 
-const mockRecordActivity = vi.mocked(auth.recordActivity)
+const mockRecordActivity = vi.mocked(activityRepository.record)
 
-const mockGetActivity = vi.mocked(auth.getActivity)
+const mockListActivity = vi.mocked(activityRepository.listActivity)
 
 const app = createBifrostApp()
 
@@ -131,7 +131,7 @@ describe('Users routes', () => {
 				created_at: '2026-09-27T00:00:00.000Z',
 			}
 
-			mockGetActivity.mockResolvedValueOnce([entry])
+			mockListActivity.mockResolvedValueOnce([entry])
 
 			const res = await app.request(`/api/users/${USER_ID}/activity`, { headers })
 
@@ -139,15 +139,13 @@ describe('Users routes', () => {
 
 			expect(await res.json()).toEqual({ data: [entry], total: 1 })
 
-			expect(mockGetActivity).toHaveBeenCalledWith(USER_ID)
+			expect(mockListActivity).toHaveBeenCalledWith(USER_ID, 50)
 		})
 	})
 
 	describe('PATCH /api/users/:id', () => {
 		it('deactivates a user and signs them out everywhere', async () => {
 			const updated = { ...sampleUser, is_active: false }
-
-			mockUserRepository.getUserById.mockResolvedValueOnce(sampleUser)
 
 			mockUserRepository.setUserActive.mockResolvedValueOnce(updated)
 
@@ -167,8 +165,6 @@ describe('Users routes', () => {
 		})
 
 		it('reactivates a user without touching sessions', async () => {
-			mockUserRepository.getUserById.mockResolvedValueOnce({ ...sampleUser, is_active: false })
-
 			mockUserRepository.setUserActive.mockResolvedValueOnce(sampleUser)
 
 			const res = await setActive(USER_ID, true)
@@ -183,6 +179,8 @@ describe('Users routes', () => {
 		})
 
 		it('refuses to change another admin', async () => {
+			mockUserRepository.setUserActive.mockResolvedValueOnce(null)
+
 			mockUserRepository.getUserById.mockResolvedValueOnce({
 				...sampleAdmin,
 				id: USER_ID,
@@ -194,10 +192,14 @@ describe('Users routes', () => {
 
 			expect(await res.json()).toMatchObject({ code: 'admin_account' })
 
-			expect(mockUserRepository.setUserActive).not.toHaveBeenCalled()
+			expect(mockDeleteUserSessions).not.toHaveBeenCalled()
+
+			expect(mockRecordActivity).not.toHaveBeenCalled()
 		})
 
 		it('refuses to change the signed-in admin', async () => {
+			mockUserRepository.setUserActive.mockResolvedValueOnce(null)
+
 			mockUserRepository.getUserById.mockResolvedValueOnce(sampleAdmin)
 
 			const res = await setActive(ADMIN_ID, false)
@@ -206,10 +208,14 @@ describe('Users routes', () => {
 
 			expect(await res.json()).toMatchObject({ code: 'admin_account' })
 
-			expect(mockUserRepository.setUserActive).not.toHaveBeenCalled()
+			expect(mockDeleteUserSessions).not.toHaveBeenCalled()
+
+			expect(mockRecordActivity).not.toHaveBeenCalled()
 		})
 
 		it('returns 404 when the user is missing', async () => {
+			mockUserRepository.setUserActive.mockResolvedValueOnce(null)
+
 			mockUserRepository.getUserById.mockResolvedValueOnce(null)
 
 			const res = await setActive(USER_ID, false)

@@ -8,7 +8,7 @@ type HealthResponse = {
 
 describe('createHealthRoute', () => {
 	it('returns 200 with healthy status', async () => {
-		const app = createHealthRoute({ services: { database: async () => ({ up: true }) } })
+		const app = createHealthRoute({ database: async () => true })
 
 		const res = await app.request('/health')
 
@@ -32,7 +32,7 @@ describe('createHealthRoute', () => {
 
 		const { createHealthRoute } = await import('../../http/health.js')
 
-		const res = await createHealthRoute({ services: {} }).request('/health')
+		const res = await createHealthRoute({}).request('/health')
 
 		const body = (await res.json()) as HealthResponse
 
@@ -43,15 +43,13 @@ describe('createHealthRoute', () => {
 
 	describe('with services probes', () => {
 		type HealthWithServices = HealthResponse & {
-			services: Record<string, { status: 'up' | 'down' | 'unknown'; latency: number }>
+			services: Record<string, { status: 'up' | 'down'; latency: number }>
 		}
 
 		it('returns 200 healthy when all probes are up', async () => {
 			const app = createHealthRoute({
-				services: {
-					database: async () => ({ up: true }),
-					cache: async () => ({ up: true }),
-				},
+				database: async () => true,
+				cache: async () => true,
 			})
 
 			const res = await app.request('/health')
@@ -69,10 +67,8 @@ describe('createHealthRoute', () => {
 
 		it('returns 200 degraded when some probes are down', async () => {
 			const app = createHealthRoute({
-				services: {
-					database: async () => ({ up: true }),
-					cache: async () => ({ up: false }),
-				},
+				database: async () => true,
+				cache: async () => false,
 			})
 
 			const res = await app.request('/health')
@@ -86,9 +82,7 @@ describe('createHealthRoute', () => {
 
 		it('returns 503 unhealthy when all probes are down', async () => {
 			const app = createHealthRoute({
-				services: {
-					database: async () => ({ up: false }),
-				},
+				database: async () => false,
 			})
 
 			const res = await app.request('/health')
@@ -102,10 +96,8 @@ describe('createHealthRoute', () => {
 
 		it('treats a thrown probe as down', async () => {
 			const app = createHealthRoute({
-				services: {
-					database: async () => {
-						throw new Error('connection refused')
-					},
+				database: async () => {
+					throw new Error('connection refused')
 				},
 			})
 

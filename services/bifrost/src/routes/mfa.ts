@@ -4,7 +4,7 @@ import {
 	confirmTotp,
 	deleteTotp,
 	generateRecoveryCodes,
-	secondFactorMethods,
+	hasSecondFactor,
 	startTotpSetup,
 } from '../auth/index.js'
 import { recordChange } from '../lib/activity.js'
@@ -159,7 +159,7 @@ mfaRoutes.openapi(getFactorsRoute, async (c) => {
 
 	const factors = await mfaRepository.getFactors(user.id)
 
-	return c.json({ enabled: secondFactorMethods(factors).length > 0, ...factors }, 200)
+	return c.json({ enabled: hasSecondFactor(factors), ...factors }, 200)
 })
 
 mfaRoutes.openapi(totpSetupRoute, async (c) => {

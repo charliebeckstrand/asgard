@@ -16,6 +16,7 @@ vi.mock('vidar/client')
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server'
 import { reportEvent } from 'vidar/client'
 import { makeFactors, makeSession, makeUser, USER_ID } from '../../__tests__/fixtures.js'
+import type { Factors } from '../../lib/mfa-repository.js'
 import * as repositories from '../../lib/repositories.js'
 import {
 	checkMfaKey,
@@ -23,9 +24,9 @@ import {
 	deleteTotp,
 	FAILED_STEP_WAIT_SECONDS,
 	generateRecoveryCodes,
+	hasSecondFactor,
 	MAX_FAILED_STEPS,
 	RECOVERY_CODE_COUNT,
-	secondFactorMethods,
 	startTotpSetup,
 	verifySession,
 } from '../mfa.js'
@@ -59,7 +60,6 @@ beforeEach(() => {
 
 	mfaRepository.getTotp.mockResolvedValue({
 		secret: encryptSecret(secret, KEY),
-		last_step: 0,
 		confirmed: true,
 	})
 
@@ -80,23 +80,15 @@ beforeEach(() => {
 	sessionRepository.countTry.mockResolvedValue(1)
 })
 
-describe('secondFactorMethods', () => {
-	it.each([
-		[{ email: false, passkeys: 0, totp: false, recovery_codes: 0 }, []],
-		[{ email: false, passkeys: 0, totp: false, recovery_codes: 4 }, []],
-		[{ email: true, passkeys: 0, totp: false, recovery_codes: 0 }, ['email']],
-		[
-			{ email: true, passkeys: 1, totp: false, recovery_codes: 2 },
-			['email', 'passkey', 'recovery_code'],
-		],
-		[{ email: false, passkeys: 2, totp: false, recovery_codes: 0 }, ['passkey']],
-		[{ email: false, passkeys: 0, totp: true, recovery_codes: 1 }, ['totp', 'recovery_code']],
-		[
-			{ email: false, passkeys: 1, totp: true, recovery_codes: 3 },
-			['passkey', 'totp', 'recovery_code'],
-		],
-	])('offers %o as %o', (factors, methods) => {
-		expect(secondFactorMethods(factors)).toEqual(methods)
+describe('hasSecondFactor', () => {
+	it.each<[Partial<Factors>, boolean]>([
+		[{}, false],
+		[{ recovery_codes: 4 }, false],
+		[{ email: true }, true],
+		[{ passkeys: 2 }, true],
+		[{ totp: true }, true],
+	])('reads %o as %s', (factors, expected) => {
+		expect(hasSecondFactor(makeFactors(factors))).toBe(expected)
 	})
 })
 
@@ -214,7 +206,6 @@ describe('verifySession', () => {
 	it('refuses an authenticator code when the app is not confirmed', async () => {
 		mfaRepository.getTotp.mockResolvedValueOnce({
 			secret: encryptSecret(secret, KEY),
-			last_step: 0,
 			confirmed: false,
 		})
 
@@ -333,7 +324,6 @@ describe('confirmTotp', () => {
 	beforeEach(() => {
 		mfaRepository.getTotp.mockResolvedValue({
 			secret: encryptSecret(secret, KEY),
-			last_step: 0,
 			confirmed: false,
 		})
 	})
@@ -355,7 +345,6 @@ describe('confirmTotp', () => {
 	it('reports nothing to confirm when the app is already on', async () => {
 		mfaRepository.getTotp.mockResolvedValueOnce({
 			secret: encryptSecret(secret, KEY),
-			last_step: 0,
 			confirmed: true,
 		})
 

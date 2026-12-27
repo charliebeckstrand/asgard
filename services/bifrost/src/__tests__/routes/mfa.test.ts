@@ -13,7 +13,7 @@ vi.mock('../../lib/db.js', () => import('../db-mock.js'))
 import { createBifrostApp } from '../../app.js'
 import { AuthError } from '../../auth/errors.js'
 import * as auth from '../../auth/index.js'
-import { mfaRepository, sessionRepository } from '../../lib/repositories.js'
+import { activityRepository, mfaRepository, sessionRepository } from '../../lib/repositories.js'
 import { makeFactors, makeSession, ORIGIN, USER_ID } from '../fixtures.js'
 
 const mockFindSession = vi.mocked(auth.findSession)
@@ -34,7 +34,7 @@ const mockPassSecondStep = vi.mocked(sessionRepository.passSecondStep)
 
 const mockSendSecurityNotice = vi.mocked(auth.sendSecurityNotice)
 
-const mockRecordActivity = vi.mocked(auth.recordActivity)
+const mockRecordActivity = vi.mocked(activityRepository.record)
 
 const session = makeSession({ created_at: new Date().toISOString(), two_step: true })
 

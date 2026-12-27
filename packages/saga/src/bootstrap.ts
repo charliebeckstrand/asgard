@@ -7,10 +7,6 @@ export interface DatabaseSpec {
 	password: string
 }
 
-export interface BootstrapOptions {
-	connectTimeoutSeconds?: number
-}
-
 export interface BootstrapResult {
 	createdRoles: string[]
 	createdDatabases: string[]
@@ -71,9 +67,9 @@ async function ensureDatabase(client: Client, spec: DatabaseSpec): Promise<boole
 export async function bootstrapDatabases(
 	adminUrl: string,
 	specs: DatabaseSpec[],
-	options: BootstrapOptions = {},
+	connectTimeoutSeconds = 30,
 ): Promise<BootstrapResult> {
-	const client = await connectWithRetry(adminUrl, options.connectTimeoutSeconds ?? 30)
+	const client = await connectWithRetry(adminUrl, connectTimeoutSeconds)
 
 	const createdRoles: string[] = []
 	const createdDatabases: string[] = []

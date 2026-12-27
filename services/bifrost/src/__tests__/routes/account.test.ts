@@ -45,7 +45,7 @@ const mockStartEmailChange = vi.mocked(auth.startEmailChange)
 
 const mockConfirmEmailChange = vi.mocked(auth.confirmEmailChange)
 
-const mockRecordActivity = vi.mocked(auth.recordActivity)
+const mockRecordActivity = vi.mocked(activityRepository.record)
 
 const mockDeleteUser = vi.mocked(userRepository.deleteUser)
 

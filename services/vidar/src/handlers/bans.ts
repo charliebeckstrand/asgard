@@ -1,20 +1,10 @@
 import { type Queryable, sql } from 'saga'
-import { type BanSource, toList } from 'skuld'
+import { type Ban, type BanList, toList } from 'skuld'
 import { db } from '../lib/db.js'
 import type { CheckIpResponse } from '../lib/schemas.js'
 
-export interface BanRow {
-	id: string
-	ip: string
-	reason: string
-	rule_id: string | null
-	created_by: BanSource
-	expires_at: string | null
-	created_at: string
-}
-
 export async function isIpBanned(ip: string): Promise<CheckIpResponse> {
-	const row = await db.first<Pick<BanRow, 'reason' | 'expires_at'>>(
+	const row = await db.first<Pick<Ban, 'reason' | 'expires_at'>>(
 		sql`
 			SELECT reason, expires_at
 			FROM vdr_bans
@@ -71,8 +61,8 @@ export async function removeBan(ip: string): Promise<boolean> {
 	return count > 0
 }
 
-export async function listActiveBans(): Promise<{ data: BanRow[]; total: number }> {
-	const rows = await db.many<BanRow>(
+export async function listActiveBans(): Promise<BanList> {
+	const rows = await db.many<Ban>(
 		sql`
 			SELECT * FROM vdr_bans
 		 	WHERE expires_at IS NULL OR expires_at > now()

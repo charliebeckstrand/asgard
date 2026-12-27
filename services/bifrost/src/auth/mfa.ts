@@ -1,4 +1,4 @@
-import { hash, randomInt } from 'node:crypto'
+import { randomInt } from 'node:crypto'
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server'
 import type { User } from 'skuld'
 import { environment } from '../lib/env.js'
@@ -26,27 +26,15 @@ export const FAILED_STEP_WAIT_SECONDS = 15 * 60
 
 export const RECOVERY_CODE_COUNT = 10
 
-export type SecondFactorMethod = 'email' | 'passkey' | 'totp' | 'recovery_code'
-
 export type SecondFactorProof =
 	| { email_code: string }
 	| { passkey: AuthenticationResponseJSON }
 	| { totp: string }
 	| { recovery_code: string }
 
-/** The methods that can finish a sign-in, or none when two-step sign-in is off. */
-export function secondFactorMethods(factors: Factors): SecondFactorMethod[] {
-	const methods: SecondFactorMethod[] = []
-
-	if (factors.email) methods.push('email')
-
-	if (factors.passkeys > 0) methods.push('passkey')
-
-	if (factors.totp) methods.push('totp')
-
-	if (methods.length > 0 && factors.recovery_codes > 0) methods.push('recovery_code')
-
-	return methods
+/** Whether the user has a second factor. Recovery codes only stand in for one. */
+export function hasSecondFactor({ email, passkeys, totp }: Factors): boolean {
+	return email || passkeys > 0 || totp
 }
 
 /**
@@ -63,7 +51,7 @@ export async function verifySession(
 ): Promise<void> {
 	const userId = session.user.id
 
-	if (secondFactorMethods(await mfaRepository.getFactors(userId)).length === 0) {
+	if (!hasSecondFactor(await mfaRepository.getFactors(userId))) {
 		throw new AuthError('no_second_factor', 'Add a passkey or an authenticator app first')
 	}
 
@@ -187,7 +175,7 @@ export async function deleteTotp(userId: string): Promise<void> {
 const RECOVERY_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'
 
 function hashRecoveryCode(code: string): string {
-	return hash('sha256', code.toLowerCase().replace(/[^a-z0-9]/g, ''))
+	return hashToken(code.toLowerCase().replace(/[^a-z0-9]/g, ''))
 }
 
 /**
@@ -197,7 +185,7 @@ function hashRecoveryCode(code: string): string {
  * Codes made before 2026-12-10 have ten characters and still work.
  */
 export async function generateRecoveryCodes(userId: string): Promise<string[]> {
-	if (secondFactorMethods(await mfaRepository.getFactors(userId)).length === 0) {
+	if (!hasSecondFactor(await mfaRepository.getFactors(userId))) {
 		throw new AuthError('no_second_factor', 'Add a passkey or an authenticator app first')
 	}
 

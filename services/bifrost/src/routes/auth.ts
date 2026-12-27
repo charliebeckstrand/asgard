@@ -9,9 +9,7 @@ import {
 	authenticateUser,
 	checkTurnstile,
 	confirmSession,
-	createSecondFactorOptions,
-	createSignInOptions,
-	getActivity,
+	createAuthenticationOptions,
 	registerUser,
 	requestPasswordReset,
 	resetPassword,
@@ -24,7 +22,7 @@ import {
 	verifyEmail,
 	verifySession,
 } from '../auth/index.js'
-import { record } from '../lib/activity.js'
+import { getRecentActivity, record } from '../lib/activity.js'
 import { requireAppOrigin } from '../lib/app-origin.js'
 import { logger } from '../lib/log.js'
 import { sessionRepository } from '../lib/repositories.js'
@@ -373,7 +371,7 @@ export const authRoutes = createRouter<SessionEnv>()
 		return c.json(await signIn(c, userId, 'password'), 200)
 	})
 	.openapi(signInOptionsRoute, async (c) => {
-		return c.json(await createSignInOptions(), 200)
+		return c.json(await createAuthenticationOptions(), 200)
 	})
 	.openapi(passkeyLoginRoute, async (c) => {
 		const credential = c.req.valid('json') as AuthenticationResponseJSON
@@ -401,25 +399,21 @@ export const authRoutes = createRouter<SessionEnv>()
 	.openapi(activityRoute, async (c) => {
 		const current = requireSession(c)
 
-		return c.json(toList(await getActivity(current.user.id)), 200)
+		return c.json(toList(await getRecentActivity(current.user.id)), 200)
 	})
 	.openapi(deleteOtherSessionsRoute, async (c) => {
 		const current = requireSession(c)
 
 		await sessionRepository.deleteUserSessions(current.user.id, { except: current.id })
 
-		await record(c, {
-			userId: current.user.id,
-			actorId: current.user.id,
-			action: 'signed_out_elsewhere',
-		})
+		await record(c, current.user.id, 'signed_out_elsewhere')
 
 		return c.body(null, 204)
 	})
 	.openapi(verifyOptionsRoute, async (c) => {
 		const current = requireAnySession(c)
 
-		return c.json(await createSecondFactorOptions(current.user.id), 200)
+		return c.json(await createAuthenticationOptions(current.user.id), 200)
 	})
 	.openapi(verifyEmailCodeRoute, async (c) => {
 		await sendEmailCode(requireAnySession(c))
@@ -483,7 +477,7 @@ export const authRoutes = createRouter<SessionEnv>()
 	.openapi(verifyEmailRoute, async (c) => {
 		const userId = await verifyEmail(c.req.valid('json').token)
 
-		await record(c, { userId, actorId: userId, action: 'email_verified' })
+		await record(c, userId, 'email_verified')
 
 		return c.body(null, 204)
 	})
@@ -507,13 +501,13 @@ export const authRoutes = createRouter<SessionEnv>()
 		})
 
 		if (emailRestored) {
-			await record(c, { userId, actorId: userId, action: 'email_restored' })
+			await record(c, userId, 'email_restored')
 		}
 
-		await record(c, { userId, actorId: userId, action: 'password_reset' })
+		await record(c, userId, 'password_reset')
 
 		if (remove_sign_ins || emailRestored) {
-			await record(c, { userId, actorId: userId, action: 'second_factors_reset' })
+			await record(c, userId, 'second_factors_reset')
 		}
 
 		return c.body(null, 204)

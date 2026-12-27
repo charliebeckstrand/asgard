@@ -15,13 +15,11 @@ export class SqlFragment {
 	}
 }
 
-const empty = new SqlFragment([''], [])
-
 /**
  * Tagged template that turns every interpolation into a bound value, except a
- * `SqlFragment`, which is spliced in as SQL.
+ * `SqlFragment`, which is spliced in as SQL. An empty `` sql`` `` adds nothing.
  */
-function sql(strings: TemplateStringsArray, ...params: unknown[]): SqlFragment {
+export function sql(strings: TemplateStringsArray, ...params: unknown[]): SqlFragment {
 	const parts = [strings[0]]
 
 	const values: unknown[] = []
@@ -45,18 +43,7 @@ function sql(strings: TemplateStringsArray, ...params: unknown[]): SqlFragment {
 	return new SqlFragment(parts, values)
 }
 
-/** `WHERE` with the conditions joined by `AND`, or nothing when there are none. */
-sql.where = function where(conditions: SqlFragment[]): SqlFragment {
-	const [first, ...rest] = conditions
-
-	if (!first) return empty
-
-	return rest.reduce((joined, condition) => sql`${joined} AND ${condition}`, sql`WHERE ${first}`)
-}
-
 /** Binds a value as JSON text. node-postgres would send an array as a Postgres array. */
 sql.json = function json(value: unknown): SqlFragment {
 	return new SqlFragment(['', ''], [JSON.stringify(value)])
 }
-
-export { sql }

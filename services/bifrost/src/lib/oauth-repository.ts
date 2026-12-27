@@ -2,7 +2,9 @@ import { type Db, sql } from 'saga'
 import { isEmailFree } from './free-email.js'
 import { isLastSignIn, lockSignInWays } from './sign-in-ways.js'
 
-export type OAuthProvider = 'github' | 'google'
+export const OAUTH_PROVIDERS = ['github', 'google'] as const
+
+export type OAuthProvider = (typeof OAUTH_PROVIDERS)[number]
 
 /** A GitHub or Google account, as the provider reports it. */
 export interface OAuthIdentity {

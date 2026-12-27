@@ -75,6 +75,9 @@ interface EmailChange {
 	expiresAt: Date
 }
 
+/** What {@link storeAndCount} did. */
+export type StoreResult = 'created' | 'recently_sent' | 'over_budget'
+
 /**
  * Runs `store` and counts the email that carries what it stores against
  * `limits`. Stores and counts nothing when `recent` finds one that is less than
@@ -86,7 +89,7 @@ function storeAndCount(
 	recent: SqlFragment,
 	store: SqlFragment,
 	{ interval, email, limits }: SendOptions,
-) {
+): Promise<StoreResult> {
 	return db.tx(async (tx) => {
 		// Taken before the checks, so two emails can't both pass them.
 		await lockSentEmails(tx)
@@ -95,13 +98,13 @@ function storeAndCount(
 			sql`${recent} AND created_at > now() - make_interval(secs => ${interval})`,
 		)
 
-		if (sent) return 'recently_sent' as const
+		if (sent) return 'recently_sent'
 
-		if (!(await countSent(tx, email.to, email.verified, limits))) return 'over_budget' as const
+		if (!(await countSent(tx, email.to, email.verified, limits))) return 'over_budget'
 
 		await tx.exec(store)
 
-		return 'created' as const
+		return 'created'
 	})
 }
 

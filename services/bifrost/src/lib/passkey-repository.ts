@@ -1,20 +1,15 @@
 import { type Db, sql } from 'saga'
+import { removeSecondFactor } from './mfa-repository.js'
 import type { Passkey } from './schemas.js'
 import { isLastSignIn, lockSignInWays } from './sign-in-ways.js'
 
 /** A passkey with what a ceremony needs: its public key, signature counter and transports. */
-export interface StoredPasskey {
-	id: string
+export interface StoredPasskey extends Passkey {
 	user_id: string
 	public_key: Uint8Array<ArrayBuffer>
 	counter: number
 	transports: string[]
-	name: string | null
-	created_at: string
-	last_used_at: string | null
 }
-
-import { removeSecondFactor } from './mfa-repository.js'
 
 interface PasskeyRow extends Omit<StoredPasskey, 'counter'> {
 	// BIGINT arrives as a string.
@@ -82,13 +77,15 @@ export function createPasskeyRepository(db: Db) {
 		/** Deletes the passkey, unless the user then has no way to sign in. */
 		async deletePasskey(id: string, userId: string) {
 			return db.tx(async (tx) => {
-				const owned = sql`SELECT 1 FROM passkeys WHERE id = ${id} AND user_id = ${userId}`
+				const owned = sql`FROM passkeys WHERE id = ${id} AND user_id = ${userId}`
 
 				const ways = await lockSignInWays(tx, userId)
 
-				if (ways && isLastSignIn(ways) && (await tx.first(owned))) return 'last_sign_in' as const
+				if (ways && isLastSignIn(ways) && (await tx.first(sql`SELECT 1 ${owned}`))) {
+					return 'last_sign_in' as const
+				}
 
-				return removeSecondFactor(tx, userId, owned, sql`DELETE FROM passkeys WHERE id = ${id}`)
+				return removeSecondFactor(tx, userId, sql`DELETE ${owned}`)
 			})
 		},
 

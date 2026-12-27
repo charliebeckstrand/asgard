@@ -4,6 +4,8 @@ stubServiceEnv()
 
 vi.mock('../../auth/index.js', { spy: true })
 
+vi.mock('../../lib/repositories.js')
+
 vi.mock('grid/middleware', async (importOriginal) => ({
 	...(await importOriginal<typeof import('grid/middleware')>()),
 	...(await import('../rate-limit-mock.js')),
@@ -16,6 +18,7 @@ vi.mock('../../lib/db.js', () => import('../db-mock.js'))
 import { createBifrostApp } from '../../app.js'
 import { AuthError } from '../../auth/errors.js'
 import * as auth from '../../auth/index.js'
+import { activityRepository } from '../../lib/repositories.js'
 import { makeSession, makeUser, ORIGIN, USER_ID } from '../fixtures.js'
 import { limited } from '../rate-limit-mock.js'
 
@@ -49,8 +52,6 @@ describe('Email routes', () => {
 		vi.mocked(auth.sendAccountExistsEmail).mockResolvedValue()
 
 		vi.mocked(auth.requestPasswordReset).mockResolvedValue()
-
-		vi.mocked(auth.recordActivity).mockResolvedValue()
 	})
 
 	describe('GET /auth/register/options', () => {
@@ -233,7 +234,7 @@ describe('Email routes', () => {
 
 			expect(auth.verifyEmail).toHaveBeenCalledWith('abc')
 
-			expect(auth.recordActivity).toHaveBeenCalledWith(
+			expect(activityRepository.record).toHaveBeenCalledWith(
 				expect.objectContaining({ userId: USER_ID, action: 'email_verified' }),
 			)
 		})
@@ -298,7 +299,7 @@ describe('Email routes', () => {
 				removeSignIns: undefined,
 			})
 
-			expect(auth.recordActivity).toHaveBeenCalledWith(
+			expect(activityRepository.record).toHaveBeenCalledWith(
 				expect.objectContaining({ userId: USER_ID, action: 'password_reset' }),
 			)
 		})
@@ -321,7 +322,7 @@ describe('Email routes', () => {
 				removeSignIns: true,
 			})
 
-			expect(auth.recordActivity).toHaveBeenCalledWith(
+			expect(activityRepository.record).toHaveBeenCalledWith(
 				expect.objectContaining({ userId: USER_ID, action: 'second_factors_reset' }),
 			)
 		})
@@ -339,11 +340,9 @@ describe('Email routes', () => {
 
 			expect(res.status).toBe(204)
 
-			expect(vi.mocked(auth.recordActivity).mock.calls.map(([{ action }]) => action)).toEqual([
-				'email_restored',
-				'password_reset',
-				'second_factors_reset',
-			])
+			expect(vi.mocked(activityRepository.record).mock.calls.map(([{ action }]) => action)).toEqual(
+				['email_restored', 'password_reset', 'second_factors_reset'],
+			)
 		})
 
 		it('rejects a weak password', async () => {

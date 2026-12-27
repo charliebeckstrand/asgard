@@ -1,14 +1,17 @@
 import { hash } from 'node:crypto'
 import { environment } from '../lib/env.js'
-import type { OAuthIdentity, OAuthProvider, StoredOAuthState } from '../lib/oauth-repository.js'
+import {
+	OAUTH_PROVIDERS,
+	type OAuthIdentity,
+	type OAuthProvider,
+	type StoredOAuthState,
+} from '../lib/oauth-repository.js'
 import { oauthRepository, userRepository } from '../lib/repositories.js'
 import { normalizeEmail, type Session } from '../lib/schemas.js'
 import { AuthError } from './errors.js'
 import { expiresIn, hashToken, randomToken } from './sessions.js'
 
 export const OAUTH_STATE_TTL_SECONDS = 5 * 60
-
-export const OAUTH_PROVIDERS = ['github', 'google'] as const satisfies readonly OAuthProvider[]
 
 /** Why a sign-in with a provider failed. The callback sends the browser back with it. */
 export type OAuthFailureCode =
@@ -32,9 +35,11 @@ export class OAuthFailure extends Error {
 }
 
 /** The result of a callback: the user to sign in, or the user who connected an account. */
-export type OAuthOutcome =
-	| { kind: 'sign_in'; userId: string; returnTo: string }
-	| { kind: 'linked'; userId: string; returnTo: string }
+export interface OAuthOutcome {
+	kind: 'sign_in' | 'linked'
+	userId: string
+	returnTo: string
+}
 
 const endpoints = {
 	google: {
@@ -171,17 +176,17 @@ export async function completeOAuth(
 		throw new OAuthFailure('oauth_failed', 'The sign-in expired. Please try again.')
 	}
 
+	const linking = stored.user_id !== null
+
 	if (!code) {
-		throw new OAuthFailure('oauth_failed', 'The sign-in was canceled', stored.user_id !== null)
+		throw new OAuthFailure('oauth_failed', 'The sign-in was canceled', linking)
 	}
 
-	const identity = await fetchIdentity(provider, code, stored).catch((err: unknown) => {
-		if (err instanceof OAuthFailure && stored.user_id) {
-			throw new OAuthFailure(err.code, err.message, true)
-		}
+	const identity = await fetchIdentity(provider, code, stored)
 
-		throw err
-	})
+	if (!identity) {
+		throw new OAuthFailure('oauth_failed', 'The provider refused the sign-in', linking)
+	}
 
 	if (stored.user_id) {
 		const result = await oauthRepository.linkIdentity(
@@ -235,11 +240,12 @@ export async function completeOAuth(
 	return { kind: 'sign_in', userId, returnTo: stored.return_to }
 }
 
+/** The account that signed in at the provider, or null when the provider doesn't return it. */
 async function fetchIdentity(
 	provider: OAuthProvider,
 	code: string,
 	stored: StoredOAuthState,
-): Promise<OAuthIdentity> {
+): Promise<OAuthIdentity | null> {
 	const { clientId, clientSecret } = client(provider)
 
 	const token = await requestJson<{ access_token?: string }>(endpoints[provider].token, {
@@ -258,20 +264,11 @@ async function fetchIdentity(
 		}),
 	})
 
-	if (!token?.access_token) {
-		throw new OAuthFailure('oauth_failed', 'The provider did not accept the sign-in')
-	}
+	if (!token?.access_token) return null
 
-	const identity =
-		provider === 'google'
-			? await fetchGoogleIdentity(token.access_token)
-			: await fetchGithubIdentity(token.access_token)
-
-	if (!identity) {
-		throw new OAuthFailure('oauth_failed', 'The provider did not return the account')
-	}
-
-	return identity
+	return provider === 'google'
+		? fetchGoogleIdentity(token.access_token)
+		: fetchGithubIdentity(token.access_token)
 }
 
 // How long a provider gets to answer each call, so a hung one can't hold the callback open.

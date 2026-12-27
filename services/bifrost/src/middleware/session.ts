@@ -4,11 +4,11 @@ import {
 	AuthError,
 	createSession,
 	findSession,
+	hasSecondFactor,
 	KNOWN_DEVICE_TTL_SECONDS,
 	type OAuthProvider,
 	rememberDevice,
 	SESSION_TTL_SECONDS,
-	secondFactorMethods,
 } from '../auth/index.js'
 import { record } from '../lib/activity.js'
 import { deleteHostCookie, getHostCookie, setHostCookie } from '../lib/cookies.js'
@@ -68,7 +68,7 @@ export async function signIn(
 
 	setHostCookie(c, DEVICE_COOKIE, device, KNOWN_DEVICE_TTL_SECONDS)
 
-	await record(c, { userId, actorId: userId, action: 'signed_in', detail: method })
+	await record(c, userId, 'signed_in', { detail: method })
 
 	return session
 }
@@ -173,10 +173,7 @@ export function authorizeEmailChange(c: Context<SessionEnv>): Promise<Session> {
 
 /** Returns `current` when it passed its second step or its user has no second factor, or a 403. */
 async function confirmSecondStep(current: Session): Promise<Session> {
-	if (
-		!current.two_step &&
-		secondFactorMethods(await mfaRepository.getFactors(current.user.id)).length > 0
-	) {
+	if (!current.two_step && hasSecondFactor(await mfaRepository.getFactors(current.user.id))) {
 		throw secondStepRequired()
 	}
 

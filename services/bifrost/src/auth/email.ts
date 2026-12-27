@@ -1,12 +1,11 @@
 import { randomInt } from 'node:crypto'
 import type { User } from 'skuld'
-import type { EmailLimits, EmailPurpose } from '../lib/email-token-repository.js'
+import type { EmailLimits, EmailPurpose, StoreResult } from '../lib/email-token-repository.js'
 import { type Email, sendEmail } from '../lib/mailer.js'
 import { emailTokenRepository, mfaRepository, userRepository } from '../lib/repositories.js'
 import { normalizeEmail, type Session } from '../lib/schemas.js'
 import { hashNewPassword } from './credentials.js'
 import { AuthError } from './errors.js'
-import { secondFactorMethods } from './mfa.js'
 import { expiresIn, hashToken, randomToken } from './sessions.js'
 
 export const VERIFY_EMAIL_TTL_SECONDS = 24 * 60 * 60
@@ -77,6 +76,36 @@ async function send(email: Email, verified: boolean): Promise<void> {
 	await sendEmail(email)
 }
 
+function emailRecentlySent(): AuthError {
+	return new AuthError('email_recently_sent', 'We just sent you an email. Try again in a minute.')
+}
+
+/**
+ * Sends the email that carries what the repository just stored. Returns false,
+ * and sends nothing, when it stored nothing because the user was sent one less
+ * than a minute ago. When the email fails, `forget` deletes what was stored, so
+ * the user can ask again at once.
+ */
+async function sendStored(
+	stored: StoreResult,
+	email: Email,
+	forget: () => Promise<void>,
+): Promise<boolean> {
+	if (stored === 'recently_sent') return false
+
+	if (stored === 'over_budget') throw tooManyEmails()
+
+	try {
+		await sendEmail(email)
+	} catch (err) {
+		await forget()
+
+		throw err
+	}
+
+	return true
+}
+
 interface LinkEmail {
 	purpose: EmailPurpose
 	path: string
@@ -89,10 +118,9 @@ interface LinkEmail {
 /**
  * Stores a new link for the user and emails it to `to`, with the link on
  * `origin`, the app it opens. Like a session, the link holds 32 random bytes
- * and the database only their SHA-256. Returns false, and sends nothing, when
- * the user was sent one less than a minute ago. When the day's limits leave no
- * room, nothing is stored, so the link already in the inbox keeps working. A
- * link whose email fails is forgotten, so the user can ask again at once.
+ * and the database only their SHA-256. When the day's limits leave no room,
+ * nothing is stored, so the link already in the inbox keeps working. Returns
+ * what {@link sendStored} does.
  */
 async function sendLink(
 	user: { id: string; to: string; verified: boolean },
@@ -115,25 +143,11 @@ async function sendLink(
 		},
 	)
 
-	if (created === 'recently_sent') return false
+	const text = email.text(`${origin}${email.path}?token=${token}`).join('\n\n')
 
-	if (created === 'over_budget') throw tooManyEmails()
-
-	const link = `${origin}${email.path}?token=${token}`
-
-	try {
-		await sendEmail({
-			to: user.to,
-			subject: email.subject,
-			text: email.text(link).join('\n\n'),
-		})
-	} catch (err) {
-		await emailTokenRepository.deleteToken(id)
-
-		throw err
-	}
-
-	return true
+	return sendStored(created, { to: user.to, subject: email.subject, text }, () =>
+		emailTokenRepository.deleteToken(id),
+	)
 }
 
 /** Emails the user a link that verifies their address. */
@@ -153,9 +167,7 @@ export async function sendVerificationEmail(
 		],
 	})
 
-	if (!sent) {
-		throw new AuthError('email_recently_sent', 'We just sent you an email. Try again in a minute.')
-	}
+	if (!sent) throw emailRecentlySent()
 }
 
 /** Marks the email of the link's user as verified. Returns the user's id. */
@@ -310,7 +322,7 @@ function randomCode(): string {
 export async function sendEmailCode(session: Session): Promise<void> {
 	const { id, user } = session
 
-	if (!secondFactorMethods(await mfaRepository.getFactors(user.id)).includes('email')) {
+	if (!(await mfaRepository.getFactors(user.id)).email) {
 		throw new AuthError('no_second_factor', 'Email codes are not on for your account')
 	}
 
@@ -327,43 +339,37 @@ export async function sendEmailCode(session: Session): Promise<void> {
 		},
 	)
 
-	if (created === 'recently_sent') {
-		throw new AuthError('email_recently_sent', 'We just sent you an email. Try again in a minute.')
-	}
-
-	if (created === 'over_budget') throw tooManyEmails()
-
-	try {
-		await sendEmail({
+	const sent = await sendStored(
+		created,
+		{
 			to: user.email,
 			subject: 'Your sign-in code',
 			text: [
 				`Your sign-in code is ${code}.`,
 				'The code works for 10 minutes. If you did not try to sign in, someone else may have your password, so reset it.',
 			].join('\n\n'),
-		})
-	} catch (err) {
-		await emailTokenRepository.deleteCode(id)
+		},
+		() => emailTokenRepository.deleteCode(id),
+	)
 
-		throw err
-	}
+	if (!sent) throw emailRecentlySent()
 }
 
 /**
- * Starts changing the email of the session's user to `email`, which gets a code.
+ * Starts changing the email of the session's user to `newEmail`, which gets a code.
  *
- * When another account has `email`, its owner is told instead, and the code
+ * When another account has `newEmail`, its owner is told instead, and the code
  * that is stored goes to no one. The answer is the same, so no one can learn who
  * has an account.
  */
 export async function startEmailChange(
 	session: Session,
-	email: string,
+	newEmail: string,
 	origin: string,
 ): Promise<void> {
 	const { user } = session
 
-	const to = normalizeEmail(email)
+	const to = normalizeEmail(newEmail)
 
 	if (to === user.email) {
 		throw new AuthError('email_unchanged', 'That is already your email')
@@ -388,37 +394,29 @@ export async function startEmailChange(
 		},
 	)
 
-	if (created === 'recently_sent') {
-		throw new AuthError('email_recently_sent', 'We just sent you an email. Try again in a minute.')
-	}
+	const email = taken
+		? {
+				to,
+				subject: 'You already have an account',
+				text: [
+					'Someone tried to change the email of another account to this one, but this email already has an account.',
+					`If it was you, sign in with this email at ${origin}/login. If it was not you, ignore this email and nothing changes.`,
+				].join('\n\n'),
+			}
+		: {
+				to,
+				subject: 'Confirm your new email',
+				text: [
+					`Your code is ${code}.`,
+					'Type it in the app to use this email for your account. The code works for 10 minutes. If it was not you, ignore this email and nothing changes.',
+				].join('\n\n'),
+			}
 
-	if (created === 'over_budget') throw tooManyEmails()
+	const sent = await sendStored(created, email, () =>
+		emailTokenRepository.deleteEmailChange(user.id),
+	)
 
-	try {
-		await sendEmail(
-			taken
-				? {
-						to,
-						subject: 'You already have an account',
-						text: [
-							'Someone tried to change the email of another account to this one, but this email already has an account.',
-							`If it was you, sign in with this email at ${origin}/login. If it was not you, ignore this email and nothing changes.`,
-						].join('\n\n'),
-					}
-				: {
-						to,
-						subject: 'Confirm your new email',
-						text: [
-							`Your code is ${code}.`,
-							'Type it in the app to use this email for your account. The code works for 10 minutes. If it was not you, ignore this email and nothing changes.',
-						].join('\n\n'),
-					},
-		)
-	} catch (err) {
-		await emailTokenRepository.deleteEmailChange(user.id)
-
-		throw err
-	}
+	if (!sent) throw emailRecentlySent()
 }
 
 /** How many wrong codes an email change takes before the user must ask again. */
