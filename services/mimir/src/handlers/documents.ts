@@ -10,7 +10,7 @@ import { db } from '../lib/db.js'
  * back over one another. The lock holds across instances.
  */
 
-export type DocumentName = 'places' | 'trips' | 'visits' | 'predictions' | 'numbers'
+export type DocumentName = 'places' | 'trips' | 'predictions' | 'numbers'
 
 /**
  * What a change gives back: the result for the caller, and the new document.
@@ -19,8 +19,8 @@ export type DocumentName = 'places' | 'trips' | 'visits' | 'predictions' | 'numb
 export type Change<T> = { result: T; value?: unknown }
 
 /**
- * Reads one document, or `undefined` where it doesn't exist yet. A read inside
- * a change passes its transaction `q`, so it needs no second connection.
+ * Reads one document, or `undefined` where it doesn't exist yet.
+ * {@link changeDocuments} passes its transaction as `q`.
  */
 export async function readDocument(
 	userId: string,
@@ -36,16 +36,15 @@ export async function readDocument(
 
 /**
  * Reads one document, gives it to `change`, and writes the value `change` gives
- * back, in one transaction. `change` also gets the transaction, for a read
- * of another document.
+ * back, in one transaction.
  */
 export function changeDocument<T>(
 	userId: string,
 	name: DocumentName,
-	change: (document: unknown, tx: Queryable) => Change<T> | Promise<Change<T>>,
+	change: (document: unknown) => Change<T>,
 ): Promise<T> {
-	return changeDocuments(userId, [name], async ([document], tx) => {
-		const { result, value } = await change(document, tx)
+	return changeDocuments(userId, [name], ([document]) => {
+		const { result, value } = change(document)
 
 		return { result, values: [value] }
 	})
@@ -63,10 +62,7 @@ export function changeDocument<T>(
 export function changeDocuments<T>(
 	userId: string,
 	names: DocumentName[],
-	change: (
-		documents: unknown[],
-		tx: Queryable,
-	) => { result: T; values: unknown[] } | Promise<{ result: T; values: unknown[] }>,
+	change: (documents: unknown[]) => { result: T; values: unknown[] },
 ): Promise<T> {
 	return db.tx(async (tx) => {
 		for (const name of [...names].sort()) {
@@ -79,7 +75,7 @@ export function changeDocuments<T>(
 
 		for (const name of names) documents.push(await readDocument(userId, name, tx))
 
-		const { result, values } = await change(documents, tx)
+		const { result, values } = change(documents)
 
 		for (const [index, name] of names.entries()) {
 			const value = values[index]

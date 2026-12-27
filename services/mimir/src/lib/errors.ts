@@ -16,7 +16,6 @@ const DATA_STATUS = {
 	'too-many-places': 409,
 	'too-many-visits': 409,
 	'too-many-trips': 409,
-	'too-many-regions': 409,
 } as const
 
 type DataErrorCode = keyof typeof DATA_STATUS

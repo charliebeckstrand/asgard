@@ -62,9 +62,6 @@
 					"places": {
 						"$ref": "#/components/schemas/PlaceList"
 					},
-					"visits": {
-						"$ref": "#/components/schemas/Visits"
-					},
 					"trips": {
 						"$ref": "#/components/schemas/TripList"
 					},
@@ -81,7 +78,6 @@
 				},
 				"required": [
 					"places",
-					"visits",
 					"trips",
 					"predictions",
 					"numbers"
@@ -252,27 +248,6 @@
 					"address",
 					"latitude",
 					"longitude"
-				]
-			},
-			"Visits": {
-				"type": "object",
-				"properties": {
-					"states": {
-						"type": "array",
-						"items": {
-							"type": "string"
-						}
-					},
-					"countries": {
-						"type": "array",
-						"items": {
-							"type": "string"
-						}
-					}
-				},
-				"required": [
-					"states",
-					"countries"
 				]
 			},
 			"TripList": {
@@ -606,17 +581,6 @@
 					"visitedAt",
 					"rating",
 					"photos"
-				]
-			},
-			"SetVisit": {
-				"type": "object",
-				"properties": {
-					"visited": {
-						"type": "boolean"
-					}
-				},
-				"required": [
-					"visited"
 				]
 			},
 			"CreatedTrip": {
@@ -1225,136 +1189,6 @@
 					},
 					"404": {
 						"description": "No place with that id (`place-not-found`)",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/Error"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
-		"/api/visits": {
-			"get": {
-				"tags": [
-					"Visits"
-				],
-				"summary": "List your visited regions",
-				"description": "Each scope alphabetical. Before the first change, the regions of your places count as visited.",
-				"responses": {
-					"200": {
-						"description": "Visited regions",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/Visits"
-								}
-							}
-						}
-					},
-					"401": {
-						"description": "Not signed in",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/Error"
-								}
-							}
-						}
-					}
-				}
-			}
-		},
-		"/api/visits/{scope}/{region}": {
-			"put": {
-				"tags": [
-					"Visits"
-				],
-				"summary": "Mark a region visited or not",
-				"description": "Answers with both scopes. Sending it twice leaves the same set.",
-				"parameters": [
-					{
-						"schema": {
-							"type": "string",
-							"enum": [
-								"states",
-								"countries"
-							],
-							"description": "The atlas a region is named by. Kept apart because names collide: Georgia is a state and a country."
-						},
-						"required": true,
-						"description": "The atlas a region is named by. Kept apart because names collide: Georgia is a state and a country.",
-						"name": "scope",
-						"in": "path"
-					},
-					{
-						"schema": {
-							"type": "string",
-							"minLength": 1,
-							"maxLength": 100,
-							"description": "The name its atlas gives the region"
-						},
-						"required": true,
-						"description": "The name its atlas gives the region",
-						"name": "region",
-						"in": "path"
-					}
-				],
-				"requestBody": {
-					"required": true,
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/SetVisit"
-							}
-						}
-					}
-				},
-				"responses": {
-					"200": {
-						"description": "Visited regions",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/Visits"
-								}
-							}
-						}
-					},
-					"400": {
-						"description": "Invalid scope, region or body",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/Error"
-								}
-							}
-						}
-					},
-					"401": {
-						"description": "Not signed in",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/Error"
-								}
-							}
-						}
-					},
-					"403": {
-						"description": "No user role, or email not verified",
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/Error"
-								}
-							}
-						}
-					},
-					"409": {
-						"description": "Already marking 1000 regions in the scope (`too-many-regions`)",
 						"content": {
 							"application/json": {
 								"schema": {

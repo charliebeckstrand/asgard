@@ -17,7 +17,7 @@ import {
 	updatePlace,
 } from '../../handlers/places.js'
 import type { Place, PlaceDraft } from '../../lib/schemas.js'
-import { documents, isChanging } from './documents-mock.js'
+import { documents } from './documents-mock.js'
 import { photo, read, saved, USER } from './photo-keys.js'
 import { deletePhotos, keepPhoto } from './storage-mock.js'
 
@@ -170,20 +170,6 @@ describe('places', () => {
 		expect(documents.get(`${USER}:places`)).toEqual([
 			expect.objectContaining({ visits: [expect.objectContaining({ photos: [saved('a')] })] }),
 		])
-	})
-
-	it('keeps each upload before the write takes its lock', async () => {
-		const changing: boolean[] = []
-
-		keepPhoto.mockImplementation(async () => {
-			changing.push(isChanging())
-
-			return true
-		})
-
-		await addPlace(USER, withPhotos(photo('a'), photo('b')))
-
-		expect(changing).toEqual([false, false])
 	})
 
 	it('copies nothing for photos the places already hold, by either key', async () => {

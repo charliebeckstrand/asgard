@@ -16,8 +16,6 @@ vi.mock('../handlers/predictions.js')
 
 vi.mock('../handlers/trips.js')
 
-vi.mock('../handlers/visits.js')
-
 vi.mock('../lib/storage.js', async (importOriginal) => ({
 	...(await importOriginal<typeof import('../lib/storage.js')>()),
 	uploadUrl: vi.fn(),
@@ -30,7 +28,6 @@ import { listNumbers, readNumbersStats, recordNumbersResult } from '../handlers/
 import { addPlace, listPlaces, removePlace, updatePlace } from '../handlers/places.js'
 import { deletePicks, listAllPicks, listPicks, savePicks } from '../handlers/predictions.js'
 import { createTrip, listTrips, orderTrip, removeTrip, updateTrip } from '../handlers/trips.js'
-import { listVisits, setVisit } from '../handlers/visits.js'
 import { db } from '../lib/db.js'
 import { DataError } from '../lib/errors.js'
 import type { Place, PlaceDraft } from '../lib/schemas.js'
@@ -156,8 +153,6 @@ describe('account', () => {
 	it("returns all of the user's data", async () => {
 		vi.mocked(listPlaces).mockResolvedValue([place])
 
-		vi.mocked(listVisits).mockResolvedValue({ states: ['Ohio'], countries: [] })
-
 		vi.mocked(listAllPicks).mockResolvedValue({ 2026: { 1: { g1: { team: 't1', line: null } } } })
 
 		vi.mocked(listTrips).mockResolvedValue([])
@@ -170,7 +165,6 @@ describe('account', () => {
 
 		expect(await res.json()).toEqual({
 			places: [place],
-			visits: { states: ['Ohio'], countries: [] },
 			trips: [],
 			predictions: { 2026: { 1: { g1: { team: 't1', line: null } } } },
 			numbers,
@@ -206,7 +200,6 @@ describe('writes', () => {
 		['POST', '/api/places'],
 		['PUT', '/api/places/place-1'],
 		['DELETE', '/api/places/place-1'],
-		['PUT', '/api/visits/states/Ohio'],
 		['POST', '/api/trips'],
 		['PUT', '/api/trips/trip-1'],
 		['PUT', '/api/trips/trip-1/order'],
@@ -338,44 +331,6 @@ describe('writes', () => {
 		expect(res.status).toBe(204)
 
 		expect(removePlace).toHaveBeenCalledWith(USER_ID, 'place-1')
-	})
-
-	it("lists the user's visited regions", async () => {
-		vi.mocked(listVisits).mockResolvedValue({ states: ['Ohio'], countries: ['Canada'] })
-
-		const res = await app.request('/api/visits', { headers: headers() })
-
-		expect(res.status).toBe(200)
-
-		expect(await res.json()).toEqual({ states: ['Ohio'], countries: ['Canada'] })
-
-		expect(listVisits).toHaveBeenCalledWith(USER_ID)
-	})
-
-	it('marks a region visited', async () => {
-		vi.mocked(setVisit).mockResolvedValue({ states: ['New York'], countries: [] })
-
-		const res = await app.request('/api/visits/states/New%20York', {
-			method: 'PUT',
-			headers: headers(),
-			body: JSON.stringify({ visited: true }),
-		})
-
-		expect(res.status).toBe(200)
-
-		expect(setVisit).toHaveBeenCalledWith(USER_ID, 'states', 'New York', true)
-	})
-
-	it('refuses an unknown scope', async () => {
-		const res = await app.request('/api/visits/cities/Paris', {
-			method: 'PUT',
-			headers: headers(),
-			body: JSON.stringify({ visited: true }),
-		})
-
-		expect(res.status).toBe(400)
-
-		expect(setVisit).not.toHaveBeenCalled()
 	})
 })
 
