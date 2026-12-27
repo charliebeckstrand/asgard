@@ -4,30 +4,22 @@ import { z } from 'zod'
 // grid's createEnvironment drops empty values, so an empty variable is unset here.
 const optionalValue = z.string().optional()
 
-const databaseCaCert = z.string().min(1, 'DATABASE_CA_CERT is required in production')
-
-const mimirUrl = z.string().min(1, 'MIMIR_URL is required in production')
-
 const mimirApiKey = z.string().min(32, 'MIMIR_API_KEY must be at least 32 characters')
 
 const appSigningKey = z.string().min(32, 'APP_SIGNING_KEY must be at least 32 characters')
 
-/** Required in production, so a lost secret fails the deploy instead of turning a check off. */
-const productionValue = (name: string) =>
-	requiredInProduction(z.string().min(1, `${name} is required in production`))
-
 export const environment = createEnvironment({
-	DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+	DATABASE_URL: z.string(),
 	// PEM of the database server's CA. Unset encrypts without verifying the server,
 	// so production requires it: a lost binding fails the deploy instead of letting
 	// anyone on the path pose as the database.
-	DATABASE_CA_CERT: requiredInProduction(databaseCaCert),
+	DATABASE_CA_CERT: requiredInProduction(z.string()),
 	// Unset disables Vidar; login and register keep their local rate limits.
 	VIDAR_URL: z.string().optional(),
 	VIDAR_API_KEY: z.string().optional(),
 	// Mimir keeps the apps' data. Unset answers 503 on those routes, so production
 	// requires it: a lost setting fails the deploy instead of every app's data.
-	MIMIR_URL: requiredInProduction(mimirUrl),
+	MIMIR_URL: requiredInProduction(z.string()),
 	MIMIR_API_KEY: requiredInProduction(mimirApiKey),
 	// Shared with Midgard, which signs each request that it sends here with it
 	// (`x-app-signature`). Required in production, because there bifrost refuses
@@ -50,12 +42,12 @@ export const environment = createEnvironment({
 	// Sends email, such as verification and password reset links, through Resend.
 	// Unset logs each email instead, so production requires it: without it no one
 	// could reset a password or hear that their sign-in changed.
-	RESEND_API_KEY: productionValue('RESEND_API_KEY'),
+	RESEND_API_KEY: requiredInProduction(z.string()),
 	// Cloudflare Turnstile on sign-up, so scripts can't make accounts or spend the
 	// day's emails. Without both values, sign-up has no check, so production
 	// requires both.
-	TURNSTILE_SITE_KEY: productionValue('TURNSTILE_SITE_KEY'),
-	TURNSTILE_SECRET_KEY: productionValue('TURNSTILE_SECRET_KEY'),
+	TURNSTILE_SITE_KEY: requiredInProduction(z.string()),
+	TURNSTILE_SECRET_KEY: requiredInProduction(z.string()),
 	// The sender of every email. Its domain must be verified in Resend.
 	EMAIL_FROM: z.string().default('Bifrost <no-reply@localhost>'),
 	// Comma-separated origins of the apps that use Bifrost. They set CSRF, passkey

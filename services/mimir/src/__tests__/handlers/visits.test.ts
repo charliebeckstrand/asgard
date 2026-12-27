@@ -69,7 +69,10 @@ describe('visits', () => {
 
 		documents.set(`${USER}:visits`, { states, countries: [] })
 
-		await expect(setVisit(USER, 'states', 'One more', true)).rejects.toMatchObject({ status: 409 })
+		await expect(setVisit(USER, 'states', 'One more', true)).rejects.toMatchObject({
+			status: 409,
+			code: 'too-many-regions',
+		})
 
 		expect(await setVisit(USER, 'countries', 'France', true)).toMatchObject({
 			countries: ['France'],

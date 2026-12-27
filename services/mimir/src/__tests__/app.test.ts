@@ -293,7 +293,7 @@ describe('writes', () => {
 
 		expect(res.status).toBe(403)
 
-		expect(await res.json()).toMatchObject({ message: 'The user role is required' })
+		expect(await res.json()).toMatchObject({ code: 'role_required' })
 	})
 
 	it('needs a verified email', async () => {
@@ -301,7 +301,7 @@ describe('writes', () => {
 
 		expect(res.status).toBe(403)
 
-		expect(await res.json()).toMatchObject({ message: 'Verify your email to make changes' })
+		expect(await res.json()).toMatchObject({ code: 'email_unverified' })
 
 		expect(mockAddPlace).not.toHaveBeenCalled()
 	})

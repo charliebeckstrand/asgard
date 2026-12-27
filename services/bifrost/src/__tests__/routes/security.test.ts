@@ -157,6 +157,8 @@ describe('Security routes', () => {
 			const res = await send('PATCH', `/api/security/threats/${THREAT_ID}`)
 
 			expect(res.status).toBe(404)
+
+			expect(await res.json()).toMatchObject({ code: 'threat_not_found' })
 		})
 	})
 
@@ -177,6 +179,8 @@ describe('Security routes', () => {
 			const res = await send('DELETE', '/api/security/bans/203.0.113.7')
 
 			expect(res.status).toBe(404)
+
+			expect(await res.json()).toMatchObject({ code: 'ban_not_found' })
 		})
 
 		it('rejects something that is not an address', async () => {

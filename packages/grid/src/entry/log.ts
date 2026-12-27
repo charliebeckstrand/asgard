@@ -1,1 +1,1 @@
-export { createLogger, type Logger, type LoggerOptions } from '../log/logger.js'
+export { type Logger, serviceLogger } from '../log/logger.js'

@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { HTTPException } from 'grid'
 import { DataError } from '../lib/errors.js'
 import {
 	MAX_PLACE_VISITS,
@@ -35,8 +34,8 @@ import {
 /** The most trips one user keeps, so no account can fill the database. */
 export const MAX_TRIPS = 1000
 
-function noTrip(): HTTPException {
-	return new HTTPException(404, { message: 'No trip with that id' })
+function noTrip(): DataError {
+	return new DataError('trip-not-found', 'No trip with that id')
 }
 
 /** The visit a stop records. */
@@ -76,9 +75,10 @@ export async function createTrip(
 
 	const created = await changeTravel(userId, photos, (places, trips) => {
 		if (trips.length >= MAX_TRIPS) {
-			throw new HTTPException(409, {
-				message: `You can keep up to ${MAX_TRIPS.toLocaleString('en-US')} trips`,
-			})
+			throw new DataError(
+				'too-many-trips',
+				`You can keep up to ${MAX_TRIPS.toLocaleString('en-US')} trips`,
+			)
 		}
 
 		const now = new Date().toISOString()
@@ -113,15 +113,13 @@ export async function createTrip(
 			const held = changed.get(stop.placeId) ?? findPlace(places, stop.placeId)
 
 			if (held === undefined) {
-				throw new HTTPException(400, { message: 'A stop names a place you don’t keep' })
+				throw new DataError('stop-place-not-found', 'A stop names a place you don’t keep')
 			}
 
 			const visits = newestFirst([...held.visits.filter((kept) => kept.id !== stored.id), stored])
 
 			if (visits.length > MAX_PLACE_VISITS) {
-				throw new HTTPException(409, {
-					message: `A place holds at most ${MAX_PLACE_VISITS} visits`,
-				})
+				throw new DataError('too-many-visits', `A place holds at most ${MAX_PLACE_VISITS} visits`)
 			}
 
 			changed.set(held.id, { ...held, visits })

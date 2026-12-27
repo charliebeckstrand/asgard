@@ -26,9 +26,9 @@
 			"types": "./src/entry/manifest.ts",
 			"default": "./dist/manifest.js"
 		},
-		"./server-lifecycle": {
-			"types": "./src/entry/server-lifecycle.ts",
-			"default": "./dist/server-lifecycle.js"
+		"./server": {
+			"types": "./src/entry/server.ts",
+			"default": "./dist/server.js"
 		}
 	},
 	"scripts": {

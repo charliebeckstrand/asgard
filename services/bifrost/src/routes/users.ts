@@ -1,7 +1,7 @@
 import { createRoute, z } from '@hono/zod-openapi'
-import { createRouter, errorResponse, HTTPException, jsonRequest, jsonResponse } from 'grid'
+import { createRouter, errorResponse, jsonRequest, jsonResponse } from 'grid'
 import { createListSchema, IdSchema, toList, UserSchema } from 'skuld'
-import { getActivity } from '../auth/index.js'
+import { AuthError, getActivity } from '../auth/index.js'
 import { record } from '../lib/activity.js'
 import { sessionRepository, userRepository } from '../lib/repositories.js'
 import { ActivityListSchema } from '../lib/schemas.js'
@@ -102,7 +102,7 @@ usersRoutes.openapi(getUserRoute, async (c) => {
 	const user = await userRepository.getUserById(id)
 
 	if (!user) {
-		throw new HTTPException(404, { message: 'User not found' })
+		throw new AuthError('user_not_found', 'User not found')
 	}
 
 	return c.json(user, 200)
@@ -122,17 +122,17 @@ usersRoutes.openapi(updateUserRoute, async (c) => {
 	const target = await userRepository.getUserById(id)
 
 	if (!target) {
-		throw new HTTPException(404, { message: 'User not found' })
+		throw new AuthError('user_not_found', 'User not found')
 	}
 
 	if (target.roles.includes('admin')) {
-		throw new HTTPException(403, { message: 'Admin accounts cannot be changed' })
+		throw new AuthError('admin_account', 'Admin accounts cannot be changed')
 	}
 
 	const user = await userRepository.setUserActive(id, is_active)
 
 	if (!user) {
-		throw new HTTPException(403, { message: 'Admin accounts cannot be changed' })
+		throw new AuthError('admin_account', 'Admin accounts cannot be changed')
 	}
 
 	if (!is_active) {

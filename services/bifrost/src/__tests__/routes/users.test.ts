@@ -175,6 +175,8 @@ describe('Users routes', () => {
 			const res = await app.request(`/api/users/${USER_ID}`, { headers })
 
 			expect(res.status).toBe(404)
+
+			expect(await res.json()).toMatchObject({ code: 'user_not_found' })
 		})
 
 		it('returns 400 for a non-uuid id', async () => {
@@ -256,6 +258,8 @@ describe('Users routes', () => {
 
 			expect(res.status).toBe(403)
 
+			expect(await res.json()).toMatchObject({ code: 'admin_account' })
+
 			expect(mockUserRepository.setUserActive).not.toHaveBeenCalled()
 		})
 
@@ -266,6 +270,8 @@ describe('Users routes', () => {
 
 			expect(res.status).toBe(403)
 
+			expect(await res.json()).toMatchObject({ code: 'admin_account' })
+
 			expect(mockUserRepository.setUserActive).not.toHaveBeenCalled()
 		})
 
@@ -275,6 +281,8 @@ describe('Users routes', () => {
 			const res = await setActive(USER_ID, false)
 
 			expect(res.status).toBe(404)
+
+			expect(await res.json()).toMatchObject({ code: 'user_not_found' })
 		})
 
 		it.each([

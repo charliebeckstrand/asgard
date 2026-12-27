@@ -1,5 +1,5 @@
-import { HTTPException } from 'grid'
 import type { Queryable } from 'saga'
+import { DataError } from '../lib/errors.js'
 import type { VisitScope, Visits } from '../lib/schemas.js'
 import { changeDocument, readDocument } from './documents.js'
 import { storedPlaces } from './places.js'
@@ -78,9 +78,10 @@ export function setVisit(
 		const regions = new Set(held[scope])
 
 		if (visited && !regions.has(region) && regions.size >= MAX_REGIONS) {
-			throw new HTTPException(409, {
-				message: `You can mark up to ${MAX_REGIONS.toLocaleString('en-US')} regions`,
-			})
+			throw new DataError(
+				'too-many-regions',
+				`You can mark up to ${MAX_REGIONS.toLocaleString('en-US')} regions`,
+			)
 		}
 
 		if (visited) regions.add(region)

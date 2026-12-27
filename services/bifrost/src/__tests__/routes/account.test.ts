@@ -391,6 +391,8 @@ describe('DELETE /auth/account', () => {
 
 		expect(res.status).toBe(403)
 
+		expect(await res.json()).toMatchObject({ code: 'admin_account' })
+
 		expect(mockDeleteUserSessions).not.toHaveBeenCalled()
 
 		expect(fetchMock).not.toHaveBeenCalled()

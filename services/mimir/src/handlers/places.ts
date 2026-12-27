@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { HTTPException } from 'grid'
 import type { Queryable } from 'saga'
+import { DataError } from '../lib/errors.js'
 import type { Place, PlaceDraft, StoredPlace, StoredVisit } from '../lib/schemas.js'
 import { readDocument } from './documents.js'
 import {
@@ -17,14 +17,15 @@ import {
 export const MAX_PLACES = 1000
 
 /** The refusal of a write that would keep more than {@link MAX_PLACES}. */
-export function tooManyPlaces(): HTTPException {
-	return new HTTPException(409, {
-		message: `You can keep up to ${MAX_PLACES.toLocaleString('en-US')} places`,
-	})
+export function tooManyPlaces(): DataError {
+	return new DataError(
+		'too-many-places',
+		`You can keep up to ${MAX_PLACES.toLocaleString('en-US')} places`,
+	)
 }
 
-function noPlace(): HTTPException {
-	return new HTTPException(404, { message: 'No place with that id' })
+function noPlace(): DataError {
+	return new DataError('place-not-found', 'No place with that id')
 }
 
 /** The day of the newest visit to a place. Its visits are stored newest first. */

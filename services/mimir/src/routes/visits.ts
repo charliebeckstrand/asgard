@@ -36,7 +36,9 @@ const setVisitRoute = createRoute({
 		400: errorResponse('Invalid scope, region or body'),
 		401: errorResponse('Not signed in'),
 		403: errorResponse('No user role, or email not verified'),
-		409: errorResponse(`Already marking ${MAX_REGIONS} regions in the scope`),
+		409: errorResponse(
+			`Already marking ${MAX_REGIONS} regions in the scope (\`too-many-regions\`)`,
+		),
 	},
 })
 

@@ -2,7 +2,7 @@ import { type DestinationStream, type LevelWithSilent, type Logger, pino } from 
 
 export type { Logger }
 
-export interface LoggerOptions {
+interface LoggerOptions {
 	/** Service name; emitted as the `service` binding on every log line. */
 	service: string
 	/** Minimum level emitted. Defaults to `info`. */
@@ -46,4 +46,29 @@ export function createLogger(options: LoggerOptions): Logger {
 	}
 
 	return options.destination ? pino(config, options.destination) : pino(config)
+}
+
+/**
+ * The logger of a service, made on first use: silent in tests, and readable
+ * rather than JSON in development.
+ */
+export function serviceLogger(
+	service: string,
+	environment: () => { NODE_ENV: string },
+): () => Logger {
+	let cached: Logger | undefined
+
+	return () => {
+		if (!cached) {
+			const { NODE_ENV } = environment()
+
+			cached = createLogger({
+				service,
+				level: NODE_ENV === 'test' ? 'silent' : 'info',
+				pretty: NODE_ENV === 'development',
+			})
+		}
+
+		return cached
+	}
 }

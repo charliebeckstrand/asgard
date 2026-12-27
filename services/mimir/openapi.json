@@ -1077,7 +1077,7 @@
 						}
 					},
 					"409": {
-						"description": "Already keeping 1000 places, or a photo is no longer available (`photo-missing`)",
+						"description": "Already keeping 1000 places (`too-many-places`), or a photo is no longer available (`photo-missing`)",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1161,7 +1161,7 @@
 						}
 					},
 					"404": {
-						"description": "No place with that id",
+						"description": "No place with that id (`place-not-found`)",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1225,7 +1225,7 @@
 						}
 					},
 					"404": {
-						"description": "No place with that id",
+						"description": "No place with that id (`place-not-found`)",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1355,7 +1355,7 @@
 						}
 					},
 					"409": {
-						"description": "Already marking 1000 regions in the scope",
+						"description": "Already marking 1000 regions in the scope (`too-many-regions`)",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1425,7 +1425,7 @@
 						}
 					},
 					"400": {
-						"description": "Invalid trip, a stop outside its days (`visit-outside-trip`), a stop naming no place of yours, or another user’s photo (`photo-not-yours`)",
+						"description": "Invalid trip, a stop outside its days (`visit-outside-trip`), a stop naming no place of yours (`stop-place-not-found`), or another user’s photo (`photo-not-yours`)",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1455,7 +1455,7 @@
 						}
 					},
 					"409": {
-						"description": "Already keeping 1000 trips, or as many places or visits as allowed, or a photo is no longer available (`photo-missing`)",
+						"description": "Already keeping 1000 trips (`too-many-trips`), or as many places or visits as allowed (`too-many-places`, `too-many-visits`), or a photo is no longer available (`photo-missing`)",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1539,7 +1539,7 @@
 						}
 					},
 					"404": {
-						"description": "No trip with that id",
+						"description": "No trip with that id (`trip-not-found`)",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1604,7 +1604,7 @@
 						}
 					},
 					"404": {
-						"description": "No trip with that id",
+						"description": "No trip with that id (`trip-not-found`)",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1688,7 +1688,7 @@
 						}
 					},
 					"404": {
-						"description": "No trip with that id",
+						"description": "No trip with that id (`trip-not-found`)",
 						"content": {
 							"application/json": {
 								"schema": {

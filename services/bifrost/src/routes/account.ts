@@ -1,5 +1,5 @@
 import { createRoute, z } from '@hono/zod-openapi'
-import { createRouter, errorResponse, HTTPException, jsonRequest, jsonResponse } from 'grid'
+import { createRouter, errorResponse, jsonRequest, jsonResponse } from 'grid'
 import { getIpAddress } from 'grid/middleware'
 import type { Context } from 'hono'
 import { EmailSchema, TimestampSchema, UserSchema } from 'skuld'
@@ -243,7 +243,7 @@ async function accountData(c: Context<SessionEnv>, method: 'GET' | 'DELETE'): Pr
 }
 
 const adminAccount = () =>
-	new HTTPException(403, { message: 'Remove the admin role before deleting the account' })
+	new AuthError('admin_account', 'Remove the admin role before deleting the account')
 
 export const accountRoutes = createRouter<SessionEnv>()
 	.openapi(exportAccountRoute, async (c) => {

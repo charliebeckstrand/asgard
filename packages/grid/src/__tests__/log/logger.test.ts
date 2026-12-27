@@ -1,4 +1,4 @@
-import { createLogger } from '../../log/logger.js'
+import { createLogger, serviceLogger } from '../../log/logger.js'
 import { CaptureStream, flush } from '../capture-stream.js'
 
 describe('createLogger', () => {
@@ -71,5 +71,26 @@ describe('createLogger', () => {
 			requestId: 'req-1',
 			msg: 'hello',
 		})
+	})
+})
+
+describe('serviceLogger', () => {
+	it.each([
+		['test', 'silent'],
+		['production', 'info'],
+	])('makes one logger in %s, at level %s', (NODE_ENV, level) => {
+		const environment = vi.fn(() => ({ NODE_ENV }))
+
+		const logger = serviceLogger('alpha', environment)
+
+		expect(environment).not.toHaveBeenCalled()
+
+		expect(logger().level).toBe(level)
+
+		expect(logger().bindings()).toMatchObject({ service: 'alpha' })
+
+		expect(logger()).toBe(logger())
+
+		expect(environment).toHaveBeenCalledOnce()
 	})
 })

@@ -1,18 +1,4 @@
-import { createLogger, type Logger } from 'grid/log'
+import { serviceLogger } from 'grid/log'
 import { environment } from './env.js'
 
-let cached: Logger | null = null
-
-export function logger(): Logger {
-	if (cached) return cached
-
-	const env = environment()
-
-	cached = createLogger({
-		service: 'mimir',
-		level: env.NODE_ENV === 'test' ? 'silent' : 'info',
-		pretty: env.NODE_ENV === 'development',
-	})
-
-	return cached
-}
+export const logger = serviceLogger('mimir', environment)
