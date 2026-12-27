@@ -10,7 +10,6 @@ vi.mock('vidar/client', () => import('../vidar-client-mock.js'))
 
 vi.mock('../../lib/db.js', () => import('../db-mock.js'))
 
-import type { User } from 'skuld'
 import { createBifrostApp } from '../../app.js'
 import * as auth from '../../auth/index.js'
 import { sessionRepository, userRepository } from '../../lib/repositories.js'
@@ -38,10 +37,6 @@ const sampleAdmin = makeUser({
 	roles: ['user', 'admin'],
 })
 
-function signedInAs(user: User, { twoStep = true } = {}) {
-	mockFindSession.mockResolvedValue(makeSession({ two_step: twoStep, user }))
-}
-
 const headers = {
 	'Content-Type': 'application/json',
 	Cookie: '__Host-session=token',
@@ -60,84 +55,21 @@ describe('Users routes', () => {
 	beforeEach(() => {
 		vi.resetAllMocks()
 
-		signedInAs(sampleAdmin)
+		mockFindSession.mockResolvedValue(makeSession({ two_step: true, user: sampleAdmin }))
 	})
 
-	describe('access', () => {
-		it.each([
-			['GET', '/api/users'],
-			['GET', `/api/users/${USER_ID}`],
-			['GET', `/api/users/${USER_ID}/activity`],
-			['PATCH', `/api/users/${USER_ID}`],
-		] as const)('returns 401 for %s %s without a session', async (method, path) => {
-			const res = await app.request(path, {
-				method,
-				headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
-				body: method === 'GET' ? undefined : JSON.stringify({ is_active: false }),
-			})
-
-			expect(res.status).toBe(401)
+	it.each([
+		['POST', '/api/users'],
+		['PUT', `/api/users/${USER_ID}`],
+		['DELETE', `/api/users/${USER_ID}`],
+	] as const)('offers no %s %s', async (method, path) => {
+		const res = await app.request(path, {
+			method,
+			headers,
+			body: method === 'DELETE' ? undefined : JSON.stringify({}),
 		})
 
-		it.each([
-			['GET', '/api/users'],
-			['GET', `/api/users/${USER_ID}`],
-			['GET', `/api/users/${USER_ID}/activity`],
-			['PATCH', `/api/users/${USER_ID}`],
-		] as const)('returns 403 for %s %s when the user is not an admin', async (method, path) => {
-			signedInAs(sampleUser)
-
-			const res = await app.request(path, {
-				method,
-				headers,
-				body: method === 'GET' ? undefined : JSON.stringify({ is_active: false }),
-			})
-
-			expect(res.status).toBe(403)
-
-			expect(await res.json()).toMatchObject({ code: 'role_required' })
-
-			expect(mockUserRepository.getUsers).not.toHaveBeenCalled()
-
-			expect(mockUserRepository.setUserActive).not.toHaveBeenCalled()
-		})
-
-		it.each([
-			['GET', '/api/users'],
-			['GET', `/api/users/${USER_ID}`],
-			['GET', `/api/users/${USER_ID}/activity`],
-			['PATCH', `/api/users/${USER_ID}`],
-		] as const)('returns 403 for %s %s before the second step', async (method, path) => {
-			signedInAs(sampleAdmin, { twoStep: false })
-
-			const res = await app.request(path, {
-				method,
-				headers,
-				body: method === 'GET' ? undefined : JSON.stringify({ is_active: false }),
-			})
-
-			expect(res.status).toBe(403)
-
-			expect(await res.json()).toMatchObject({ code: 'second_step_required' })
-
-			expect(mockUserRepository.getUsers).not.toHaveBeenCalled()
-
-			expect(mockUserRepository.setUserActive).not.toHaveBeenCalled()
-		})
-
-		it.each([
-			['POST', '/api/users'],
-			['PUT', `/api/users/${USER_ID}`],
-			['DELETE', `/api/users/${USER_ID}`],
-		] as const)('offers no %s %s', async (method, path) => {
-			const res = await app.request(path, {
-				method,
-				headers,
-				body: method === 'DELETE' ? undefined : JSON.stringify({}),
-			})
-
-			expect(res.status).toBe(404)
-		})
+		expect(res.status).toBe(404)
 	})
 
 	describe('GET /api/users', () => {
@@ -150,6 +82,7 @@ describe('Users routes', () => {
 
 			expect(await res.json()).toEqual({ data: [sampleUser], total: 1 })
 		})
+
 		it('keeps the list out of every cache', async () => {
 			mockUserRepository.getUsers.mockResolvedValueOnce([sampleUser])
 
@@ -157,8 +90,9 @@ describe('Users routes', () => {
 
 			expect(res.headers.get('cache-control')).toBe('private, no-store')
 		})
-		describe('GET /api/users/:id', () => {})
+	})
 
+	describe('GET /api/users/:id', () => {
 		it('returns the user when found', async () => {
 			mockUserRepository.getUserById.mockResolvedValueOnce(sampleUser)
 

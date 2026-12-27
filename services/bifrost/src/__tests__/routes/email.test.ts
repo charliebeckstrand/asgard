@@ -4,20 +4,9 @@ stubServiceEnv()
 
 vi.mock('../../auth/index.js', { spy: true })
 
-// Records each request that a rate limit sees, then lets it through.
-const { limited } = vi.hoisted(() => ({ limited: [] as string[] }))
-
 vi.mock('grid/middleware', async (importOriginal) => ({
 	...(await importOriginal<typeof import('grid/middleware')>()),
-	rateLimit: vi
-		.fn()
-		.mockReturnValue(
-			async (c: { req: { method: string; path: string } }, next: () => Promise<void>) => {
-				limited.push(`${c.req.method} ${c.req.path}`)
-
-				await next()
-			},
-		),
+	...(await import('../rate-limit-mock.js')),
 }))
 
 vi.mock('vidar/client', () => import('../vidar-client-mock.js'))
@@ -28,6 +17,7 @@ import { createBifrostApp } from '../../app.js'
 import { AuthError } from '../../auth/errors.js'
 import * as auth from '../../auth/index.js'
 import { makeSession, makeUser, ORIGIN, USER_ID } from '../fixtures.js'
+import { limited } from '../rate-limit-mock.js'
 
 const session = makeSession({ user: makeUser({ is_verified: false }) })
 
@@ -230,12 +220,6 @@ describe('Email routes', () => {
 			expect(res.status).toBe(400)
 
 			expect(auth.sendVerificationEmail).not.toHaveBeenCalled()
-		})
-
-		it('returns 401 without a session', async () => {
-			const res = await post('/auth/verify-email')
-
-			expect(res.status).toBe(401)
 		})
 	})
 

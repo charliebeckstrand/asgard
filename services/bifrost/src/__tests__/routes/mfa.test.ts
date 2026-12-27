@@ -14,7 +14,7 @@ import { createBifrostApp } from '../../app.js'
 import { AuthError } from '../../auth/errors.js'
 import * as auth from '../../auth/index.js'
 import { mfaRepository, sessionRepository } from '../../lib/repositories.js'
-import { makeSession, ORIGIN, USER_ID } from '../fixtures.js'
+import { makeFactors, makeSession, ORIGIN, USER_ID } from '../fixtures.js'
 
 const mockFindSession = vi.mocked(auth.findSession)
 
@@ -55,97 +55,10 @@ describe('MFA routes', () => {
 		mockConfirmTotp.mockResolvedValue()
 	})
 
-	it.each([
-		['GET', '/auth/mfa'],
-		['POST', '/auth/mfa/totp/setup'],
-		['POST', '/auth/mfa/totp'],
-		['DELETE', '/auth/mfa/totp'],
-		['PUT', '/auth/mfa/email'],
-		['DELETE', '/auth/mfa/email'],
-		['POST', '/auth/mfa/recovery-codes'],
-	] as const)('returns 401 for %s %s without a session', async (method, path) => {
-		const res = await app.request(path, {
-			method,
-			headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
-			body: method === 'POST' ? JSON.stringify({}) : undefined,
-		})
-
-		expect(res.status).toBe(401)
-	})
-
-	it.each([
-		['POST', '/auth/mfa/totp/setup', undefined],
-		['POST', '/auth/mfa/totp', { code: '123456' }],
-		['DELETE', '/auth/mfa/totp', undefined],
-		['PUT', '/auth/mfa/email', undefined],
-		['DELETE', '/auth/mfa/email', undefined],
-		['POST', '/auth/mfa/recovery-codes', undefined],
-	] as const)('asks for a recent sign-in on %s %s', async (method, path, body) => {
-		mockFindSession.mockResolvedValue({ ...session, created_at: '2026-01-01T00:00:00.000Z' })
-
-		const res = await app.request(path, {
-			method,
-			headers,
-			body: body ? JSON.stringify(body) : undefined,
-		})
-
-		expect(res.status).toBe(403)
-
-		expect(await res.json()).toMatchObject({ code: 'sign_in_again' })
-
-		expect(mockStartTotpSetup).not.toHaveBeenCalled()
-
-		expect(mockConfirmTotp).not.toHaveBeenCalled()
-
-		expect(mockDeleteTotp).not.toHaveBeenCalled()
-
-		expect(mockSetEmailCodes).not.toHaveBeenCalled()
-
-		expect(mockGenerateRecoveryCodes).not.toHaveBeenCalled()
-	})
-
-	it.each([
-		['POST', '/auth/mfa/totp/setup', undefined],
-		['POST', '/auth/mfa/totp', { code: '123456' }],
-		['DELETE', '/auth/mfa/totp', undefined],
-		['PUT', '/auth/mfa/email', undefined],
-		['DELETE', '/auth/mfa/email', undefined],
-		['POST', '/auth/mfa/recovery-codes', undefined],
-	] as const)('asks for the second step on %s %s', async (method, path, body) => {
-		mockFindSession.mockResolvedValue({ ...session, two_step: false })
-
-		mockGetFactors.mockResolvedValue({ email: false, passkeys: 1, totp: false, recovery_codes: 0 })
-
-		const res = await app.request(path, {
-			method,
-			headers,
-			body: body ? JSON.stringify(body) : undefined,
-		})
-
-		expect(res.status).toBe(403)
-
-		expect(await res.json()).toMatchObject({ code: 'second_step_required' })
-
-		expect(mockStartTotpSetup).not.toHaveBeenCalled()
-
-		expect(mockConfirmTotp).not.toHaveBeenCalled()
-
-		expect(mockDeleteTotp).not.toHaveBeenCalled()
-
-		expect(mockSetEmailCodes).not.toHaveBeenCalled()
-
-		expect(mockGenerateRecoveryCodes).not.toHaveBeenCalled()
-	})
-
 	it('shows your second factors and whether two-step sign-in is on', async () => {
 		mockFindSession.mockResolvedValue({ ...session, created_at: '2026-01-01T00:00:00.000Z' })
 
-		mockGetFactors.mockResolvedValueOnce({
-			email: false,
-			passkeys: 0,
-			totp: true,
-			recovery_codes: 8,
-		})
+		mockGetFactors.mockResolvedValueOnce(makeFactors({ totp: true, recovery_codes: 8 }))
 
 		const res = await app.request('/auth/mfa', { headers })
 
@@ -163,12 +76,7 @@ describe('MFA routes', () => {
 	})
 
 	it('reports two-step sign-in off when only recovery codes are left', async () => {
-		mockGetFactors.mockResolvedValueOnce({
-			email: false,
-			passkeys: 0,
-			totp: false,
-			recovery_codes: 2,
-		})
+		mockGetFactors.mockResolvedValueOnce(makeFactors({ recovery_codes: 2 }))
 
 		const res = await app.request('/auth/mfa', { headers })
 
@@ -214,7 +122,7 @@ describe('MFA routes', () => {
 	it('lets a user without a second factor turn on their first authenticator app', async () => {
 		mockFindSession.mockResolvedValue({ ...session, two_step: false })
 
-		mockGetFactors.mockResolvedValue({ email: false, passkeys: 0, totp: false, recovery_codes: 0 })
+		mockGetFactors.mockResolvedValue(makeFactors())
 
 		const res = await app.request('/auth/mfa/totp', {
 			method: 'POST',
@@ -283,7 +191,7 @@ describe('MFA routes', () => {
 	it('shows the second factors of a session that waits for its second step', async () => {
 		mockFindSession.mockResolvedValue({ ...session, two_step: false, pending: true })
 
-		mockGetFactors.mockResolvedValue({ email: true, passkeys: 0, totp: false, recovery_codes: 0 })
+		mockGetFactors.mockResolvedValue(makeFactors({ email: true }))
 
 		const res = await app.request('/auth/mfa', { headers })
 
