@@ -158,7 +158,7 @@ describe.skipIf(!dockerAvailable)('createPasskeyRepository (integration)', () =>
 
 			const strangers = await addPasskey(await insertUser())
 
-			await users.removePassword(userId, 'this')
+			await users.removePassword(userId, { sessionId: 'this' })
 
 			// Both at once: only one may go.
 			const results = await Promise.all(ids.map((id) => passkeys.deletePasskey(id, userId)))
@@ -174,7 +174,7 @@ describe.skipIf(!dockerAvailable)('createPasskeyRepository (integration)', () =>
 			const id = await addPasskey(userId)
 
 			const results = await Promise.all([
-				users.removePassword(userId, 'this'),
+				users.removePassword(userId, { sessionId: 'this' }),
 				passkeys.deletePasskey(id, userId),
 			])
 
@@ -291,6 +291,30 @@ describe.skipIf(!dockerAvailable)('createPasskeyRepository (integration)', () =>
 			expect(await demote(testDb.db, 'carol@x.dev')).toBe('demoted')
 
 			expect(await roles(userId)).toEqual(['user'])
+		})
+
+		it('deletes the recovery codes of a demoted admin with no other factor', async () => {
+			const alone = await insertUser('dave@x.dev')
+
+			const withPasskey = await insertUser('fay@x.dev')
+
+			await addPasskey(withPasskey)
+
+			for (const userId of [alone, withPasskey]) {
+				await makeAdmin(userId)
+
+				await testDb.db.exec(
+					sql`INSERT INTO recovery_codes (user_id, code_hash) VALUES (${userId}, 'h')`,
+				)
+			}
+
+			await demote(testDb.db, 'dave@x.dev')
+
+			await demote(testDb.db, 'fay@x.dev')
+
+			const rows = await testDb.db.many(sql`SELECT user_id FROM recovery_codes`)
+
+			expect(rows).toEqual([{ user_id: withPasskey }])
 		})
 	})
 })

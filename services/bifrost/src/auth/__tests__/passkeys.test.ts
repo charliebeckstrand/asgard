@@ -259,11 +259,7 @@ describe('authenticatePasskey', () => {
 
 		expect(webauthn.verifyAuthenticationResponse).not.toHaveBeenCalled()
 
-		expect(reportEvent).toHaveBeenCalledWith({
-			type: 'login_failed',
-			ip: '203.0.113.7',
-			details: { passkey: 'credential-1' },
-		})
+		expect(reportEvent).toHaveBeenCalledWith({ type: 'login_failed', ip: '203.0.113.7' })
 	})
 
 	it('rejects a passkey that fails verification', async () => {

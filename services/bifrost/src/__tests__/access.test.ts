@@ -286,28 +286,14 @@ describe('a confirmation on an old session', () => {
 describe('access from another site', () => {
 	const FOREIGN = 'https://evil.example'
 
-	/** The preflight that a browser sends before `route`. No app signs one, because no browser calls bifrost. */
-	function preflight(route: string, origin: string) {
-		const [method = '', path = ''] = route.split(' ')
-
-		return app.request(path.replace('{id}', USER_ID), {
+	// An app's own server passes each request on, so even an app's page needs no leave.
+	it.each([FOREIGN, ORIGIN])('gives a page of %s no leave to call it', async (origin) => {
+		const res = await app.request('/auth/session', {
 			method: 'OPTIONS',
-			headers: { Origin: origin, 'Access-Control-Request-Method': method },
+			headers: { Origin: origin, 'Access-Control-Request-Method': 'GET' },
 		})
-	}
-
-	it.each(sessionRoutes)('%s gives another site no leave to call it', async (route) => {
-		const res = await preflight(route, FOREIGN)
 
 		expect(res.headers.get('access-control-allow-origin')).toBeNull()
-	})
-
-	it('gives an app leave to call a route', async () => {
-		const res = await preflight('GET /auth/session', ORIGIN)
-
-		expect(res.headers.get('access-control-allow-origin')).toBe(ORIGIN)
-
-		expect(res.headers.get('access-control-allow-credentials')).toBe('true')
 	})
 
 	it('gives another site no leave to read an answer', async () => {

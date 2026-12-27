@@ -58,7 +58,7 @@ describe.skipIf(!dockerAvailable)('createActivityRepository (integration)', () =
 		expect(listed[0]).toMatchObject({ actor_id: adminId, detail: null, ip: null })
 	})
 
-	it('lists at most `limit` entries', async () => {
+	it('lists at most `limit` entries, or all without one', async () => {
 		const userId = await insertUser()
 
 		for (let i = 0; i < 3; i++) {
@@ -66,6 +66,8 @@ describe.skipIf(!dockerAvailable)('createActivityRepository (integration)', () =
 		}
 
 		expect(await activity.listActivity(userId, 2)).toHaveLength(2)
+
+		expect(await activity.listActivity(userId)).toHaveLength(3)
 	})
 
 	it('keeps the entry when the admin who acted is gone', async () => {

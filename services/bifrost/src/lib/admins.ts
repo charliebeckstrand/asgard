@@ -1,4 +1,5 @@
 import { type Db, type Queryable, sql } from 'saga'
+import { deleteUnusedRecoveryCodes } from './mfa-repository.js'
 import { type ActivityAction, normalizeEmail } from './schemas.js'
 
 // Admins are made and unmade by the operator from the command line, never through
@@ -38,7 +39,10 @@ export function promote(db: Db, email: string): Promise<'promoted' | 'not_found'
 	})
 }
 
-/** Takes the admin role away. The user keeps their other roles. */
+/**
+ * Takes the admin role away. The user keeps their other roles. Their recovery
+ * codes go when the emailed codes of an admin were their only second factor.
+ */
 export function demote(db: Db, email: string): Promise<'demoted' | 'not_found'> {
 	return db.tx(async (tx) => {
 		const user = await tx.first<{ id: string }>(
@@ -50,6 +54,8 @@ export function demote(db: Db, email: string): Promise<'demoted' | 'not_found'> 
 		)
 
 		if (!user) return 'not_found'
+
+		await deleteUnusedRecoveryCodes(tx, user.id)
 
 		await recordOperatorAction(tx, user.id, 'demoted')
 

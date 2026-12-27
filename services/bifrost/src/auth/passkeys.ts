@@ -154,7 +154,7 @@ export async function authenticatePasskey(
 	const userId = await verifyPasskey(response)
 
 	if (!userId) {
-		reportEvent({ type: 'login_failed', ip, details: { passkey: response.id } })
+		reportEvent({ type: 'login_failed', ip })
 
 		throw new AuthError('invalid_credentials', 'Passkey not recognized')
 	}
@@ -200,8 +200,4 @@ export async function deletePasskey(userId: string, id: string): Promise<void> {
 			'Add a password or connect an account first, so that you can still sign in',
 		)
 	}
-}
-
-export function deleteExpiredChallenges(): Promise<number> {
-	return passkeyRepository.deleteExpiredChallenges()
 }

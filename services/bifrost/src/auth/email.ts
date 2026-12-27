@@ -91,7 +91,8 @@ interface LinkEmail {
  * `origin`, the app it opens. Like a session, the link holds 32 random bytes
  * and the database only their SHA-256. Returns false, and sends nothing, when
  * the user was sent one less than a minute ago. When the day's limits leave no
- * room, nothing is stored, so the link already in the inbox keeps working.
+ * room, nothing is stored, so the link already in the inbox keeps working. A
+ * link whose email fails is forgotten, so the user can ask again at once.
  */
 async function sendLink(
 	user: { id: string; to: string; verified: boolean },
@@ -100,8 +101,10 @@ async function sendLink(
 ): Promise<boolean> {
 	const token = randomToken()
 
+	const id = hashToken(token)
+
 	const created = await emailTokenRepository.createToken(
-		hashToken(token),
+		id,
 		user.id,
 		email.purpose,
 		expiresIn(email.ttlSeconds),
@@ -118,11 +121,17 @@ async function sendLink(
 
 	const link = `${origin}${email.path}?token=${token}`
 
-	await sendEmail({
-		to: user.to,
-		subject: email.subject,
-		text: email.text(link).join('\n\n'),
-	})
+	try {
+		await sendEmail({
+			to: user.to,
+			subject: email.subject,
+			text: email.text(link).join('\n\n'),
+		})
+	} catch (err) {
+		await emailTokenRepository.deleteToken(id)
+
+		throw err
+	}
 
 	return true
 }
@@ -217,20 +226,22 @@ export async function sendAccountExistsEmail(email: string, origin: string): Pro
 
 /**
  * Sets a new password with a reset link, and signs the user out everywhere. The
- * link reached their inbox, so their email counts as verified. With
- * `removeSignIns`, it also removes every other way to sign in, for an owner who
- * thinks someone else got in. The link that undoes an email change also gives
- * the old email back.
+ * link reached their inbox, so their email counts as verified. Their known
+ * browsers are forgotten, except the one that resets (`device`, the token of its
+ * `__Host-device` cookie). With `removeSignIns`, it also removes every other way
+ * to sign in, for an owner who thinks someone else got in. The link that undoes
+ * an email change also gives the old email back.
  */
 export async function resetPassword(
 	token: string,
 	password: string,
-	{ removeSignIns = false }: { removeSignIns?: boolean } = {},
+	{ removeSignIns = false, device }: { removeSignIns?: boolean; device?: string } = {},
 ): Promise<{ userId: string; emailRestored: boolean }> {
 	const hashedPassword = await hashNewPassword(password)
 
 	const reset = await emailTokenRepository.resetPassword(hashToken(token), hashedPassword, {
 		removeSignIns,
+		deviceId: device && hashToken(device),
 	})
 
 	if (!reset) {
@@ -472,24 +483,4 @@ function codeRejected(): AuthError {
 		'code_rejected',
 		'That code is not correct, or it has expired. Check it, or ask for a new one',
 	)
-}
-
-export function deleteExpiredEmailReversals(): Promise<number> {
-	return emailTokenRepository.deleteExpiredEmailReversals()
-}
-
-export function deleteExpiredEmailChanges(): Promise<number> {
-	return emailTokenRepository.deleteExpiredEmailChanges()
-}
-
-export function deleteExpiredEmailCodes(): Promise<number> {
-	return emailTokenRepository.deleteExpiredCodes()
-}
-
-export function deleteExpiredEmailTokens(): Promise<number> {
-	return emailTokenRepository.deleteExpiredTokens()
-}
-
-export function deleteOldSentEmails(): Promise<number> {
-	return emailTokenRepository.deleteOldSentEmails()
 }

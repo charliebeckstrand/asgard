@@ -166,6 +166,18 @@ describe('sendVerificationEmail', () => {
 
 		expect(sendEmail).not.toHaveBeenCalled()
 	})
+
+	it('forgets the link when the email fails, so another can go at once', async () => {
+		sendEmail.mockRejectedValue(new Error('mail down'))
+
+		const sending = sendVerificationEmail({ id: USER_ID, email: 'alice@example.com' }, ORIGIN)
+
+		await expect(sending).rejects.toThrow('mail down')
+
+		const [id] = emailTokenRepository.createToken.mock.calls[0] ?? []
+
+		expect(emailTokenRepository.deleteToken).toHaveBeenCalledWith(id)
+	})
 })
 
 describe('verifyEmail', () => {
@@ -455,11 +467,11 @@ describe('resetPassword', () => {
 	it('keeps the other ways to sign in unless asked to remove them', async () => {
 		await resetPassword('token', 'new password')
 
-		await resetPassword('token', 'new password', { removeSignIns: true })
+		await resetPassword('token', 'new password', { removeSignIns: true, device: 'device-token' })
 
 		expect(emailTokenRepository.resetPassword.mock.calls.map((call) => call[2])).toEqual([
 			{ removeSignIns: false },
-			{ removeSignIns: true },
+			{ removeSignIns: true, deviceId: hashToken('device-token') },
 		])
 	})
 

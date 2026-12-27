@@ -74,6 +74,29 @@ describe('validationHook', () => {
 		expect(body.statusCode).toBe(400)
 	})
 
+	it('names the request invalid, for a client to act on', async () => {
+		const res = await app.request('/test', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ email: 'user@example.com', password: 'short' }),
+		})
+
+		expect(await res.json()).toMatchObject({ code: 'invalid_request' })
+	})
+
+	it('puts the field in front of a message that does not name it', async () => {
+		const res = await app.request('/test', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ email: 'not-an-email' }),
+		})
+
+		expect(await res.json()).toMatchObject({
+			message:
+				'Invalid email address; `password`: Invalid input: expected string, received undefined',
+		})
+	})
+
 	it('passes through valid requests', async () => {
 		const res = await app.request('/test', {
 			method: 'POST',

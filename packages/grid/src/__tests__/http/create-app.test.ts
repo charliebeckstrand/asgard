@@ -48,7 +48,7 @@ describe('createApp', () => {
 		expect(body.info.title).toBe('API')
 	})
 
-	it('answers 413 to a body over 64 KiB', async () => {
+	it('answers 413 to a body over 256 KiB', async () => {
 		const app = createApp({
 			basePath: '/api',
 			title: 'API',
@@ -58,13 +58,15 @@ describe('createApp', () => {
 
 		app.post('/api/echo', async (c) => c.text(await c.req.text()))
 
-		const small = await app.request('/api/echo', { method: 'POST', body: 'x'.repeat(1024) })
+		const small = await app.request('/api/echo', { method: 'POST', body: 'x'.repeat(100 * 1024) })
 
-		const large = await app.request('/api/echo', { method: 'POST', body: 'x'.repeat(65 * 1024) })
+		const large = await app.request('/api/echo', { method: 'POST', body: 'x'.repeat(257 * 1024) })
 
 		expect(small.status).toBe(200)
 
 		expect(large.status).toBe(413)
+
+		expect(await large.json()).toMatchObject({ code: 'body_too_large' })
 	})
 
 	it('answers 500 when a route throws', async () => {
@@ -113,7 +115,7 @@ describe('createApp', () => {
 		expect(res.status).toBe(200)
 	})
 
-	it('sends no CORS headers unless asked to', async () => {
+	it('sends no CORS headers', async () => {
 		const app = createApp({ basePath: '/test', title: 'Test', logger })
 
 		const res = await app.request('/test', { headers: { Origin: 'https://example.com' } })

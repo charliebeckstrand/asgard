@@ -123,9 +123,8 @@ services:
       - key: DATABASE_CA_CERT
         scope: RUN_TIME
         value: ${bifrost-db.CA_CERT}
-      # Only apps that deploy: each origin is trusted for credentialed CORS,
-      # CSRF, passkeys and emailed links. Add picks or admin when
-      # Midgard deploys it.
+      # Only apps that deploy: each origin is trusted for CSRF, passkeys and
+      # emailed links. Add picks or admin when Midgard deploys it.
       - key: APP_ORIGINS
         scope: RUN_TIME
         value: https://places.ivoryimage.dev,https://numbers.ivoryimage.dev
