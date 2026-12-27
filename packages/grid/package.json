@@ -53,7 +53,6 @@
 		"@hono/zod-openapi": "^1.6.4",
 		"hono": "^5.0.0",
 		"pino": "^10.4.0",
-		"skuld": "workspace:*",
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {

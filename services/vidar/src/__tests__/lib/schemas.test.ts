@@ -1,4 +1,4 @@
-import { CheckIpResponseSchema, IngestEventSchema } from '../index.js'
+import { CheckIpResponseSchema, IngestEventSchema } from '../../lib/schemas.js'
 
 const event = { ip: '192.168.1.1', event_type: 'login_failed', service: 'bifrost' }
 
