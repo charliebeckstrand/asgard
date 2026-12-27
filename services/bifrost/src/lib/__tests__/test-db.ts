@@ -1,56 +1,66 @@
 import { randomUUID } from 'node:crypto'
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { createDb, type Db, migrate, sql } from 'saga'
-import { startPostgres } from 'vali/containers'
+import { resolve } from 'node:path'
+import { createDb, migrate, sql } from 'saga'
+import { type StartedPostgreSqlContainer, startPostgres } from 'vali/containers'
 
-const migrationsDir = resolve(dirname(fileURLToPath(import.meta.url)), '../../../migrations')
+const migrationsDir = resolve(import.meta.dirname, '../../../migrations')
 
-export interface TestDb {
-	/** The handle to pass to the code under test. */
-	db: Db
-	/** Inserts a user, with a random email unless given one, and returns its id. */
-	insertUser(options?: { email?: string; hashedPassword?: string }): Promise<string>
-	/** Empties every table, so each test starts clean. */
-	reset(): Promise<void>
-	stop(): Promise<void>
-}
+/**
+ * Gives the tests of a file a Postgres container with bifrost's migrations
+ * applied, and empties every table before each test. Returns the `db` to pass to
+ * the code under test, and helpers that store rows in it.
+ */
+export function setupTestDb() {
+	let container: StartedPostgreSqlContainer | undefined
 
-/** Starts Postgres in a container with bifrost's migrations applied. */
-export async function startTestDb(): Promise<TestDb> {
-	const container = await startPostgres()
-
-	const url = container.getConnectionUri()
-
-	await migrate({ url }, migrationsDir)
+	let url = ''
 
 	const db = createDb(() => ({ url }))
+
+	beforeAll(async () => {
+		container = await startPostgres()
+
+		url = container.getConnectionUri()
+
+		await migrate({ url }, migrationsDir)
+	}, 60_000)
+
+	afterAll(async () => {
+		await db.close()
+
+		await container?.stop()
+	})
+
+	beforeEach(async () => {
+		await db.exec(sql`
+			DO $$ BEGIN
+				EXECUTE (
+					SELECT 'TRUNCATE ' || string_agg(format('%I', tablename), ', ') || ' CASCADE'
+					FROM pg_tables
+					WHERE schemaname = 'public'
+				);
+			END $$
+		`)
+	})
 
 	return {
 		db,
 
-		insertUser({ email = `${randomUUID()}@x.dev`, hashedPassword = 'h' } = {}) {
-			return db.val<string>(
+		/** Inserts a user, with a random email unless given one, and returns its id. */
+		insertUser: (email = `${randomUUID()}@x.dev`, hashedPassword = 'old-hash') =>
+			db.val<string>(
 				sql`INSERT INTO users (email, hashed_password) VALUES (${email}, ${hashedPassword}) RETURNING id`,
+			),
+
+		async makeAdmin(userId: string) {
+			await db.exec(sql`UPDATE users SET roles = '{user,admin}' WHERE id = ${userId}`)
+		},
+
+		/** Inserts a session that lasts a day. */
+		async insertSession(id: string, userId: string) {
+			await db.exec(
+				sql`INSERT INTO sessions (id, user_id, expires_at) VALUES (${id}, ${userId}, now() + interval '1 day')`,
 			)
-		},
-
-		async reset() {
-			await db.exec(sql`
-				DO $$ BEGIN
-					EXECUTE (
-						SELECT 'TRUNCATE ' || string_agg(format('%I', tablename), ', ') || ' CASCADE'
-						FROM pg_tables
-						WHERE schemaname = 'public'
-					);
-				END $$
-			`)
-		},
-
-		async stop() {
-			await db.close()
-
-			await container.stop()
 		},
 	}
 }

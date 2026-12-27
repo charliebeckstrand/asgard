@@ -1,30 +1,14 @@
 import { sql } from 'saga'
 import { dockerAvailable } from 'vali/containers'
-import type { ActivityRepository } from '../activity-repository.js'
 import { createActivityRepository } from '../activity-repository.js'
 import { demote } from '../admins.js'
-import { startTestDb, type TestDb } from './test-db.js'
+import { setupTestDb } from './test-db.js'
 
-let testDb: TestDb
-let activity: ActivityRepository
+const { db, insertUser } = setupTestDb()
 
-const insertUser = (email?: string) => testDb.insertUser({ email })
+const activity = createActivityRepository(db)
 
 describe.skipIf(!dockerAvailable)('createActivityRepository (integration)', () => {
-	beforeAll(async () => {
-		testDb = await startTestDb()
-
-		activity = createActivityRepository(testDb.db)
-	}, 60_000)
-
-	afterAll(async () => {
-		await testDb?.stop()
-	})
-
-	beforeEach(async () => {
-		await testDb.reset()
-	})
-
 	it('lists what happened to the user, newest first', async () => {
 		const userId = await insertUser()
 
@@ -77,7 +61,7 @@ describe.skipIf(!dockerAvailable)('createActivityRepository (integration)', () =
 
 		await activity.record({ userId, actorId: adminId, action: 'deactivated' })
 
-		await testDb.db.exec(sql`DELETE FROM users WHERE id = ${adminId}`)
+		await db.exec(sql`DELETE FROM users WHERE id = ${adminId}`)
 
 		expect(await activity.listActivity(userId, 50)).toMatchObject([
 			{ action: 'deactivated', actor_id: null },
@@ -91,7 +75,7 @@ describe.skipIf(!dockerAvailable)('createActivityRepository (integration)', () =
 
 		await activity.record({ userId, actorId: userId, action: 'email_verified' })
 
-		await testDb.db.exec(
+		await db.exec(
 			sql`UPDATE activity SET created_at = now() - interval '91 days' WHERE action = 'signed_in'`,
 		)
 
@@ -103,7 +87,7 @@ describe.skipIf(!dockerAvailable)('createActivityRepository (integration)', () =
 	it('records what the operator did, with no actor', async () => {
 		const userId = await insertUser('erin@x.dev')
 
-		expect(await demote(testDb.db, 'erin@x.dev')).toBe('demoted')
+		expect(await demote(db, 'erin@x.dev')).toBe('demoted')
 
 		expect(await activity.listActivity(userId, 50)).toMatchObject([
 			{ action: 'demoted', actor_id: null },
