@@ -12,25 +12,10 @@ Commands:
 Options:
   --dir <path>        Migrations directory (default: ./migrations)
   --env-file <path>   Load environment variables from a file first
+  --help              Show this help
 
 migrate and status connect with DATABASE_URL, and verify the server with
 DATABASE_CA_CERT when it is set. Production requires DATABASE_CA_CERT.`
-
-const { values, positionals } = parseArgs({
-	allowPositionals: true,
-	options: {
-		dir: { type: 'string', default: 'migrations' },
-		'env-file': { type: 'string' },
-	},
-})
-
-const [command, name] = positionals
-
-const dir = resolve(values.dir)
-
-if (values['env-file']) {
-	process.loadEnvFile(values['env-file'])
-}
 
 function connection() {
 	const url = process.env.DATABASE_URL
@@ -50,6 +35,29 @@ function connection() {
 }
 
 async function run(): Promise<void> {
+	const { values, positionals } = parseArgs({
+		allowPositionals: true,
+		options: {
+			dir: { type: 'string', default: 'migrations' },
+			'env-file': { type: 'string' },
+			help: { type: 'boolean' },
+		},
+	})
+
+	if (values.help) {
+		console.log(usage)
+
+		return
+	}
+
+	const [command, ...words] = positionals
+
+	const dir = resolve(values.dir)
+
+	if (values['env-file']) {
+		process.loadEnvFile(values['env-file'])
+	}
+
 	switch (command) {
 		case 'migrate': {
 			const applied = await migrate(connection(), dir)
@@ -70,7 +78,7 @@ async function run(): Promise<void> {
 		}
 
 		case 'new': {
-			console.log(`created ${await createMigration(dir, name ?? '')}`)
+			console.log(`created ${await createMigration(dir, words.join(' '))}`)
 
 			return
 		}
