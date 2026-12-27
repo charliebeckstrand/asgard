@@ -5,7 +5,7 @@ import { logger } from '../lib/log.js'
 import { banForAtLeast } from './bans.js'
 import { createThreat } from './threats.js'
 
-export interface Rule {
+interface Rule {
 	id: string
 	name: string
 	event_type: string
@@ -17,7 +17,7 @@ export interface Rule {
 	distinct_accounts?: number
 }
 
-export const RULES: Rule[] = [
+const RULES: Rule[] = [
 	{
 		id: 'brute_force',
 		name: 'Brute Force Detection',

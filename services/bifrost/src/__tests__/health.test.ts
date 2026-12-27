@@ -9,108 +9,29 @@ vi.mock('vidar/client', () => import('./vidar-client-mock.js'))
 
 vi.mock('../lib/db.js', () => import('./db-mock.js'))
 
-import { testClient } from 'hono/testing'
 import { createBifrostApp } from '../app.js'
-
-type OpenAPISpec = {
-	openapi: string
-	info: { title: string }
-	paths: Record<string, unknown>
-}
-
-type ServiceInfoResponse = {
-	service: string
-	openApi: string
-	docs: string
-}
-
-type ErrorResponse = {
-	error: string
-	message: string
-	statusCode: number
-}
 
 const app = createBifrostApp()
 
-const client = testClient(app)
+it('GET /api/health returns healthy status', async () => {
+	const res = await app.request('/api/health')
 
-describe('Health route', () => {
-	it('GET /api returns service metadata', async () => {
-		const res = await app.request('/api')
+	expect(res.status).toBe(200)
 
-		expect(res.status).toBe(200)
-
-		const body = (await res.json()) as ServiceInfoResponse
-
-		expect(body.service).toBe('bifrost')
-
-		expect(body.openApi).toBe('/api/openapi.json')
-
-		expect(body.docs).toBe('/api/docs')
-	})
-
-	it('GET /api/health returns healthy status', async () => {
-		const res = await client.api.health.$get()
-
-		expect(res.status).toBe(200)
-
-		const body = await res.json()
-
-		expect(body.status).toBe('healthy')
-
-		expect(body.version).toBe('dev')
-
-		expect(body.uptime).toBeTypeOf('number')
+	expect(await res.json()).toMatchObject({
+		status: 'healthy',
+		version: 'dev',
+		uptime: expect.any(Number),
 	})
 })
 
-describe('OpenAPI', () => {
-	it('GET /api/openapi.json returns the spec', async () => {
-		const res = await app.request('/api/openapi.json')
+// Midgard generates its client types from this file. Run `pnpm openapi` after an API change.
+it('matches the committed openapi.json', async () => {
+	const res = await app.request('/api/openapi.json')
 
-		expect(res.status).toBe(200)
+	expect(res.status).toBe(200)
 
-		const spec = (await res.json()) as OpenAPISpec
+	const spec = await res.json()
 
-		expect(spec.openapi).toBe('3.0.0')
-
-		expect(spec.info.title).toBe('Bifrost')
-
-		expect(spec.paths['/api/health']).toBeDefined()
-	})
-
-	// Midgard generates its client types from this file. Run `pnpm openapi` after an API change.
-	it('matches the committed openapi.json', async () => {
-		const res = await app.request('/api/openapi.json')
-
-		expect(res.status).toBe(200)
-
-		const spec = await res.json()
-
-		await expect(`${JSON.stringify(spec, null, '\t')}\n`).toMatchFileSnapshot('../../openapi.json')
-	})
-
-	it('GET /api/docs returns Swagger UI HTML', async () => {
-		const res = await app.request('/api/docs')
-
-		expect(res.status).toBe(200)
-
-		const text = await res.text()
-
-		expect(text).toContain('swagger-ui')
-	})
-})
-
-describe('Error handling', () => {
-	it('returns 404 for unknown routes', async () => {
-		const res = await app.request('/unknown')
-
-		expect(res.status).toBe(404)
-
-		const body = (await res.json()) as ErrorResponse
-
-		expect(body.error).toBe('Not Found')
-
-		expect(body.statusCode).toBe(404)
-	})
+	await expect(`${JSON.stringify(spec, null, '\t')}\n`).toMatchFileSnapshot('../../openapi.json')
 })

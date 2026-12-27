@@ -2,19 +2,17 @@ import { randomUUID } from 'node:crypto'
 import { sql } from 'saga'
 import { dockerAvailable } from 'vali/containers'
 import { demote, promote } from '../admins.js'
-import type { PasskeyRepository } from '../passkey-repository.js'
 import { createPasskeyRepository } from '../passkey-repository.js'
-import type { UserRepository } from '../user-repository.js'
 import { createUserRepository } from '../user-repository.js'
-import { startTestDb, type TestDb } from './test-db.js'
+import { setupTestDb } from './test-db.js'
 
-let testDb: TestDb
-let users: UserRepository
-let passkeys: PasskeyRepository
+const { db, insertSession, insertUser, makeAdmin } = setupTestDb()
+
+const users = createUserRepository(db)
+
+const passkeys = createPasskeyRepository(db)
 
 const inAMinute = () => new Date(Date.now() + 60_000)
-
-const insertUser = (email?: string) => testDb.insertUser({ email })
 
 async function addPasskey(userId: string, id = randomUUID()) {
 	await passkeys.insertPasskey(userId, {
@@ -28,30 +26,10 @@ async function addPasskey(userId: string, id = randomUUID()) {
 }
 
 async function verify(userId: string) {
-	await testDb.db.exec(sql`UPDATE users SET is_verified = true WHERE id = ${userId}`)
-}
-
-async function makeAdmin(userId: string) {
-	await testDb.db.exec(sql`UPDATE users SET roles = '{user,admin}' WHERE id = ${userId}`)
+	await db.exec(sql`UPDATE users SET is_verified = true WHERE id = ${userId}`)
 }
 
 describe.skipIf(!dockerAvailable)('createPasskeyRepository (integration)', () => {
-	beforeAll(async () => {
-		testDb = await startTestDb()
-
-		users = createUserRepository(testDb.db)
-
-		passkeys = createPasskeyRepository(testDb.db)
-	}, 60_000)
-
-	afterAll(async () => {
-		await testDb?.stop()
-	})
-
-	beforeEach(async () => {
-		await testDb.reset()
-	})
-
 	describe('passkeys', () => {
 		it('stores a passkey and reads it back whole', async () => {
 			const userId = await insertUser()
@@ -186,7 +164,7 @@ describe.skipIf(!dockerAvailable)('createPasskeyRepository (integration)', () =>
 
 			const id = await addPasskey(userId)
 
-			await testDb.db.exec(sql`DELETE FROM users WHERE id = ${userId}`)
+			await db.exec(sql`DELETE FROM users WHERE id = ${userId}`)
 
 			expect(await passkeys.findPasskey(id)).toBeNull()
 		})
@@ -244,15 +222,13 @@ describe.skipIf(!dockerAvailable)('createPasskeyRepository (integration)', () =>
 
 			await verify(userId)
 
-			await testDb.db.exec(
-				sql`INSERT INTO sessions (id, user_id, expires_at) VALUES ('s1', ${userId}, now() + interval '1 day')`,
-			)
+			await insertSession('s1', userId)
 
-			expect(await promote(testDb.db, ' Alice@X.dev ')).toBe('promoted')
+			expect(await promote(db, ' Alice@X.dev ')).toBe('promoted')
 
 			expect(await roles(userId)).toEqual(['user', 'admin'])
 
-			const rows = await testDb.db.many(sql`SELECT 1 FROM sessions WHERE user_id = ${userId}`)
+			const rows = await db.many(sql`SELECT 1 FROM sessions WHERE user_id = ${userId}`)
 
 			expect(rows).toHaveLength(0)
 		})
@@ -262,9 +238,9 @@ describe.skipIf(!dockerAvailable)('createPasskeyRepository (integration)', () =>
 
 			await verify(userId)
 
-			await promote(testDb.db, 'dan@x.dev')
+			await promote(db, 'dan@x.dev')
 
-			await promote(testDb.db, 'dan@x.dev')
+			await promote(db, 'dan@x.dev')
 
 			expect(await roles(userId)).toEqual(['user', 'admin'])
 		})
@@ -272,15 +248,15 @@ describe.skipIf(!dockerAvailable)('createPasskeyRepository (integration)', () =>
 		it("won't promote a user who hasn't verified their email", async () => {
 			const userId = await insertUser('erin@x.dev')
 
-			expect(await promote(testDb.db, 'erin@x.dev')).toBe('unverified')
+			expect(await promote(db, 'erin@x.dev')).toBe('unverified')
 
 			expect(await roles(userId)).toEqual(['user'])
 		})
 
 		it('reports an unknown email', async () => {
-			expect(await promote(testDb.db, 'nobody@x.dev')).toBe('not_found')
+			expect(await promote(db, 'nobody@x.dev')).toBe('not_found')
 
-			expect(await demote(testDb.db, 'nobody@x.dev')).toBe('not_found')
+			expect(await demote(db, 'nobody@x.dev')).toBe('not_found')
 		})
 
 		it('demotes an admin', async () => {
@@ -288,7 +264,7 @@ describe.skipIf(!dockerAvailable)('createPasskeyRepository (integration)', () =>
 
 			await makeAdmin(userId)
 
-			expect(await demote(testDb.db, 'carol@x.dev')).toBe('demoted')
+			expect(await demote(db, 'carol@x.dev')).toBe('demoted')
 
 			expect(await roles(userId)).toEqual(['user'])
 		})
@@ -303,16 +279,14 @@ describe.skipIf(!dockerAvailable)('createPasskeyRepository (integration)', () =>
 			for (const userId of [alone, withPasskey]) {
 				await makeAdmin(userId)
 
-				await testDb.db.exec(
-					sql`INSERT INTO recovery_codes (user_id, code_hash) VALUES (${userId}, 'h')`,
-				)
+				await db.exec(sql`INSERT INTO recovery_codes (user_id, code_hash) VALUES (${userId}, 'h')`)
 			}
 
-			await demote(testDb.db, 'dave@x.dev')
+			await demote(db, 'dave@x.dev')
 
-			await demote(testDb.db, 'fay@x.dev')
+			await demote(db, 'fay@x.dev')
 
-			const rows = await testDb.db.many(sql`SELECT user_id FROM recovery_codes`)
+			const rows = await db.many(sql`SELECT user_id FROM recovery_codes`)
 
 			expect(rows).toEqual([{ user_id: withPasskey }])
 		})

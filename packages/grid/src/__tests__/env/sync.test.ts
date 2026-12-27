@@ -1,21 +1,20 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createTempDir } from 'vali/fixtures'
 import { syncEnv } from '../../env/sync.js'
 
-async function writeManifest(
-	root: string,
-	subdir: string,
-	name: string,
-	manifest: object,
-): Promise<void> {
-	await mkdir(join(root, subdir, name), { recursive: true })
+let tmp: Awaited<ReturnType<typeof createTempDir>>
 
-	await writeFile(join(root, subdir, name, 'manifest.json'), JSON.stringify(manifest))
+beforeEach(async () => {
+	tmp = await createTempDir('grid-sync-')
+})
+
+function writeManifest(name: string, port: number, vars: object): Promise<void> {
+	return tmp.writeFile(`services/${name}/manifest.json`, JSON.stringify({ name, port, vars }))
 }
 
-async function readEnv(path: string): Promise<Record<string, string>> {
-	const raw = await readFile(path, 'utf-8')
+async function readEnv(service: string): Promise<Record<string, string>> {
+	const raw = await readFile(join(tmp.path, 'services', service, '.env'), 'utf-8')
 
 	return Object.fromEntries(
 		raw
@@ -31,23 +30,13 @@ async function readEnv(path: string): Promise<Record<string, string>> {
 
 describe('syncEnv', () => {
 	it('writes resolved .env files for every manifest', async () => {
-		const tmp = await createTempDir('grid-sync-')
-
-		onTestFinished(() => tmp.cleanup())
-
-		await writeFile(join(tmp.path, 'pnpm-workspace.yaml'), '')
-
-		await writeManifest(tmp.path, 'services', 'alpha', {
-			name: 'alpha',
-			port: 4000,
-			vars: { GREETING: { type: 'value', default: 'hi' } },
-		})
+		await writeManifest('alpha', 4000, { GREETING: { type: 'value', default: 'hi' } })
 
 		const result = syncEnv({ workspaceRoot: tmp.path })
 
 		expect(result.written).toEqual(['alpha'])
 
-		const env = await readEnv(join(tmp.path, 'services/alpha/.env'))
+		const env = await readEnv('alpha')
 
 		expect(env.PORT).toBe('4000')
 
@@ -55,29 +44,19 @@ describe('syncEnv', () => {
 	})
 
 	it('generates and persists secrets across runs', async () => {
-		const tmp = await createTempDir('grid-sync-')
-
-		onTestFinished(() => tmp.cleanup())
-
-		await writeFile(join(tmp.path, 'pnpm-workspace.yaml'), '')
-
-		await writeManifest(tmp.path, 'services', 'alpha', {
-			name: 'alpha',
-			port: 4000,
-			vars: { TOKEN: { type: 'secret' } },
-		})
+		await writeManifest('alpha', 4000, { TOKEN: { type: 'secret' } })
 
 		const first = syncEnv({ workspaceRoot: tmp.path })
 
 		expect(first.generated).toEqual(['alpha:TOKEN'])
 
-		const env1 = await readEnv(join(tmp.path, 'services/alpha/.env'))
+		const env1 = await readEnv('alpha')
 
 		const second = syncEnv({ workspaceRoot: tmp.path })
 
 		expect(second.generated).toEqual([])
 
-		const env2 = await readEnv(join(tmp.path, 'services/alpha/.env'))
+		const env2 = await readEnv('alpha')
 
 		expect(env1.TOKEN).toBe(env2.TOKEN)
 
@@ -85,21 +64,11 @@ describe('syncEnv', () => {
 	})
 
 	it('rotates every cached secret when rotate is true', async () => {
-		const tmp = await createTempDir('grid-sync-')
-
-		onTestFinished(() => tmp.cleanup())
-
-		await writeFile(join(tmp.path, 'pnpm-workspace.yaml'), '')
-
-		await writeManifest(tmp.path, 'services', 'alpha', {
-			name: 'alpha',
-			port: 4000,
-			vars: { TOKEN: { type: 'secret' }, OTHER: { type: 'secret' } },
-		})
+		await writeManifest('alpha', 4000, { TOKEN: { type: 'secret' }, OTHER: { type: 'secret' } })
 
 		syncEnv({ workspaceRoot: tmp.path })
 
-		const before = await readEnv(join(tmp.path, 'services/alpha/.env'))
+		const before = await readEnv('alpha')
 
 		const result = syncEnv({ workspaceRoot: tmp.path, rotate: true })
 
@@ -107,7 +76,7 @@ describe('syncEnv', () => {
 
 		expect(result.generated.sort()).toEqual(['alpha:OTHER', 'alpha:TOKEN'])
 
-		const after = await readEnv(join(tmp.path, 'services/alpha/.env'))
+		const after = await readEnv('alpha')
 
 		expect(after.TOKEN).not.toBe(before.TOKEN)
 
@@ -115,27 +84,17 @@ describe('syncEnv', () => {
 	})
 
 	it('rotates a single named secret when rotate is an array', async () => {
-		const tmp = await createTempDir('grid-sync-')
-
-		onTestFinished(() => tmp.cleanup())
-
-		await writeFile(join(tmp.path, 'pnpm-workspace.yaml'), '')
-
-		await writeManifest(tmp.path, 'services', 'alpha', {
-			name: 'alpha',
-			port: 4000,
-			vars: { TOKEN: { type: 'secret' }, OTHER: { type: 'secret' } },
-		})
+		await writeManifest('alpha', 4000, { TOKEN: { type: 'secret' }, OTHER: { type: 'secret' } })
 
 		syncEnv({ workspaceRoot: tmp.path })
 
-		const before = await readEnv(join(tmp.path, 'services/alpha/.env'))
+		const before = await readEnv('alpha')
 
 		const result = syncEnv({ workspaceRoot: tmp.path, rotate: ['TOKEN'] })
 
 		expect(result.rotated).toEqual(['alpha:TOKEN'])
 
-		const after = await readEnv(join(tmp.path, 'services/alpha/.env'))
+		const after = await readEnv('alpha')
 
 		expect(after.TOKEN).not.toBe(before.TOKEN)
 
@@ -143,16 +102,9 @@ describe('syncEnv', () => {
 	})
 
 	it.each(['TOKNE', 'PLAIN'])('refuses to rotate %s, which is not a secret', async (name) => {
-		const tmp = await createTempDir('grid-sync-')
-
-		onTestFinished(() => tmp.cleanup())
-
-		await writeFile(join(tmp.path, 'pnpm-workspace.yaml'), '')
-
-		await writeManifest(tmp.path, 'services', 'alpha', {
-			name: 'alpha',
-			port: 4000,
-			vars: { TOKEN: { type: 'secret' }, PLAIN: { type: 'value', default: 'x' } },
+		await writeManifest('alpha', 4000, {
+			TOKEN: { type: 'secret' },
+			PLAIN: { type: 'value', default: 'x' },
 		})
 
 		expect(() => syncEnv({ workspaceRoot: tmp.path, rotate: [name] })).toThrow(
@@ -161,31 +113,17 @@ describe('syncEnv', () => {
 	})
 
 	it('resolves cross-service refs to URLs and shared secrets', async () => {
-		const tmp = await createTempDir('grid-sync-')
+		await writeManifest('producer', 4001, { API_KEY: { type: 'secret' } })
 
-		onTestFinished(() => tmp.cleanup())
-
-		await writeFile(join(tmp.path, 'pnpm-workspace.yaml'), '')
-
-		await writeManifest(tmp.path, 'services', 'producer', {
-			name: 'producer',
-			port: 4001,
-			vars: { API_KEY: { type: 'secret' } },
-		})
-
-		await writeManifest(tmp.path, 'services', 'consumer', {
-			name: 'consumer',
-			port: 4002,
-			vars: {
-				PRODUCER_URL: { type: 'ref', service: 'producer' },
-				PRODUCER_KEY: { type: 'ref', service: 'producer', key: 'API_KEY' },
-			},
+		await writeManifest('consumer', 4002, {
+			PRODUCER_URL: { type: 'ref', service: 'producer' },
+			PRODUCER_KEY: { type: 'ref', service: 'producer', key: 'API_KEY' },
 		})
 
 		syncEnv({ workspaceRoot: tmp.path })
 
-		const producer = await readEnv(join(tmp.path, 'services/producer/.env'))
-		const consumer = await readEnv(join(tmp.path, 'services/consumer/.env'))
+		const producer = await readEnv('producer')
+		const consumer = await readEnv('consumer')
 
 		expect(consumer.PRODUCER_URL).toBe('http://localhost:4001')
 
@@ -193,63 +131,37 @@ describe('syncEnv', () => {
 	})
 
 	it('copies the default of a referenced value', async () => {
-		const tmp = await createTempDir('grid-sync-')
+		await writeManifest('producer', 4001, { REGION: { type: 'value', default: 'nyc3' } })
 
-		onTestFinished(() => tmp.cleanup())
-
-		await writeFile(join(tmp.path, 'pnpm-workspace.yaml'), '')
-
-		await writeManifest(tmp.path, 'services', 'producer', {
-			name: 'producer',
-			port: 4001,
-			vars: { REGION: { type: 'value', default: 'nyc3' } },
-		})
-
-		await writeManifest(tmp.path, 'services', 'consumer', {
-			name: 'consumer',
-			port: 4002,
-			vars: { PRODUCER_REGION: { type: 'ref', service: 'producer', key: 'REGION' } },
+		await writeManifest('consumer', 4002, {
+			PRODUCER_REGION: { type: 'ref', service: 'producer', key: 'REGION' },
 		})
 
 		syncEnv({ workspaceRoot: tmp.path })
 
-		const consumer = await readEnv(join(tmp.path, 'services/consumer/.env'))
+		const consumer = await readEnv('consumer')
 
 		expect(consumer.PRODUCER_REGION).toBe('nyc3')
 	})
 
 	it('leaves a broken ref empty and warns about it', async () => {
-		const tmp = await createTempDir('grid-sync-')
-
-		onTestFinished(() => tmp.cleanup())
-
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
 		onTestFinished(() => {
 			warn.mockRestore()
 		})
 
-		await writeFile(join(tmp.path, 'pnpm-workspace.yaml'), '')
+		await writeManifest('producer', 4001, { OTHER_URL: { type: 'ref', service: 'consumer' } })
 
-		await writeManifest(tmp.path, 'services', 'producer', {
-			name: 'producer',
-			port: 4001,
-			vars: { OTHER_URL: { type: 'ref', service: 'consumer' } },
-		})
-
-		await writeManifest(tmp.path, 'services', 'consumer', {
-			name: 'consumer',
-			port: 4002,
-			vars: {
-				UNKNOWN_SERVICE: { type: 'ref', service: 'nobody', key: 'X' },
-				MISSING_KEY: { type: 'ref', service: 'producer', key: 'NOPE' },
-				REF_TO_REF: { type: 'ref', service: 'producer', key: 'OTHER_URL' },
-			},
+		await writeManifest('consumer', 4002, {
+			UNKNOWN_SERVICE: { type: 'ref', service: 'nobody', key: 'X' },
+			MISSING_KEY: { type: 'ref', service: 'producer', key: 'NOPE' },
+			REF_TO_REF: { type: 'ref', service: 'producer', key: 'OTHER_URL' },
 		})
 
 		syncEnv({ workspaceRoot: tmp.path })
 
-		const consumer = await readEnv(join(tmp.path, 'services/consumer/.env'))
+		const consumer = await readEnv('consumer')
 
 		expect(consumer).toMatchObject({ UNKNOWN_SERVICE: '', MISSING_KEY: '', REF_TO_REF: '' })
 
@@ -261,17 +173,9 @@ describe('syncEnv', () => {
 	})
 
 	it('refuses a secrets cache it cannot parse instead of replacing it', async () => {
-		const tmp = await createTempDir('grid-sync-')
+		await writeManifest('alpha', 4000, { TOKEN: { type: 'secret' } })
 
-		onTestFinished(() => tmp.cleanup())
-
-		await writeManifest(tmp.path, 'services', 'alpha', {
-			name: 'alpha',
-			port: 4000,
-			vars: { TOKEN: { type: 'secret' } },
-		})
-
-		await writeFile(join(tmp.path, '.secrets.json'), '{ not json')
+		await tmp.writeFile('.secrets.json', '{ not json')
 
 		expect(() => syncEnv({ workspaceRoot: tmp.path })).toThrow(/is not valid JSON/)
 
@@ -279,12 +183,6 @@ describe('syncEnv', () => {
 	})
 
 	it('throws when no manifests are discovered', async () => {
-		const tmp = await createTempDir('grid-sync-')
-
-		onTestFinished(() => tmp.cleanup())
-
-		await writeFile(join(tmp.path, 'pnpm-workspace.yaml'), '')
-
 		expect(() => syncEnv({ workspaceRoot: tmp.path })).toThrow(/No service manifests found/)
 	})
 })

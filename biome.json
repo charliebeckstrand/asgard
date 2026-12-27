@@ -1,15 +1,6 @@
 {
 	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
-	"assist": {
-		"actions": {
-			"source": {
-				"organizeImports": "on"
-			}
-		}
-	},
 	"formatter": {
-		"enabled": true,
-		"indentStyle": "tab",
 		"lineWidth": 100
 	},
 	"javascript": {
@@ -19,9 +10,7 @@
 		}
 	},
 	"linter": {
-		"enabled": true,
 		"rules": {
-			"preset": "recommended",
 			"nursery": {
 				"noFloatingPromises": "error"
 			}
@@ -30,10 +19,5 @@
 	"files": {
 		"includes": ["**/*.ts", "**/*.tsx", "!**/dist"],
 		"ignoreUnknown": true
-	},
-	"vcs": {
-		"enabled": true,
-		"clientKind": "git",
-		"useIgnoreFile": false
 	}
 }

@@ -1,19 +1,17 @@
 import { randomUUID } from 'node:crypto'
 import { sql } from 'saga'
 import { dockerAvailable } from 'vali/containers'
-import type { SessionRepository } from '../session-repository.js'
 import { createSessionRepository } from '../session-repository.js'
-import type { UserRepository } from '../user-repository.js'
 import { createUserRepository } from '../user-repository.js'
-import { startTestDb, type TestDb } from './test-db.js'
+import { setupTestDb } from './test-db.js'
 
-let testDb: TestDb
-let users: UserRepository
-let sessions: SessionRepository
+const { db, insertUser, makeAdmin } = setupTestDb()
+
+const users = createUserRepository(db)
+
+const sessions = createSessionRepository(db)
 
 const inADay = () => new Date(Date.now() + 24 * 60 * 60 * 1000)
-
-const insertUser = (email?: string) => testDb.insertUser({ email })
 
 async function openSession(
 	userId: string,
@@ -27,7 +25,7 @@ async function openSession(
 }
 
 async function sessionIds(userId: string) {
-	const rows = await testDb.db.many<{ id: string }>(
+	const rows = await db.many<{ id: string }>(
 		sql`SELECT id FROM sessions WHERE user_id = ${userId} ORDER BY created_at`,
 	)
 
@@ -35,22 +33,6 @@ async function sessionIds(userId: string) {
 }
 
 describe.skipIf(!dockerAvailable)('createSessionRepository (integration)', () => {
-	beforeAll(async () => {
-		testDb = await startTestDb()
-
-		users = createUserRepository(testDb.db)
-
-		sessions = createSessionRepository(testDb.db)
-	}, 60_000)
-
-	afterAll(async () => {
-		await testDb?.stop()
-	})
-
-	beforeEach(async () => {
-		await testDb.reset()
-	})
-
 	describe('createSession', () => {
 		it('returns the session with its user', async () => {
 			const userId = await insertUser()
@@ -82,7 +64,7 @@ describe.skipIf(!dockerAvailable)('createSessionRepository (integration)', () =>
 		it('makes a one-step session wait when its user turned on emailed codes', async () => {
 			const userId = await insertUser()
 
-			await testDb.db.exec(sql`UPDATE users SET email_codes = true WHERE id = ${userId}`)
+			await db.exec(sql`UPDATE users SET email_codes = true WHERE id = ${userId}`)
 
 			const waiting = await openSession(userId)
 
@@ -122,7 +104,7 @@ describe.skipIf(!dockerAvailable)('createSessionRepository (integration)', () =>
 		it('never pushes out a live session with ones that wait for a second step', async () => {
 			const userId = await insertUser()
 
-			await testDb.db.exec(sql`UPDATE users SET email_codes = true WHERE id = ${userId}`)
+			await db.exec(sql`UPDATE users SET email_codes = true WHERE id = ${userId}`)
 
 			const live = await openSession(userId, { limit: 2, twoStep: true })
 
@@ -145,7 +127,7 @@ describe.skipIf(!dockerAvailable)('createSessionRepository (integration)', () =>
 			const userId = await insertUser()
 
 			// A sign-in that began later but committed first, while this one waited on the lock.
-			await testDb.db.exec(
+			await db.exec(
 				sql`INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES ('later', ${userId}, now() + interval '1 second', now() + interval '1 day')`,
 			)
 
@@ -178,7 +160,7 @@ describe.skipIf(!dockerAvailable)('createSessionRepository (integration)', () =>
 		it('ignores an expired session', async () => {
 			const id = await openSession(await insertUser())
 
-			await testDb.db.exec(sql`UPDATE sessions SET expires_at = now() - interval '1 second'`)
+			await db.exec(sql`UPDATE sessions SET expires_at = now() - interval '1 second'`)
 
 			expect(await sessions.findSession(id)).toBeNull()
 		})
@@ -198,7 +180,7 @@ describe.skipIf(!dockerAvailable)('createSessionRepository (integration)', () =>
 
 			const id = await openSession(userId)
 
-			await testDb.db.exec(sql`UPDATE users SET roles = '{user,admin}' WHERE id = ${userId}`)
+			await makeAdmin(userId)
 
 			expect((await sessions.findSession(id))?.user.roles).toEqual(['user', 'admin'])
 		})
@@ -214,7 +196,7 @@ describe.skipIf(!dockerAvailable)('createSessionRepository (integration)', () =>
 
 			expect((await sessions.findSession(id))?.two_step).toBe(true)
 
-			const rows = await testDb.db.many(sql`SELECT failed_steps FROM sessions WHERE id = ${id}`)
+			const rows = await db.many(sql`SELECT failed_steps FROM sessions WHERE id = ${id}`)
 
 			expect(rows[0].failed_steps).toBe(0)
 		})
@@ -292,7 +274,7 @@ describe.skipIf(!dockerAvailable)('createSessionRepository (integration)', () =>
 		const expired = await openSession(userId)
 		const live = await openSession(userId)
 
-		await testDb.db.exec(
+		await db.exec(
 			sql`UPDATE sessions SET expires_at = now() - interval '1 second' WHERE id = ${expired}`,
 		)
 
@@ -306,7 +288,7 @@ describe.skipIf(!dockerAvailable)('createSessionRepository (integration)', () =>
 
 		await openSession(userId)
 
-		await testDb.db.exec(sql`DELETE FROM users WHERE id = ${userId}`)
+		await db.exec(sql`DELETE FROM users WHERE id = ${userId}`)
 
 		expect(await sessionIds(userId)).toEqual([])
 	})

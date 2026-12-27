@@ -1,23 +1,24 @@
 import { randomUUID } from 'node:crypto'
 import { dockerAvailable } from 'vali/containers'
-import type { EmailTokenRepository } from '../email-token-repository.js'
 import { createEmailTokenRepository } from '../email-token-repository.js'
-import type { OAuthRepository, StoredOAuthState } from '../oauth-repository.js'
+import type { StoredOAuthState } from '../oauth-repository.js'
 import { createOAuthRepository } from '../oauth-repository.js'
-import type { PasskeyRepository } from '../passkey-repository.js'
 import { createPasskeyRepository } from '../passkey-repository.js'
-import type { SessionRepository } from '../session-repository.js'
 import { createSessionRepository } from '../session-repository.js'
-import type { UserRepository } from '../user-repository.js'
 import { createUserRepository } from '../user-repository.js'
-import { startTestDb, type TestDb } from './test-db.js'
+import { setupTestDb } from './test-db.js'
 
-let testDb: TestDb
-let users: UserRepository
-let passkeys: PasskeyRepository
-let sessions: SessionRepository
-let emailTokens: EmailTokenRepository
-let oauth: OAuthRepository
+const { db, insertUser } = setupTestDb()
+
+const users = createUserRepository(db)
+
+const passkeys = createPasskeyRepository(db)
+
+const sessions = createSessionRepository(db)
+
+const emailTokens = createEmailTokenRepository(db)
+
+const oauth = createOAuthRepository(db)
 
 const state: StoredOAuthState = {
 	provider: 'github',
@@ -39,8 +40,6 @@ async function signIn(userId: string) {
 	return { userId, sessionId }
 }
 
-const insertUser = (email?: string) => testDb.insertUser({ email })
-
 async function makeSsoUser(email = `${randomUUID()}@x.dev`, subject: string = randomUUID()) {
 	const created = await oauth.createUserWithIdentity({ provider: 'github', subject, email })
 
@@ -50,28 +49,6 @@ async function makeSsoUser(email = `${randomUUID()}@x.dev`, subject: string = ra
 }
 
 describe.skipIf(!dockerAvailable)('createOAuthRepository (integration)', () => {
-	beforeAll(async () => {
-		testDb = await startTestDb()
-
-		users = createUserRepository(testDb.db)
-
-		passkeys = createPasskeyRepository(testDb.db)
-
-		sessions = createSessionRepository(testDb.db)
-
-		emailTokens = createEmailTokenRepository(testDb.db)
-
-		oauth = createOAuthRepository(testDb.db)
-	}, 60_000)
-
-	afterAll(async () => {
-		await testDb?.stop()
-	})
-
-	beforeEach(async () => {
-		await testDb.reset()
-	})
-
 	describe('states', () => {
 		it('returns a live state once', async () => {
 			await oauth.createState('s1', state, inAMinute())

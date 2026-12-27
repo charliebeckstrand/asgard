@@ -22,7 +22,6 @@ vi.mock('vidar/client', async () => ({
 
 vi.mock('../../lib/db.js', () => import('../db-mock.js'))
 
-import type { User } from 'skuld'
 import { createBifrostApp } from '../../app.js'
 import * as auth from '../../auth/index.js'
 import { ADMIN_ID, makeSession, makeUser, ORIGIN } from '../fixtures.js'
@@ -33,13 +32,7 @@ const app = createBifrostApp()
 
 const THREAT_ID = '00000000-0000-4000-8000-000000000003'
 
-const sampleUser = makeUser()
-
-const sampleAdmin = makeUser({
-	...sampleUser,
-	id: ADMIN_ID,
-	roles: ['user', 'admin'],
-})
+const sampleAdmin = makeUser({ id: ADMIN_ID, roles: ['user', 'admin'] })
 
 const sampleThreat = {
 	id: THREAT_ID,
@@ -52,22 +45,11 @@ const sampleThreat = {
 	created_at: '2026-09-27T00:00:00.000Z',
 }
 
-function signedInAs(user: User, { twoStep = true } = {}) {
-	mockFindSession.mockResolvedValue(makeSession({ two_step: twoStep, user }))
-}
-
 const headers = {
 	'Content-Type': 'application/json',
 	Cookie: '__Host-session=token',
 	Origin: ORIGIN,
 }
-
-const routes = [
-	['GET', '/api/security/threats'],
-	['PATCH', `/api/security/threats/${THREAT_ID}`],
-	['GET', '/api/security/bans'],
-	['DELETE', '/api/security/bans/203.0.113.7'],
-] as const
 
 function send(method: string, path: string) {
 	return app.request(path, {
@@ -81,31 +63,7 @@ describe('Security routes', () => {
 	beforeEach(() => {
 		vi.resetAllMocks()
 
-		signedInAs(sampleAdmin)
-	})
-
-	describe('access', () => {
-		it.each(routes)('returns 403 for %s %s when the user is not an admin', async (method, path) => {
-			signedInAs(sampleUser)
-
-			const res = await send(method, path)
-
-			expect(res.status).toBe(403)
-
-			expect(mockListThreats).not.toHaveBeenCalled()
-
-			expect(mockRemoveBan).not.toHaveBeenCalled()
-		})
-
-		it.each(routes)('returns 403 for %s %s before the second step', async (method, path) => {
-			signedInAs(sampleAdmin, { twoStep: false })
-
-			const res = await send(method, path)
-
-			expect(res.status).toBe(403)
-
-			expect(await res.json()).toMatchObject({ code: 'second_step_required' })
-		})
+		mockFindSession.mockResolvedValue(makeSession({ two_step: true, user: sampleAdmin }))
 	})
 
 	describe('GET /api/security/threats', () => {

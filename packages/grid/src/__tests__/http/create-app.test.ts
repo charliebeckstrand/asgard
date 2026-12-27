@@ -3,6 +3,8 @@ import { createApp } from '../../http/create-app.js'
 
 const logger = pino({ level: 'silent' })
 
+const testApp = () => createApp({ basePath: '/test', title: 'Test', logger })
+
 describe('createApp', () => {
 	it('serves the base path with service info', async () => {
 		const app = createApp({
@@ -29,15 +31,10 @@ describe('createApp', () => {
 		expect(body.docs).toBe('/test/docs')
 	})
 
-	it('serves OpenAPI JSON at basePath/openapi.json', async () => {
-		const app = createApp({
-			basePath: '/api',
-			title: 'API',
-			description: 'Main API',
-			logger,
-		})
+	it('serves the spec under the base path', async () => {
+		const app = testApp()
 
-		const res = await app.request('/api/openapi.json')
+		const res = await app.request('/test/openapi.json')
 
 		expect(res.status).toBe(200)
 
@@ -45,22 +42,17 @@ describe('createApp', () => {
 
 		expect(body.openapi).toBe('3.0.0')
 
-		expect(body.info.title).toBe('API')
+		expect(body.info.title).toBe('Test')
 	})
 
 	it('answers 413 to a body over 256 KiB', async () => {
-		const app = createApp({
-			basePath: '/api',
-			title: 'API',
-			description: 'Main API',
-			logger,
-		})
+		const app = testApp()
 
-		app.post('/api/echo', async (c) => c.text(await c.req.text()))
+		app.post('/test/echo', async (c) => c.text(await c.req.text()))
 
-		const small = await app.request('/api/echo', { method: 'POST', body: 'x'.repeat(100 * 1024) })
+		const small = await app.request('/test/echo', { method: 'POST', body: 'x'.repeat(100 * 1024) })
 
-		const large = await app.request('/api/echo', { method: 'POST', body: 'x'.repeat(257 * 1024) })
+		const large = await app.request('/test/echo', { method: 'POST', body: 'x'.repeat(257 * 1024) })
 
 		expect(small.status).toBe(200)
 
@@ -70,11 +62,7 @@ describe('createApp', () => {
 	})
 
 	it('answers 500 when a route throws', async () => {
-		const app = createApp({
-			basePath: '/test',
-			title: 'Test',
-			logger,
-		})
+		const app = testApp()
 
 		app.get('/test/boom', () => {
 			throw new Error('Boom')
@@ -90,11 +78,7 @@ describe('createApp', () => {
 	})
 
 	it('returns 404 for unknown routes', async () => {
-		const app = createApp({
-			basePath: '/test',
-			title: 'Test',
-			logger,
-		})
+		const app = testApp()
 
 		const res = await app.request('/test/nonexistent')
 
@@ -106,7 +90,7 @@ describe('createApp', () => {
 	})
 
 	it('matches a route with a trailing slash without a redirect', async () => {
-		const app = createApp({ basePath: '/test', title: 'Test', logger })
+		const app = testApp()
 
 		app.get('/test/thing', (c) => c.text('ok'))
 
@@ -116,7 +100,7 @@ describe('createApp', () => {
 	})
 
 	it('sends no CORS headers', async () => {
-		const app = createApp({ basePath: '/test', title: 'Test', logger })
+		const app = testApp()
 
 		const res = await app.request('/test', { headers: { Origin: 'https://example.com' } })
 
@@ -124,7 +108,7 @@ describe('createApp', () => {
 	})
 
 	it('serves Swagger UI outside production only', async () => {
-		const dev = createApp({ basePath: '/test', title: 'Test', logger })
+		const dev = testApp()
 
 		expect((await dev.request('/test/docs')).status).toBe(200)
 
@@ -134,7 +118,7 @@ describe('createApp', () => {
 			vi.unstubAllEnvs()
 		})
 
-		const production = createApp({ basePath: '/test', title: 'Test', logger })
+		const production = testApp()
 
 		expect((await production.request('/test/docs')).status).toBe(404)
 
@@ -142,7 +126,7 @@ describe('createApp', () => {
 	})
 
 	it('echoes a request ID', async () => {
-		const app = createApp({ basePath: '/test', title: 'Test', logger })
+		const app = testApp()
 
 		const res = await app.request('/test', { headers: { 'X-Request-Id': 'incoming-42' } })
 

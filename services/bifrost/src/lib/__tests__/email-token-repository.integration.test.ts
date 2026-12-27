@@ -1,22 +1,21 @@
 import { sql } from 'saga'
 import { dockerAvailable } from 'vali/containers'
-import type { EmailLimits, EmailTokenRepository } from '../email-token-repository.js'
+import type { EmailLimits } from '../email-token-repository.js'
 import { createEmailTokenRepository } from '../email-token-repository.js'
 import { createOAuthRepository } from '../oauth-repository.js'
-import type { UserRepository } from '../user-repository.js'
 import { createUserRepository } from '../user-repository.js'
-import { startTestDb, type TestDb } from './test-db.js'
+import { setupTestDb } from './test-db.js'
 
-let testDb: TestDb
-let users: UserRepository
-let tokens: EmailTokenRepository
+const { db, insertSession, insertUser } = setupTestDb()
+
+const users = createUserRepository(db)
+
+const tokens = createEmailTokenRepository(db)
 
 const inAnHour = () => new Date(Date.now() + 60 * 60 * 1000)
 
-const insertUser = () => testDb.insertUser({ hashedPassword: 'old-hash' })
-
 async function getUser(userId: string) {
-	const rows = await testDb.db.many(
+	const rows = await db.many(
 		sql`SELECT hashed_password, is_verified FROM users WHERE id = ${userId}`,
 	)
 
@@ -24,7 +23,7 @@ async function getUser(userId: string) {
 }
 
 async function tokenIds(userId: string) {
-	const rows = await testDb.db.many(sql`SELECT id FROM email_tokens WHERE user_id = ${userId}`)
+	const rows = await db.many(sql`SELECT id FROM email_tokens WHERE user_id = ${userId}`)
 
 	return rows.map((row) => row.id)
 }
@@ -36,22 +35,6 @@ const link = {
 } as const
 
 describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', () => {
-	beforeAll(async () => {
-		testDb = await startTestDb()
-
-		users = createUserRepository(testDb.db)
-
-		tokens = createEmailTokenRepository(testDb.db)
-	}, 60_000)
-
-	afterAll(async () => {
-		await testDb?.stop()
-	})
-
-	beforeEach(async () => {
-		await testDb.reset()
-	})
-
 	describe('createToken', () => {
 		it('stores a link', async () => {
 			const userId = await insertUser()
@@ -80,7 +63,7 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 
 			await tokens.createToken('t1', userId, 'verify_email', inAnHour(), link)
 
-			await testDb.db.exec(sql`UPDATE email_tokens SET created_at = now() - interval '2 minutes'`)
+			await db.exec(sql`UPDATE email_tokens SET created_at = now() - interval '2 minutes'`)
 
 			expect(await tokens.createToken('t2', userId, 'verify_email', inAnHour(), link)).toBe(
 				'created',
@@ -120,7 +103,7 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 
 			await tokens.createToken('t1', userId, 'verify_email', inAnHour(), link)
 
-			const rows = await testDb.db.many(sql`SELECT recipient, verified FROM sent_emails`)
+			const rows = await db.many(sql`SELECT recipient, verified FROM sent_emails`)
 
 			expect(rows).toEqual([{ recipient: 'alice@example.com', verified: true }])
 		})
@@ -132,7 +115,7 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 
 			await tokens.createToken('t2', userId, 'verify_email', inAnHour(), link)
 
-			const rows = await testDb.db.many(sql`SELECT count(*)::int AS count FROM sent_emails`)
+			const rows = await db.many(sql`SELECT count(*)::int AS count FROM sent_emails`)
 
 			expect(rows[0].count).toBe(1)
 		})
@@ -142,7 +125,7 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 
 			await tokens.createToken('t1', userId, 'verify_email', inAnHour(), link)
 
-			await testDb.db.exec(sql`UPDATE email_tokens SET created_at = now() - interval '2 minutes'`)
+			await db.exec(sql`UPDATE email_tokens SET created_at = now() - interval '2 minutes'`)
 
 			const full = { ...link, limits: { ...link.limits, recipient: 1 } }
 
@@ -194,15 +177,13 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 
 			const { email } = (await users.getUserById(userId)) as { email: string }
 
-			await testDb.db.exec(sql`INSERT INTO failed_logins (email, count) VALUES (${email}, 5)`)
+			await db.exec(sql`INSERT INTO failed_logins (email, count) VALUES (${email}, 5)`)
 
 			await tokens.createToken('t1', userId, 'reset_password', inAnHour(), link)
 
 			await tokens.createToken('t2', userId, 'verify_email', inAnHour(), link)
 
-			await testDb.db.exec(
-				sql`INSERT INTO sessions (id, user_id, expires_at) VALUES ('s1', ${userId}, now() + interval '1 day')`,
-			)
+			await insertSession('s1', userId)
 
 			expect(await tokens.resetPassword('t1', 'new-hash')).toEqual({
 				userId,
@@ -213,11 +194,11 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 
 			expect(await tokenIds(userId)).toEqual([])
 
-			const rows = await testDb.db.many(sql`SELECT 1 FROM sessions WHERE user_id = ${userId}`)
+			const rows = await db.many(sql`SELECT 1 FROM sessions WHERE user_id = ${userId}`)
 
 			expect(rows).toHaveLength(0)
 
-			const failed = await testDb.db.many(sql`SELECT 1 FROM failed_logins WHERE email = ${email}`)
+			const failed = await db.many(sql`SELECT 1 FROM failed_logins WHERE email = ${email}`)
 
 			expect(failed).toHaveLength(0)
 		})
@@ -236,7 +217,7 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 
 			await tokens.resetPassword('t1', 'new-hash', { deviceId })
 
-			const rows = await testDb.db.many(sql`SELECT id FROM known_devices WHERE user_id = ${userId}`)
+			const rows = await db.many(sql`SELECT id FROM known_devices WHERE user_id = ${userId}`)
 
 			expect(rows.map((row) => row.id)).toEqual(kept)
 		})
@@ -247,20 +228,18 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 			const removed = await insertUser()
 
 			for (const userId of [kept, removed]) {
-				await testDb.db.exec(sql`
+				await db.exec(sql`
 					INSERT INTO passkeys (id, user_id, public_key, counter, transports)
 					VALUES (${`pk-${userId}`}, ${userId}, ${Buffer.from([1])}, 0, '{}')
 				`)
 
-				await testDb.db.exec(
+				await db.exec(
 					sql`INSERT INTO totp_secrets (user_id, secret, confirmed_at) VALUES (${userId}, ${Buffer.from([1])}, now())`,
 				)
 
-				await testDb.db.exec(
-					sql`INSERT INTO recovery_codes (user_id, code_hash) VALUES (${userId}, 'c')`,
-				)
+				await db.exec(sql`INSERT INTO recovery_codes (user_id, code_hash) VALUES (${userId}, 'c')`)
 
-				await testDb.db.exec(
+				await db.exec(
 					sql`INSERT INTO identities (user_id, provider, subject) VALUES (${userId}, 'github', ${userId})`,
 				)
 			}
@@ -274,7 +253,7 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 			await tokens.resetPassword('t2', 'new-hash', { removeSignIns: true })
 
 			const count = (userId: string) =>
-				testDb.db.val<number>(sql`
+				db.val<number>(sql`
 					SELECT (SELECT count(*) FROM passkeys WHERE user_id = ${userId})
 						+ (SELECT count(*) FROM totp_secrets WHERE user_id = ${userId})
 						+ (SELECT count(*) FROM recovery_codes WHERE user_id = ${userId})
@@ -328,9 +307,7 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 			const userId = await insertUser()
 
 			for (const id of ['s1', 's2']) {
-				await testDb.db.exec(
-					sql`INSERT INTO sessions (id, user_id, expires_at) VALUES (${id}, ${userId}, now() + interval '1 day')`,
-				)
+				await insertSession(id, userId)
 			}
 		})
 
@@ -359,7 +336,7 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 
 			expect(await tokens.createCode('s1', 'h2', inAnHour(), code)).toBe('recently_sent')
 
-			await testDb.db.exec(sql`UPDATE email_codes SET created_at = now() - interval '2 minutes'`)
+			await db.exec(sql`UPDATE email_codes SET created_at = now() - interval '2 minutes'`)
 
 			expect(await tokens.createCode('s1', 'h3', inAnHour(), code)).toBe('created')
 
@@ -379,7 +356,7 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 		it('go with their session', async () => {
 			await tokens.createCode('s1', 'h1', inAnHour(), code)
 
-			await testDb.db.exec(sql`DELETE FROM sessions WHERE id = 's1'`)
+			await db.exec(sql`DELETE FROM sessions WHERE id = 's1'`)
 
 			expect(await tokens.useCode('s1', 'h1')).toBe(false)
 		})
@@ -389,11 +366,6 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 		const LIMIT = 3
 
 		let userId: string
-
-		const insertSession = (id: string, owner: string) =>
-			testDb.db.exec(
-				sql`INSERT INTO sessions (id, user_id, expires_at) VALUES (${id}, ${owner}, now() + interval '1 day')`,
-			)
 
 		const ask = (overrides: Partial<Parameters<typeof tokens.createEmailChange>[0]> = {}) =>
 			tokens.createEmailChange(
@@ -422,11 +394,10 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 			)
 		}
 
-		const emailOf = (id: string) =>
-			testDb.db.val<string>(sql`SELECT email FROM users WHERE id = ${id}`)
+		const emailOf = (id: string) => db.val<string>(sql`SELECT email FROM users WHERE id = ${id}`)
 
 		beforeEach(async () => {
-			userId = await testDb.insertUser({ email: 'old@x.dev' })
+			userId = await insertUser('old@x.dev')
 
 			await insertSession('s1', userId)
 		})
@@ -450,7 +421,7 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 
 			expect(await tokens.useCode('s1', 'h1')).toBe(false)
 
-			expect(await testDb.db.many(sql`SELECT id FROM sessions`)).toEqual([{ id: 's1' }])
+			expect(await db.many(sql`SELECT id FROM sessions`)).toEqual([{ id: 's1' }])
 
 			expect(await confirm()).toBe(false)
 		})
@@ -486,7 +457,7 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 		it('never take the email of another user', async () => {
 			await ask()
 
-			const other = await testDb.insertUser({ email: 'new@x.dev' })
+			const other = await insertUser('new@x.dev')
 
 			expect(await confirm()).toBe(false)
 
@@ -496,7 +467,7 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 		it('are refused before the owner of the old email hears of them, when the email is taken', async () => {
 			await ask()
 
-			await testDb.insertUser({ email: 'new@x.dev' })
+			await insertUser('new@x.dev')
 
 			const change = { userId, sessionId: 's1', codeHash: 'new-code' }
 
@@ -504,7 +475,7 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 		})
 
 		it('leave the reset links of the new email alone', async () => {
-			const owner = await testDb.insertUser({ email: 'new@x.dev' })
+			const owner = await insertUser('new@x.dev')
 
 			const limits = { ...link.limits, recipient: 1 }
 
@@ -533,11 +504,11 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 
 			expect(await ask({ codeHash: 'second' })).toBe('recently_sent')
 
-			await testDb.db.exec(sql`UPDATE email_changes SET created_at = now() - interval '2 minutes'`)
+			await db.exec(sql`UPDATE email_changes SET created_at = now() - interval '2 minutes'`)
 
 			expect(await ask({ codeHash: 'second' })).toBe('created')
 
-			expect(await testDb.db.val(sql`SELECT failed_tries FROM email_changes`)).toBe(0)
+			expect(await db.val(sql`SELECT failed_tries FROM email_changes`)).toBe(0)
 
 			expect(await confirm()).toBe(false)
 
@@ -575,7 +546,7 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 			it('give the old email back, with a new password and no other way in', async () => {
 				await changeTo('new@x.dev', 'undo')
 
-				await testDb.db.exec(sql`
+				await db.exec(sql`
 					INSERT INTO passkeys (id, user_id, public_key, counter, transports)
 					VALUES ('pk', ${userId}, ${Buffer.from([1])}, 0, '{}')
 				`)
@@ -589,9 +560,9 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 
 				expect(await getUser(userId)).toEqual({ hashed_password: 'new-hash', is_verified: true })
 
-				expect(await testDb.db.many(sql`SELECT 1 FROM sessions`)).toEqual([])
+				expect(await db.many(sql`SELECT 1 FROM sessions`)).toEqual([])
 
-				expect(await testDb.db.many(sql`SELECT 1 FROM passkeys`)).toEqual([])
+				expect(await db.many(sql`SELECT 1 FROM passkeys`)).toEqual([])
 
 				expect(await tokens.resetPassword('undo', 'again')).toBeNull()
 			})
@@ -627,11 +598,11 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 
 				const identity = { provider: 'github', subject: '1', email: 'old@x.dev' } as const
 
-				expect(await createOAuthRepository(testDb.db).createUserWithIdentity(identity)).toBe(
+				expect(await createOAuthRepository(db).createUserWithIdentity(identity)).toBe(
 					'email_exists',
 				)
 
-				const other = await testDb.insertUser({ email: 'other@x.dev' })
+				const other = await insertUser('other@x.dev')
 
 				await insertSession('s-other', other)
 
@@ -645,7 +616,7 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 			it('hold the old email from a sign-up that comes in while the change commits', async () => {
 				let signUp: Promise<unknown> | undefined
 
-				await testDb.db.tx(async (tx) => {
+				await db.tx(async (tx) => {
 					await tx.exec(sql`UPDATE users SET email = 'new@x.dev' WHERE id = ${userId}`)
 
 					await tx.exec(sql`
@@ -656,9 +627,7 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 					signUp = users.insertUser('old@x.dev', 'h')
 
 					await vi.waitFor(async () => {
-						expect(
-							await testDb.db.val(sql`SELECT count(*)::int FROM pg_locks WHERE NOT granted`),
-						).toBe(1)
+						expect(await db.val(sql`SELECT count(*)::int FROM pg_locks WHERE NOT granted`)).toBe(1)
 					})
 				})
 
@@ -676,7 +645,7 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 			it('stop working when they expire, and free the old email', async () => {
 				await changeTo('new@x.dev', 'undo')
 
-				await testDb.db.exec(sql`UPDATE email_reversals SET expires_at = now()`)
+				await db.exec(sql`UPDATE email_reversals SET expires_at = now()`)
 
 				expect(await tokens.resetPassword('undo', 'new-hash')).toBeNull()
 
@@ -741,7 +710,7 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 		})
 
 		it('forgets emails sent more than a day ago', async () => {
-			await testDb.db.exec(
+			await db.exec(
 				sql`INSERT INTO sent_emails (recipient, verified, sent_at) VALUES ('a@x.dev', true, now() - interval '25 hours'), ('a@x.dev', true, now() - interval '25 hours')`,
 			)
 

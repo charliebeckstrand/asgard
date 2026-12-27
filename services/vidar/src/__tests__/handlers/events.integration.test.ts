@@ -1,34 +1,18 @@
-import { stubServiceEnv } from 'vali/env'
-
-stubServiceEnv({ VIDAR_API_KEY: 'test-vidar-api-key-that-is-at-least-32-chars' })
-
 import { sql } from 'saga'
 import { dockerAvailable } from 'vali/containers'
 import { ingestEvent, purgeOldEvents } from '../../handlers/events.js'
 import { db } from '../../lib/db.js'
-import { insertEvents, resetTables, startTestDb } from '../test-db.js'
+import { insertEvents, setupTestDb } from '../test-db.js'
 
 const IP = '203.0.113.42'
 
-let stopDb: (() => Promise<void>) | undefined
+setupTestDb()
 
 function countEvents() {
 	return db.val<number>(sql`SELECT count(*)::int FROM vdr_security_events WHERE ip = ${IP}`)
 }
 
 describe.skipIf(!dockerAvailable)('events (integration)', () => {
-	beforeAll(async () => {
-		stopDb = await startTestDb()
-	}, 60_000)
-
-	afterAll(async () => {
-		await stopDb?.()
-	})
-
-	beforeEach(async () => {
-		await resetTables()
-	})
-
 	it('stores the event with the account its details name', async () => {
 		const event = {
 			ip: IP,

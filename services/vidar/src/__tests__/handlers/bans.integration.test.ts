@@ -1,16 +1,12 @@
-import { stubServiceEnv } from 'vali/env'
-
-stubServiceEnv({ VIDAR_API_KEY: 'test-vidar-api-key-that-is-at-least-32-chars' })
-
 import { sql } from 'saga'
 import { dockerAvailable } from 'vali/containers'
 import { cleanExpiredBans, isIpBanned, listActiveBans, removeBan } from '../../handlers/bans.js'
 import { db } from '../../lib/db.js'
-import { resetTables, startTestDb } from '../test-db.js'
+import { setupTestDb } from '../test-db.js'
 
 const IP = '203.0.113.42'
 
-let stopDb: (() => Promise<void>) | undefined
+setupTestDb()
 
 async function insertBan(ip: string, expiresIn: string | null) {
 	await db.exec(sql`
@@ -20,18 +16,6 @@ async function insertBan(ip: string, expiresIn: string | null) {
 }
 
 describe.skipIf(!dockerAvailable)('bans (integration)', () => {
-	beforeAll(async () => {
-		stopDb = await startTestDb()
-	}, 60_000)
-
-	afterAll(async () => {
-		await stopDb?.()
-	})
-
-	beforeEach(async () => {
-		await resetTables()
-	})
-
 	it('reads an active ban as banned', async () => {
 		await insertBan(IP, '1 hour')
 

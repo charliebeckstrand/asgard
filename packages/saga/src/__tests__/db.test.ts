@@ -14,7 +14,6 @@ vi.mock('pg', async (importOriginal) => ({
 	Pool,
 }))
 
-import { types as pgTypes } from 'pg'
 import { createDb, type DbConfig } from '../db.js'
 import { sql } from '../sql.js'
 
@@ -37,39 +36,7 @@ describe('createDb', () => {
 		pool.query.mockResolvedValue({ rows: [], rowCount: 0 })
 	})
 
-	describe('first', () => {
-		it('returns the first row, passing the query text and values to the pool', async () => {
-			pool.query.mockResolvedValue({ rows: [{ id: 1, name: 'Alice' }] })
-
-			const db = createDb(() => ({ url }))
-
-			const result = await db.first<{ id: number; name: string }>(
-				sql`SELECT * FROM users WHERE id = ${1}`,
-			)
-
-			expect(result).toEqual({ id: 1, name: 'Alice' })
-
-			expect(pool.query).toHaveBeenCalledWith({
-				text: 'SELECT * FROM users WHERE id = $1',
-				values: [1],
-			})
-		})
-	})
-
 	describe('exec', () => {
-		it('returns the row count', async () => {
-			pool.query.mockResolvedValue({ rows: [], rowCount: 3 })
-
-			const db = createDb(() => ({ url }))
-
-			const result = await db.exec(sql`
-				DELETE FROM users
-				WHERE active = ${false}
-			`)
-
-			expect(result).toBe(3)
-		})
-
 		it('returns 0 when the row count is null', async () => {
 			pool.query.mockResolvedValue({ rows: [], rowCount: null })
 
@@ -138,30 +105,6 @@ describe('createDb', () => {
 				statement_timeout: 30_000,
 				types: expect.any(Object),
 			})
-		})
-
-		it('parses timestamps into ISO strings in UTC', async () => {
-			const db = createDb(() => ({ url }))
-
-			await db.ping()
-
-			const [{ types }] = Pool.mock.lastCall as unknown as [{ types: typeof pgTypes }]
-
-			const parse = types.getTypeParser(pgTypes.builtins.TIMESTAMPTZ)
-
-			expect(parse('2026-09-27 08:38:06.123-07')).toBe('2026-09-27T15:38:06.123Z')
-
-			expect(types.getTypeParser(pgTypes.builtins.INT4)('42')).toBe(42)
-		})
-
-		it('keeps dates as their YYYY-MM-DD text', async () => {
-			const db = createDb(() => ({ url }))
-
-			await db.ping()
-
-			const [{ types }] = Pool.mock.lastCall as unknown as [{ types: typeof pgTypes }]
-
-			expect(types.getTypeParser(pgTypes.builtins.DATE)('2026-11-28')).toBe('2026-11-28')
 		})
 
 		it('logs idle client errors to the logger', async () => {

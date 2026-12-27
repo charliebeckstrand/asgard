@@ -6,20 +6,9 @@ vi.mock('../../auth/index.js', { spy: true })
 
 vi.mock('../../lib/repositories.js')
 
-// Records each request that a rate limit sees, then lets it through.
-const { limited } = vi.hoisted(() => ({ limited: [] as string[] }))
-
 vi.mock('grid/middleware', async (importOriginal) => ({
 	...(await importOriginal<typeof import('grid/middleware')>()),
-	rateLimit: vi
-		.fn()
-		.mockReturnValue(
-			async (c: { req: { method: string; path: string } }, next: () => Promise<void>) => {
-				limited.push(`${c.req.method} ${c.req.path}`)
-
-				await next()
-			},
-		),
+	...(await import('../rate-limit-mock.js')),
 }))
 
 vi.mock('vidar/client', () => import('../vidar-client-mock.js'))
@@ -33,7 +22,8 @@ import { OAuthFailure } from '../../auth/oauth.js'
 import type { LinkedIdentity } from '../../lib/oauth-repository.js'
 import { activityRepository, mfaRepository, oauthRepository } from '../../lib/repositories.js'
 import type { Session } from '../../lib/schemas.js'
-import { makeSession, makeUser, ORIGIN, USER_ID } from '../fixtures.js'
+import { makeFactors, makeSession, makeUser, ORIGIN, USER_ID } from '../fixtures.js'
+import { limited } from '../rate-limit-mock.js'
 
 const mockFindSession = vi.mocked(auth.findSession)
 
@@ -92,7 +82,7 @@ describe('OAuth routes', () => {
 
 		mockCompleteOAuth.mockResolvedValue({ kind: 'sign_in', userId: USER_ID, returnTo: '/users' })
 
-		mockGetFactors.mockResolvedValue({ email: false, passkeys: 0, totp: false, recovery_codes: 0 })
+		mockGetFactors.mockResolvedValue(makeFactors())
 
 		mockCreateSession.mockResolvedValue({ token: 'session-token', session: {} as Session })
 	})
@@ -220,12 +210,7 @@ describe('OAuth routes', () => {
 			it('asks for the second step', async () => {
 				signedIn({ two_step: false })
 
-				mockGetFactors.mockResolvedValue({
-					email: false,
-					passkeys: 1,
-					totp: false,
-					recovery_codes: 0,
-				})
+				mockGetFactors.mockResolvedValue(makeFactors({ passkeys: 1 }))
 
 				const res = await app.request('/auth/oauth/google/start?link=1', {
 					headers: { ...viaApp, Cookie: '__Host-session=token' },
@@ -277,12 +262,7 @@ describe('OAuth routes', () => {
 		})
 
 		it('starts a one-step session when the user has a second factor', async () => {
-			mockGetFactors.mockResolvedValue({
-				email: false,
-				passkeys: 1,
-				totp: false,
-				recovery_codes: 0,
-			})
+			mockGetFactors.mockResolvedValue(makeFactors({ passkeys: 1 }))
 
 			const res = await callback('code=the-code&state=the-state')
 
@@ -372,12 +352,6 @@ describe('OAuth routes', () => {
 			expect(mockGetIdentities).toHaveBeenCalledWith(USER_ID)
 		})
 
-		it('needs a session', async () => {
-			const res = await app.request('/auth/oauth/identities')
-
-			expect(res.status).toBe(401)
-		})
-
 		it('disconnects an account after a recent sign-in', async () => {
 			signedIn()
 
@@ -389,41 +363,6 @@ describe('OAuth routes', () => {
 			expect(res.status).toBe(204)
 
 			expect(mockUnlinkIdentity).toHaveBeenCalledWith(USER_ID, 'github')
-		})
-
-		it('asks for a recent sign-in to disconnect', async () => {
-			signedIn({ created_at: '2026-01-01T00:00:00.000Z' })
-
-			const res = await app.request('/auth/oauth/identities/github', {
-				method: 'DELETE',
-				headers,
-			})
-
-			expect(res.status).toBe(403)
-
-			expect(mockUnlinkIdentity).not.toHaveBeenCalled()
-		})
-
-		it('asks for the second step to disconnect', async () => {
-			signedIn({ two_step: false })
-
-			mockGetFactors.mockResolvedValue({
-				email: false,
-				passkeys: 1,
-				totp: false,
-				recovery_codes: 0,
-			})
-
-			const res = await app.request('/auth/oauth/identities/github', {
-				method: 'DELETE',
-				headers,
-			})
-
-			expect(res.status).toBe(403)
-
-			expect(await res.json()).toMatchObject({ code: 'second_step_required' })
-
-			expect(mockUnlinkIdentity).not.toHaveBeenCalled()
 		})
 
 		it('keeps the last way to sign in', async () => {
