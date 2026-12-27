@@ -157,6 +157,11 @@ export function createEmailTokenRepository(db: Db) {
 			)
 		},
 
+		/** Forgets a link whose email failed, so another can go at once. */
+		async deleteToken(id: string) {
+			await db.exec(sql`DELETE FROM email_tokens WHERE id = ${id}`)
+		},
+
 		/**
 		 * Stores a second-step code for the session, replacing its live one, unless
 		 * {@link storeAndCount} refuses it.

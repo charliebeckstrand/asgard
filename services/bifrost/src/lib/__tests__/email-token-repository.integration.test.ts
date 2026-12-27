@@ -89,6 +89,20 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 			expect(await tokenIds(userId)).toEqual(['t2'])
 		})
 
+		it('sends another at once when the last one was forgotten', async () => {
+			const userId = await insertUser()
+
+			await tokens.createToken('t1', userId, 'verify_email', inAnHour(), link)
+
+			await tokens.deleteToken('t1')
+
+			expect(await tokens.createToken('t2', userId, 'verify_email', inAnHour(), link)).toBe(
+				'created',
+			)
+
+			expect(await tokenIds(userId)).toEqual(['t2'])
+		})
+
 		it('keeps one link of each purpose', async () => {
 			const userId = await insertUser()
 

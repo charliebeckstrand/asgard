@@ -91,7 +91,8 @@ interface LinkEmail {
  * `origin`, the app it opens. Like a session, the link holds 32 random bytes
  * and the database only their SHA-256. Returns false, and sends nothing, when
  * the user was sent one less than a minute ago. When the day's limits leave no
- * room, nothing is stored, so the link already in the inbox keeps working.
+ * room, nothing is stored, so the link already in the inbox keeps working. A
+ * link whose email fails is forgotten, so the user can ask again at once.
  */
 async function sendLink(
 	user: { id: string; to: string; verified: boolean },
@@ -100,8 +101,10 @@ async function sendLink(
 ): Promise<boolean> {
 	const token = randomToken()
 
+	const id = hashToken(token)
+
 	const created = await emailTokenRepository.createToken(
-		hashToken(token),
+		id,
 		user.id,
 		email.purpose,
 		expiresIn(email.ttlSeconds),
@@ -118,11 +121,17 @@ async function sendLink(
 
 	const link = `${origin}${email.path}?token=${token}`
 
-	await sendEmail({
-		to: user.to,
-		subject: email.subject,
-		text: email.text(link).join('\n\n'),
-	})
+	try {
+		await sendEmail({
+			to: user.to,
+			subject: email.subject,
+			text: email.text(link).join('\n\n'),
+		})
+	} catch (err) {
+		await emailTokenRepository.deleteToken(id)
+
+		throw err
+	}
 
 	return true
 }
