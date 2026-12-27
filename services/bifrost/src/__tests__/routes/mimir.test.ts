@@ -89,6 +89,31 @@ describe('Mimir routes', () => {
 		})
 	})
 
+	it("sends the request's own id, so both services log the same one", async () => {
+		await app.request('/api/places', { headers: { ...headers, 'X-Request-Id': 'incoming-42' } })
+
+		const init = fetchMock.mock.calls[0][1] as RequestInit
+
+		expect((init.headers as Record<string, string>)['x-request-id']).toBe('incoming-42')
+	})
+
+	it.each([
+		['GET', 10_000],
+		['POST', 30_000],
+		['PUT', 30_000],
+		['DELETE', 30_000],
+	])('waits for a %s for %i ms', async (method, ms) => {
+		const timeout = vi.spyOn(AbortSignal, 'timeout')
+
+		await app.request('/api/places/abc', {
+			method,
+			headers,
+			body: method === 'GET' ? undefined : '{}',
+		})
+
+		expect(timeout).toHaveBeenCalledExactlyOnceWith(ms)
+	})
+
 	it('keeps the query and the body', async () => {
 		await app.request('/api/places?sort=name', {
 			method: 'POST',
@@ -122,6 +147,21 @@ describe('Mimir routes', () => {
 		expect(res.headers.get('cache-control')).toBe('private, no-store')
 
 		expect(res.headers.get('set-cookie')).toBeNull()
+	})
+
+	it('passes on how long to wait after a rate limit', async () => {
+		fetchMock.mockResolvedValue(
+			Response.json(
+				{ message: 'Too many requests' },
+				{ status: 429, headers: { 'retry-after': '6' } },
+			),
+		)
+
+		const res = await app.request('/api/photos/uploads', { method: 'POST', headers, body: '{}' })
+
+		expect(res.status).toBe(429)
+
+		expect(res.headers.get('retry-after')).toBe('6')
 	})
 
 	it('returns 401 without a session and never calls Mimir', async () => {
