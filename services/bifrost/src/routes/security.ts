@@ -1,5 +1,5 @@
 import { createRoute, z } from '@hono/zod-openapi'
-import { createRouter, errorResponse, HTTPException, jsonRequest, jsonResponse } from 'grid'
+import { createRouter, errorResponse, jsonRequest, jsonResponse } from 'grid'
 import {
 	BanListSchema,
 	IdSchema,
@@ -9,6 +9,7 @@ import {
 	ThreatSchema,
 } from 'skuld'
 import { listBans, listThreats, removeBan, resolveThreat } from 'vidar/client'
+import { AuthError } from '../auth/index.js'
 import { logger } from '../lib/log.js'
 import { requireRole, requireSession, type SessionEnv } from '../middleware/session.js'
 
@@ -104,7 +105,7 @@ securityRoutes.openapi(resolveThreatRoute, async (c) => {
 	const threat = await resolveThreat(id, resolved)
 
 	if (!threat) {
-		throw new HTTPException(404, { message: 'Threat not found' })
+		throw new AuthError('threat_not_found', 'Threat not found')
 	}
 
 	return c.json(threat, 200)
@@ -118,7 +119,7 @@ securityRoutes.openapi(removeBanRoute, async (c) => {
 	const { ip } = c.req.valid('param')
 
 	if (!(await removeBan(ip))) {
-		throw new HTTPException(404, { message: 'Address not banned' })
+		throw new AuthError('ban_not_found', 'Address not banned')
 	}
 
 	logger().info({ ip, adminId: requireSession(c).user.id }, 'ban lifted')

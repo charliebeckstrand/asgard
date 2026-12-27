@@ -114,7 +114,7 @@ describe('places', () => {
 			Array.from({ length: MAX_PLACES }, () => ({})),
 		)
 
-		await expect(addPlace(USER, draft)).rejects.toMatchObject({ status: 409 })
+		await expect(addPlace(USER, draft)).rejects.toMatchObject({ code: 'too-many-places' })
 	})
 
 	it('replaces a place, keeping its id and when it was added', async () => {
@@ -130,7 +130,9 @@ describe('places', () => {
 	})
 
 	it('refuses to replace a place that is not there', async () => {
-		await expect(updatePlace(USER, 'nope', draft)).rejects.toMatchObject({ status: 404 })
+		await expect(updatePlace(USER, 'nope', draft)).rejects.toMatchObject({
+			code: 'place-not-found',
+		})
 
 		expect(documents.has(`${USER}:places`)).toBe(false)
 	})
@@ -142,7 +144,7 @@ describe('places', () => {
 
 		expect(await listPlaces(USER)).toEqual([])
 
-		await expect(removePlace(USER, place.id)).rejects.toMatchObject({ status: 404 })
+		await expect(removePlace(USER, place.id)).rejects.toMatchObject({ code: 'place-not-found' })
 	})
 
 	it('leaves out records it cannot read, but keeps them through writes', async () => {

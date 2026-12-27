@@ -1,32 +1,16 @@
-import { serve } from '@hono/node-server'
-import { setupLifecycle } from 'grid/server-lifecycle'
+import { startService } from 'grid/server'
 import { createMimirApp } from './app.js'
 import { db } from './lib/db.js'
 import { environment } from './lib/env.js'
 import { logger } from './lib/log.js'
 import { resizesDone } from './lib/storage.js'
 
-const env = environment()
-const log = logger()
-
-const app = createMimirApp()
-
-const server = serve(
-	{
-		fetch: app.fetch,
-		port: env.PORT,
-	},
-	(info) => {
-		log.info(
-			{ port: info.port, docs: '/api/docs' },
-			`mimir listening on http://localhost:${info.port}`,
-		)
-	},
-)
-
-setupLifecycle({
-	server,
-	logger: log,
+startService({
+	name: 'mimir',
+	fetch: createMimirApp().fetch,
+	port: environment().PORT,
+	docs: '/api/docs',
+	logger: logger(),
 	onShutdown: async () => {
 		await resizesDone()
 

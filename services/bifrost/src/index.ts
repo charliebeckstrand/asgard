@@ -1,5 +1,4 @@
-import { serve } from '@hono/node-server'
-import { setupLifecycle } from 'grid/server-lifecycle'
+import { startService } from 'grid/server'
 import { configure as configureVidar } from 'vidar/client'
 import { createBifrostApp } from './app.js'
 import { checkMfaKey } from './auth/index.js'
@@ -43,64 +42,33 @@ if (mfaKeyProblem) {
 	process.exit(1)
 }
 
-const app = createBifrostApp()
-
-const SWEEP_INTERVAL_MS = 3_600_000 // 1 hour
-
 /** How long wrong passwords and wrong second steps are remembered. */
 const FAILED_TRY_TTL_SECONDS = 24 * 60 * 60
 
 const ACTIVITY_RETENTION_DAYS = 90
 
-const sweeps = {
-	sessions: sessionRepository.deleteExpiredSessions,
-	challenges: passkeyRepository.deleteExpiredChallenges,
-	'OAuth states': oauthRepository.deleteExpiredStates,
-	'failed logins': () => userRepository.deleteStaleFailedLogins(FAILED_TRY_TTL_SECONDS),
-	'known browsers': userRepository.deleteExpiredDevices,
-	'sign-up counts': userRepository.deleteOldSignUps,
-	'failed second steps': () => mfaRepository.deleteStaleFailedSteps(FAILED_TRY_TTL_SECONDS),
-	'email links': emailTokenRepository.deleteExpiredTokens,
-	'email codes': emailTokenRepository.deleteExpiredCodes,
-	'email changes': emailTokenRepository.deleteExpiredEmailChanges,
-	'email change undo links': emailTokenRepository.deleteExpiredEmailReversals,
-	'email counts': emailTokenRepository.deleteOldSentEmails,
-	activity: () => activityRepository.deleteOldActivity(ACTIVITY_RETENTION_DAYS),
-}
-
-/** Deletes what has expired, each table on its own, so one failure doesn't hide the others. */
-function sweep() {
-	for (const [name, run] of Object.entries(sweeps)) {
-		run().catch((err: unknown) => {
-			log.error({ err }, `failed to delete old ${name}`)
-		})
-	}
-}
-
-// Also on start, so deploys more often than hourly don't skip it.
-sweep()
-
-const sweepTimer = setInterval(sweep, SWEEP_INTERVAL_MS)
-
-const server = serve(
-	{
-		fetch: app.fetch,
-		port: env.PORT,
-	},
-	(info) => {
-		log.info(
-			{ port: info.port, docs: '/api/docs' },
-			`bifrost listening on http://localhost:${info.port}`,
-		)
-	},
-)
-
-setupLifecycle({
-	server,
+startService({
+	name: 'bifrost',
+	fetch: createBifrostApp().fetch,
+	port: env.PORT,
+	docs: '/api/docs',
 	logger: log,
-	onShutdown: async () => {
-		clearInterval(sweepTimer)
-
-		await db.close()
+	hourly: {
+		'delete old sessions': sessionRepository.deleteExpiredSessions,
+		'delete old challenges': passkeyRepository.deleteExpiredChallenges,
+		'delete old OAuth states': oauthRepository.deleteExpiredStates,
+		'delete old failed logins': () =>
+			userRepository.deleteStaleFailedLogins(FAILED_TRY_TTL_SECONDS),
+		'delete old known browsers': userRepository.deleteExpiredDevices,
+		'delete old sign-up counts': userRepository.deleteOldSignUps,
+		'delete old failed second steps': () =>
+			mfaRepository.deleteStaleFailedSteps(FAILED_TRY_TTL_SECONDS),
+		'delete old email links': emailTokenRepository.deleteExpiredTokens,
+		'delete old email codes': emailTokenRepository.deleteExpiredCodes,
+		'delete old email changes': emailTokenRepository.deleteExpiredEmailChanges,
+		'delete old email change undo links': emailTokenRepository.deleteExpiredEmailReversals,
+		'delete old email counts': emailTokenRepository.deleteOldSentEmails,
+		'delete old activity': () => activityRepository.deleteOldActivity(ACTIVITY_RETENTION_DAYS),
 	},
+	onShutdown: () => db.close(),
 })

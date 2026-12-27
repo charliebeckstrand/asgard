@@ -110,7 +110,7 @@ describe('trips', () => {
 			Array.from({ length: MAX_TRIPS }, () => ({})),
 		)
 
-		await expect(createTrip(USER, draft)).rejects.toMatchObject({ status: 409 })
+		await expect(createTrip(USER, draft)).rejects.toMatchObject({ code: 'too-many-trips' })
 	})
 
 	it('keeps the uploads of a trip ten at once', async () => {
@@ -229,7 +229,7 @@ describe('trips', () => {
 					...draft,
 					stops: [{ placeId: stored?.id ?? '', visit: visitOn('2026-09-26') }],
 				}),
-			).rejects.toMatchObject({ status: 409 })
+			).rejects.toMatchObject({ code: 'too-many-visits' })
 
 			expect(await listTrips(USER)).toEqual([])
 		})
@@ -237,7 +237,7 @@ describe('trips', () => {
 		it('refuses a stop at a place that is not there', async () => {
 			await expect(
 				createTrip(USER, { ...draft, stops: [{ placeId: 'nope', visit: visitOn('2026-09-26') }] }),
-			).rejects.toMatchObject({ status: 400 })
+			).rejects.toMatchObject({ code: 'stop-place-not-found' })
 		})
 	})
 
@@ -251,7 +251,9 @@ describe('trips', () => {
 		})
 
 		it('refuses to replace a trip that is not there', async () => {
-			await expect(updateTrip(USER, 'nope', draft)).rejects.toMatchObject({ status: 404 })
+			await expect(updateTrip(USER, 'nope', draft)).rejects.toMatchObject({
+				code: 'trip-not-found',
+			})
 		})
 
 		it('refuses days that leave out one of its visits', async () => {
@@ -329,7 +331,7 @@ describe('trips', () => {
 		})
 
 		it('refuses a trip that is not there', async () => {
-			await expect(orderTrip(USER, 'nope', [])).rejects.toMatchObject({ status: 404 })
+			await expect(orderTrip(USER, 'nope', [])).rejects.toMatchObject({ code: 'trip-not-found' })
 		})
 	})
 
@@ -355,7 +357,7 @@ describe('trips', () => {
 		})
 
 		it('refuses a trip that is not there', async () => {
-			await expect(removeTrip(USER, 'nope')).rejects.toMatchObject({ status: 404 })
+			await expect(removeTrip(USER, 'nope')).rejects.toMatchObject({ code: 'trip-not-found' })
 		})
 	})
 })

@@ -46,12 +46,12 @@ const createTripRoute = createRoute({
 	responses: {
 		201: jsonResponse(CreatedTripSchema, 'Trip added'),
 		400: errorResponse(
-			'Invalid trip, a stop outside its days (`visit-outside-trip`), a stop naming no place of yours, or another user’s photo (`photo-not-yours`)',
+			'Invalid trip, a stop outside its days (`visit-outside-trip`), a stop naming no place of yours (`stop-place-not-found`), or another user’s photo (`photo-not-yours`)',
 		),
 		401: errorResponse('Not signed in'),
 		403: errorResponse('No user role, or email not verified'),
 		409: errorResponse(
-			`Already keeping ${MAX_TRIPS} trips, or as many places or visits as allowed, or a photo is no longer available (\`photo-missing\`)`,
+			`Already keeping ${MAX_TRIPS} trips (\`too-many-trips\`), or as many places or visits as allowed (\`too-many-places\`, \`too-many-visits\`), or a photo is no longer available (\`photo-missing\`)`,
 		),
 	},
 })
@@ -72,7 +72,7 @@ const updateTripRoute = createRoute({
 		400: errorResponse('Invalid trip, or another user’s photo (`photo-not-yours`)'),
 		401: errorResponse('Not signed in'),
 		403: errorResponse('No user role, or email not verified'),
-		404: errorResponse('No trip with that id'),
+		404: errorResponse('No trip with that id (`trip-not-found`)'),
 		409: errorResponse(
 			'The new days would leave out one of its visits (`trip-days-exclude-visits`), or a photo is no longer available (`photo-missing`)',
 		),
@@ -96,7 +96,7 @@ const orderTripRoute = createRoute({
 		400: errorResponse('Invalid order'),
 		401: errorResponse('Not signed in'),
 		403: errorResponse('No user role, or email not verified'),
-		404: errorResponse('No trip with that id'),
+		404: errorResponse('No trip with that id (`trip-not-found`)'),
 	},
 })
 
@@ -114,7 +114,7 @@ const removeTripRoute = createRoute({
 		204: { description: 'Trip removed' },
 		401: errorResponse('Not signed in'),
 		403: errorResponse('No user role, or email not verified'),
-		404: errorResponse('No trip with that id'),
+		404: errorResponse('No trip with that id (`trip-not-found`)'),
 	},
 })
 
