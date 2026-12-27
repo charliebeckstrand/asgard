@@ -1,16 +1,6 @@
 import { type Queryable, sql } from 'saga'
-import { type BanSource, toList } from 'skuld'
+import { type Ban, type BanList, toList } from 'skuld'
 import { db } from '../lib/db.js'
-
-export interface BanRow {
-	id: string
-	ip: string
-	reason: string
-	rule_id: string | null
-	created_by: BanSource
-	expires_at: string | null
-	created_at: string
-}
 
 /** A ban counts until it expires. One with no expiry is permanent. */
 const inForce = sql`(expires_at IS NULL OR expires_at > now())`
@@ -57,8 +47,8 @@ export async function removeBan(ip: string): Promise<boolean> {
 	return count > 0
 }
 
-export async function listActiveBans(): Promise<{ data: BanRow[]; total: number }> {
-	const rows = await db.many<BanRow>(
+export async function listActiveBans(): Promise<BanList> {
+	const rows = await db.many<Ban>(
 		sql`
 			SELECT * FROM vdr_bans
 		 	WHERE ${inForce}

@@ -6,6 +6,8 @@ describe('createEnvironment', () => {
 		vi.stubEnv('PORT', '4000')
 
 		vi.stubEnv('NODE_ENV', 'test')
+
+		vi.stubEnv('DATABASE_URL', 'postgres://localhost/test')
 	})
 
 	afterEach(() => {
@@ -15,7 +17,7 @@ describe('createEnvironment', () => {
 	})
 
 	it('parses the environment', () => {
-		const env = createEnvironment()()
+		const env = createEnvironment({})()
 
 		expect(env.PORT).toBe(4000)
 
@@ -28,21 +30,21 @@ describe('createEnvironment', () => {
 	])('defaults NODE_ENV to development when it is %s', (_, value) => {
 		vi.stubEnv('NODE_ENV', value)
 
-		expect(createEnvironment()().NODE_ENV).toBe('development')
+		expect(createEnvironment({})().NODE_ENV).toBe('development')
 	})
 
 	it('parses the environment once', () => {
-		const environment = createEnvironment()
+		const environment = createEnvironment({})
 
 		expect(environment()).toBe(environment())
 	})
 
 	it('adds the fields of an extra schema', () => {
-		vi.stubEnv('DATABASE_URL', 'postgres://localhost/test')
+		vi.stubEnv('API_KEY', 'key')
 
-		const env = createEnvironment({ DATABASE_URL: z.string() })()
+		const env = createEnvironment({ API_KEY: z.string() })()
 
-		expect(env.DATABASE_URL).toBe('postgres://localhost/test')
+		expect(env.API_KEY).toBe('key')
 
 		expect(env.PORT).toBe(4000)
 	})
@@ -55,12 +57,18 @@ describe('createEnvironment', () => {
 		expect(env.OPTIONAL_VAR).toBeUndefined()
 	})
 
-	it('exits when the environment is invalid', () => {
-		vi.stubEnv('PORT', 'not-a-number')
+	it.each([
+		['the port is not a number', { PORT: 'not-a-number' }],
+		['the database has no URL', { DATABASE_URL: '' }],
+		['production has no database certificate', { NODE_ENV: 'production', DATABASE_CA_CERT: '' }],
+	])('exits when %s', (_, variables) => {
+		for (const [name, value] of Object.entries(variables)) vi.stubEnv(name, value)
+
+		vi.spyOn(console, 'error').mockImplementation(() => {})
 
 		const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never)
 
-		createEnvironment()()
+		createEnvironment({})()
 
 		expect(exit).toHaveBeenCalledWith(1)
 	})

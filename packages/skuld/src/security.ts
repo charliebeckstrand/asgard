@@ -2,23 +2,19 @@ import { z } from '@hono/zod-openapi'
 import { createListSchema } from './composites.js'
 import { IdSchema, IpAddressSchema, TimestampSchema } from './primitives.js'
 
-const BanSourceSchema = z
-	.enum(['system', 'manual', 'vidar'])
-	.openapi({ description: 'Origin of the ban' })
-
-export type BanSource = z.infer<typeof BanSourceSchema>
-
 const BanSchema = z
 	.object({
 		id: IdSchema,
 		ip: IpAddressSchema,
 		reason: z.string(),
 		rule_id: z.string().nullable(),
-		created_by: BanSourceSchema,
+		created_by: z.enum(['system', 'manual', 'vidar']).openapi({ description: 'Origin of the ban' }),
 		expires_at: TimestampSchema.nullable(),
 		created_at: TimestampSchema,
 	})
 	.openapi('Ban')
+
+export type Ban = z.infer<typeof BanSchema>
 
 export const BanListSchema = createListSchema(BanSchema, 'BanList')
 

@@ -36,12 +36,7 @@ export function createLogger(options: LoggerOptions): Logger {
 		},
 		timestamp: pino.stdTimeFunctions.isoTime,
 		...(options.pretty
-			? {
-					transport: {
-						target: 'pino-pretty',
-						options: { colorize: true, singleLine: false, ignore: 'pid,hostname' },
-					},
-				}
+			? { transport: { target: 'pino-pretty', options: { colorize: true } } }
 			: {}),
 	}
 

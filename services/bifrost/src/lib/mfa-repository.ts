@@ -11,7 +11,6 @@ export interface Factors {
 
 export interface StoredTotp {
 	secret: Uint8Array
-	last_step: number
 	confirmed: boolean
 }
 
@@ -38,19 +37,16 @@ export async function deleteUnusedRecoveryCodes(tx: Queryable, userId: string): 
 	await tx.exec(sql`DELETE FROM recovery_codes WHERE user_id = ${userId}`)
 }
 
-/** Runs `remove` when `owned` finds the factor. Recovery codes go with the last factor. */
+/** Runs `remove`, which deletes one factor. Recovery codes go with the last factor. */
 export async function removeSecondFactor(
 	tx: Queryable,
 	userId: string,
-	owned: SqlFragment,
 	remove: SqlFragment,
 ): Promise<'deleted' | 'not_found'> {
 	// Serializes removals for one user, so each counts what the last one left.
 	await tx.exec(sql`SELECT 1 FROM users WHERE id = ${userId} FOR UPDATE`)
 
-	if (!(await tx.first(owned))) return 'not_found'
-
-	await tx.exec(remove)
+	if ((await tx.exec(remove)) === 0) return 'not_found'
 
 	await deleteUnusedRecoveryCodes(tx, userId)
 
@@ -74,22 +70,15 @@ export function createMfaRepository(db: Db) {
 		},
 
 		async getTotp(userId: string): Promise<StoredTotp | null> {
-			const row = await db.first<{ secret: Buffer; last_step: string; confirmed: boolean }>(
+			const row = await db.first<{ secret: Buffer; confirmed: boolean }>(
 				sql`
-					SELECT secret, last_step, confirmed_at IS NOT NULL AS confirmed
+					SELECT secret, confirmed_at IS NOT NULL AS confirmed
 					FROM totp_secrets
 					WHERE user_id = ${userId}
 				`,
 			)
 
-			if (!row) return null
-
-			// BIGINT arrives as a string.
-			return {
-				secret: new Uint8Array(row.secret),
-				last_step: Number(row.last_step),
-				confirmed: row.confirmed,
-			} satisfies StoredTotp
+			return row && { secret: new Uint8Array(row.secret), confirmed: row.confirmed }
 		},
 
 		/** The most recently added secret of any user, or null when no one has one. */
@@ -143,14 +132,11 @@ export function createMfaRepository(db: Db) {
 		},
 
 		async deleteTotp(userId: string) {
-			const where = sql`WHERE user_id = ${userId} AND confirmed_at IS NOT NULL`
-
 			return db.tx((tx) =>
 				removeSecondFactor(
 					tx,
 					userId,
-					sql`SELECT 1 FROM totp_secrets ${where}`,
-					sql`DELETE FROM totp_secrets ${where}`,
+					sql`DELETE FROM totp_secrets WHERE user_id = ${userId} AND confirmed_at IS NOT NULL`,
 				),
 			)
 		},

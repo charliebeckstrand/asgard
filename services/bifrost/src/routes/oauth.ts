@@ -5,19 +5,18 @@ import {
 	AuthError,
 	completeOAuth,
 	enabledProviders,
+	OAUTH_STATE_TTL_SECONDS,
 	OAuthFailure,
 	type OAuthProvider,
 	safeReturnTo,
 	startOAuth,
 	unlinkIdentity,
 } from '../auth/index.js'
-// Read when the module loads, so they come from the module itself and not the
-// barrel that route tests mock.
-import { OAUTH_PROVIDERS, OAUTH_STATE_TTL_SECONDS } from '../auth/oauth.js'
 import { recordChange } from '../lib/activity.js'
 import { requireAppOrigin } from '../lib/app-origin.js'
 import { deleteHostCookie, getHostCookie, setHostCookie } from '../lib/cookies.js'
 import { logger } from '../lib/log.js'
+import { OAUTH_PROVIDERS } from '../lib/oauth-repository.js'
 import { oauthRepository } from '../lib/repositories.js'
 import {
 	authorizeSignInChange,

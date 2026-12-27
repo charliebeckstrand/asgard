@@ -1,31 +1,43 @@
-import type { Logger } from 'grid/log'
-import { stubServiceEnv } from 'vali/env'
-import { createMailer } from '../mailer.js'
+const { env, log } = vi.hoisted(() => ({
+	env: {} as { RESEND_API_KEY?: string; EMAIL_FROM: string; NODE_ENV: string },
+	log: { warn: vi.fn() },
+}))
+
+vi.mock('../env.js', () => ({ environment: () => env }))
+
+vi.mock('../log.js', () => ({ logger: () => log }))
+
+import { sendEmail } from '../mailer.js'
 
 const email = { to: 'alice@example.com', subject: 'Verify your email', text: 'https://link' }
 
-function fakeLog() {
-	return { warn: vi.fn() }
+function answer(body: string, status = 200) {
+	const fetchMock = vi.fn().mockResolvedValue(new Response(body, { status }))
+
+	vi.stubGlobal('fetch', fetchMock)
+
+	return fetchMock
 }
+
+beforeEach(() => {
+	vi.clearAllMocks()
+
+	env.RESEND_API_KEY = 're_key'
+
+	env.EMAIL_FROM = 'App <no-reply@example.com>'
+
+	env.NODE_ENV = 'production'
+})
 
 afterEach(() => {
 	vi.unstubAllGlobals()
 })
 
-describe('createMailer', () => {
+describe('sendEmail', () => {
 	it('sends the email through Resend', async () => {
-		const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }))
+		const fetchMock = answer('{}')
 
-		vi.stubGlobal('fetch', fetchMock)
-
-		const send = createMailer({
-			apiKey: 're_key',
-			from: 'App <no-reply@example.com>',
-			production: true,
-			log: fakeLog() as unknown as Logger,
-		})
-
-		await send(email)
+		await sendEmail(email)
 
 		const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
 
@@ -40,77 +52,25 @@ describe('createMailer', () => {
 	})
 
 	it('throws when Resend refuses the email', async () => {
-		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('bad', { status: 422 })))
+		answer('bad', 422)
 
-		const send = createMailer({
-			apiKey: 're_key',
-			from: 'x@example.com',
-			production: true,
-			log: fakeLog() as unknown as Logger,
-		})
-
-		await expect(send(email)).rejects.toThrow('Resend answered 422: bad')
+		await expect(sendEmail(email)).rejects.toThrow('Resend answered 422: bad')
 	})
 
-	it('logs the email without an API key, with its text only outside production', async () => {
-		const fetchMock = vi.fn()
+	it.each([
+		['with its text in development', 'development', 'https://link'],
+		['without its text in production', 'production', undefined],
+	])('logs the email %s when there is no API key', async (_, nodeEnv, text) => {
+		const fetchMock = answer('{}')
 
-		vi.stubGlobal('fetch', fetchMock)
+		env.RESEND_API_KEY = undefined
 
-		const devLog = fakeLog()
-
-		const prodLog = fakeLog()
-
-		await createMailer({ from: 'x', production: false, log: devLog as unknown as Logger })(email)
-
-		await createMailer({ from: 'x', production: true, log: prodLog as unknown as Logger })(email)
-
-		expect(fetchMock).not.toHaveBeenCalled()
-
-		expect(devLog.warn.mock.calls[0]?.[0]).toMatchObject({ text: 'https://link' })
-
-		expect(prodLog.warn.mock.calls[0]?.[0]).toMatchObject({ text: undefined })
-	})
-})
-
-describe('sendEmail', () => {
-	beforeEach(() => {
-		vi.resetModules()
-
-		stubServiceEnv()
-	})
-
-	afterEach(() => {
-		vi.unstubAllEnvs()
-	})
-
-	it('sends from EMAIL_FROM with RESEND_API_KEY', async () => {
-		stubServiceEnv({ RESEND_API_KEY: 're_key', EMAIL_FROM: 'App <no-reply@example.com>' })
-
-		const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }))
-
-		vi.stubGlobal('fetch', fetchMock)
-
-		const { sendEmail } = await import('../mailer.js')
-
-		await sendEmail(email)
-
-		const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
-
-		expect(init.headers).toMatchObject({ Authorization: 'Bearer re_key' })
-
-		expect(JSON.parse(init.body as string)).toMatchObject({ from: 'App <no-reply@example.com>' })
-	})
-
-	it('sends nothing without RESEND_API_KEY', async () => {
-		const fetchMock = vi.fn()
-
-		vi.stubGlobal('fetch', fetchMock)
-
-		const { sendEmail } = await import('../mailer.js')
+		env.NODE_ENV = nodeEnv
 
 		await sendEmail(email)
 
 		expect(fetchMock).not.toHaveBeenCalled()
+
+		expect(log.warn.mock.calls[0]?.[0]).toEqual({ to: email.to, subject: email.subject, text })
 	})
 })

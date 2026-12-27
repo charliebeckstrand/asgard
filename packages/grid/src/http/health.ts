@@ -6,9 +6,7 @@ const HealthStatusSchema = z
 	.enum(['healthy', 'degraded', 'unhealthy'])
 	.openapi({ description: 'Service health status' })
 
-const ConnectionStatusSchema = z
-	.enum(['up', 'down', 'unknown'])
-	.openapi({ description: 'Connection status' })
+const ConnectionStatusSchema = z.enum(['up', 'down']).openapi({ description: 'Connection status' })
 
 const ServiceStatusSchema = z.object({
 	status: ConnectionStatusSchema,
@@ -30,29 +28,18 @@ const HealthResponseSchema = z
 // else the build is local.
 const version = process.env.COMMIT_HASH || 'dev'
 
-type ServiceProbe = () => Promise<{ up: boolean }>
-
-interface CreateHealthRouteOptions {
-	description?: string
-	/** What the service depends on, by name. The service is unhealthy when all are down. */
-	services: Record<string, ServiceProbe>
-}
+/** Whether something the service depends on answers. */
+type ServiceProbe = () => Promise<boolean>
 
 async function runProbe(probe: ServiceProbe): Promise<ServiceStatus> {
 	const start = Date.now()
 
-	try {
-		const { up } = await probe()
+	const up = await probe().catch(() => false)
 
-		return { status: up ? 'up' : 'down', latency: Date.now() - start }
-	} catch {
-		return { status: 'down', latency: Date.now() - start }
-	}
+	return { status: up ? 'up' : 'down', latency: Date.now() - start }
 }
 
-function aggregateStatus(
-	services: Record<string, ServiceStatus>,
-): 'healthy' | 'degraded' | 'unhealthy' {
+function aggregateStatus(services: Record<string, ServiceStatus>) {
 	const statuses = Object.values(services).map((s) => s.status)
 
 	if (statuses.every((s) => s === 'up')) return 'healthy'
@@ -61,13 +48,14 @@ function aggregateStatus(
 	return 'degraded'
 }
 
-export function createHealthRoute({ description, services }: CreateHealthRouteOptions) {
+/** The health check of a service and what it depends on, by name. It is unhealthy when all are down. */
+export function createHealthRoute(services: Record<string, ServiceProbe>) {
 	const healthRoute = createRoute({
 		method: 'get',
 		path: '/health',
 		tags: ['System'],
 		summary: 'Health check',
-		description: description ?? 'Returns the health status of the service',
+		description: 'Returns the health status of the service and its database',
 		responses: {
 			200: jsonResponse(HealthResponseSchema, 'Service is healthy or degraded'),
 			503: jsonResponse(HealthResponseSchema, 'Service is unhealthy'),

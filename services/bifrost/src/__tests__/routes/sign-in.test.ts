@@ -29,7 +29,7 @@ vi.mock('../../lib/db.js', () => import('../db-mock.js'))
 import { createBifrostApp } from '../../app.js'
 import { AuthError } from '../../auth/errors.js'
 import * as auth from '../../auth/index.js'
-import { mfaRepository } from '../../lib/repositories.js'
+import { activityRepository, mfaRepository } from '../../lib/repositories.js'
 import { makeSession, makeUser, ORIGIN, USER_ID } from '../fixtures.js'
 
 const session = makeSession({ user: makeUser({ is_verified: false }) })
@@ -56,11 +56,9 @@ describe('Sign-in routes', () => {
 
 		vi.mocked(auth.findSession).mockResolvedValue(session)
 
-		vi.mocked(auth.createSignInOptions).mockResolvedValue({ challenge: 'abc' })
+		vi.mocked(auth.createAuthenticationOptions).mockResolvedValue({ challenge: 'abc' })
 
 		vi.mocked(auth.verifySession).mockResolvedValue()
-
-		vi.mocked(auth.recordActivity).mockResolvedValue()
 	})
 
 	describe('POST /auth/login', () => {
@@ -76,7 +74,7 @@ describe('Sign-in routes', () => {
 				twoStep: false,
 			})
 
-			expect(auth.recordActivity).toHaveBeenCalledWith(
+			expect(activityRepository.record).toHaveBeenCalledWith(
 				expect.objectContaining({
 					userId: USER_ID,
 					actorId: USER_ID,
@@ -87,7 +85,7 @@ describe('Sign-in routes', () => {
 		})
 
 		it('still signs in when the activity fails to record', async () => {
-			vi.mocked(auth.recordActivity).mockRejectedValueOnce(new Error('database down'))
+			vi.mocked(activityRepository.record).mockRejectedValueOnce(new Error('database down'))
 
 			expect((await login()).status).toBe(200)
 		})
@@ -203,7 +201,7 @@ describe('Sign-in routes', () => {
 
 	describe('POST /auth/login/options', () => {
 		it('returns the sign-in options', async () => {
-			vi.mocked(auth.createSignInOptions).mockResolvedValueOnce({
+			vi.mocked(auth.createAuthenticationOptions).mockResolvedValueOnce({
 				challenge: 'abc',
 				rpId: 'localhost',
 			})
@@ -244,7 +242,7 @@ describe('Sign-in routes', () => {
 
 	describe('POST /auth/session/verify/options', () => {
 		it('returns passkey options for the signed-in user', async () => {
-			vi.mocked(auth.createSecondFactorOptions).mockResolvedValueOnce({ challenge: 'abc' })
+			vi.mocked(auth.createAuthenticationOptions).mockResolvedValueOnce({ challenge: 'abc' })
 
 			const res = await app.request('/auth/session/verify/options', {
 				method: 'POST',
@@ -255,7 +253,7 @@ describe('Sign-in routes', () => {
 
 			expect(await res.json()).toEqual({ challenge: 'abc' })
 
-			expect(auth.createSecondFactorOptions).toHaveBeenCalledWith(USER_ID)
+			expect(auth.createAuthenticationOptions).toHaveBeenCalledWith(USER_ID)
 		})
 
 		it('returns 401 without a session', async () => {
@@ -266,7 +264,7 @@ describe('Sign-in routes', () => {
 
 			expect(res.status).toBe(401)
 
-			expect(auth.createSecondFactorOptions).not.toHaveBeenCalled()
+			expect(auth.createAuthenticationOptions).not.toHaveBeenCalled()
 		})
 	})
 
@@ -450,7 +448,7 @@ describe('Sign-in routes', () => {
 
 			expect(res.headers.get('set-cookie')).toContain('__Host-session=new-token')
 
-			expect(auth.recordActivity).toHaveBeenCalledWith(
+			expect(activityRepository.record).toHaveBeenCalledWith(
 				expect.objectContaining({ action: 'signed_in', detail: 'passkey' }),
 			)
 		})
