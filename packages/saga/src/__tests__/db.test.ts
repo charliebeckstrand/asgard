@@ -124,7 +124,7 @@ describe('createDb', () => {
 			expect(Pool).toHaveBeenCalledOnce()
 		})
 
-		it('connects with the URL and default pool options', async () => {
+		it('connects with the URL and the pool options', async () => {
 			const db = createDb(() => ({ url }))
 
 			await db.ping()
@@ -164,27 +164,6 @@ describe('createDb', () => {
 			expect(types.getTypeParser(pgTypes.builtins.DATE)('2026-11-28')).toBe('2026-11-28')
 		})
 
-		it('uses the pool options from config', async () => {
-			const db = createDb(() => ({
-				url,
-				max: 20,
-				idleTimeoutMillis: 60_000,
-				connectionTimeoutMillis: 10_000,
-				statementTimeoutMillis: 5_000,
-			}))
-
-			await db.ping()
-
-			expect(Pool).toHaveBeenCalledWith(
-				expect.objectContaining({
-					max: 20,
-					idleTimeoutMillis: 60_000,
-					connectionTimeoutMillis: 10_000,
-					statement_timeout: 5_000,
-				}),
-			)
-		})
-
 		it('logs idle client errors to the logger', async () => {
 			const logger = { error: vi.fn() }
 
@@ -206,9 +185,11 @@ describe('createDb', () => {
 
 			await db.ping()
 
-			idleErrorHandler()(new Error('boom'))
+			const err = new Error('boom')
 
-			expect(consoleError).toHaveBeenCalledWith('[saga] idle client error:', 'boom')
+			idleErrorHandler()(err)
+
+			expect(consoleError).toHaveBeenCalledWith({ err }, 'idle client error')
 
 			consoleError.mockRestore()
 		})

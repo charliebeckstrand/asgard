@@ -9,11 +9,6 @@ const mimirApiKey = z.string().min(32, 'MIMIR_API_KEY must be at least 32 charac
 const appSigningKey = z.string().min(32, 'APP_SIGNING_KEY must be at least 32 characters')
 
 export const environment = createEnvironment({
-	DATABASE_URL: z.string(),
-	// PEM of the database server's CA. Unset encrypts without verifying the server,
-	// so production requires it: a lost binding fails the deploy instead of letting
-	// anyone on the path pose as the database.
-	DATABASE_CA_CERT: requiredInProduction(z.string()),
 	// Unset disables Vidar; login and register keep their local rate limits.
 	VIDAR_URL: z.string().optional(),
 	VIDAR_API_KEY: z.string().optional(),

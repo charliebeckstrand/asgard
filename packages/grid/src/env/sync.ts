@@ -5,7 +5,7 @@ import {
 	type DiscoveredManifest,
 	discoverManifests,
 	findWorkspaceRoot,
-	type Manifest,
+	type ManifestVar,
 } from './manifest.js'
 
 export interface SyncEnvOptions {
@@ -47,70 +47,38 @@ function loadSecrets(path: string): Record<string, string> {
 	}
 }
 
-function resolveVars(
-	serviceName: string,
-	manifest: Manifest,
+/** The value of one variable. A ref that leads nowhere is empty, with a warning. */
+function resolveVar(
+	service: string,
+	name: string,
+	config: ManifestVar,
 	manifests: Map<string, DiscoveredManifest>,
 	secrets: Record<string, string>,
-): Record<string, string> {
-	const resolved: Record<string, string> = {
-		NODE_ENV: process.env.NODE_ENV ?? 'development',
-		PORT: String(manifest.port),
+): string {
+	if (config.type === 'value') return config.default ?? ''
+
+	if (config.type === 'secret') return secrets[`${service}:${name}`] ?? ''
+
+	const broken = (problem: string) => {
+		console.warn(`warning: ${service}.${name} references ${problem}`)
+
+		return ''
 	}
 
-	for (const [varName, config] of Object.entries(manifest.vars ?? {})) {
-		if (config.type === 'value') {
-			resolved[varName] = config.default ?? ''
+	const ref = manifests.get(config.service)?.manifest
 
-			continue
-		}
+	if (!ref) return broken(`unknown service '${config.service}'`)
 
-		if (config.type === 'secret') {
-			resolved[varName] = secrets[`${serviceName}:${varName}`] ?? ''
+	if (!config.key) return `http://localhost:${ref.port}`
 
-			continue
-		}
+	const target = ref.vars[config.key]
 
-		const ref = manifests.get(config.service)
+	if (!target) return broken(`'${config.service}.${config.key}' which does not exist`)
 
-		if (!ref) {
-			console.warn(
-				`warning: ${serviceName}.${varName} references unknown service '${config.service}'`,
-			)
+	if (target.type === 'ref')
+		return broken(`'${config.service}.${config.key}' which is itself a ref`)
 
-			resolved[varName] = ''
-
-			continue
-		}
-
-		if (!config.key) {
-			resolved[varName] = `http://localhost:${ref.manifest.port}`
-
-			continue
-		}
-
-		const refVar = ref.manifest.vars?.[config.key]
-
-		if (!refVar) {
-			console.warn(
-				`warning: ${serviceName}.${varName} references '${config.service}.${config.key}' which does not exist`,
-			)
-
-			resolved[varName] = ''
-		} else if (refVar.type === 'secret') {
-			resolved[varName] = secrets[`${config.service}:${config.key}`] ?? ''
-		} else if (refVar.type === 'value') {
-			resolved[varName] = refVar.default ?? ''
-		} else {
-			console.warn(
-				`warning: ${serviceName}.${varName} references '${config.service}.${config.key}' which is itself a ref`,
-			)
-
-			resolved[varName] = ''
-		}
-	}
-
-	return resolved
+	return resolveVar(config.service, config.key, target, manifests, secrets)
 }
 
 export function syncEnv(options: SyncEnvOptions = {}): SyncEnvResult {
@@ -133,7 +101,7 @@ export function syncEnv(options: SyncEnvOptions = {}): SyncEnvResult {
 	if (Array.isArray(options.rotate)) {
 		for (const varName of options.rotate) {
 			const isSecret = [...manifests.values()].some(
-				({ manifest }) => manifest.vars?.[varName]?.type === 'secret',
+				({ manifest }) => manifest.vars[varName]?.type === 'secret',
 			)
 
 			if (!isSecret) throw new Error(`No manifest has a secret named ${varName}`)
@@ -153,7 +121,7 @@ export function syncEnv(options: SyncEnvOptions = {}): SyncEnvResult {
 	const generated: string[] = []
 
 	for (const [serviceName, { manifest }] of manifests) {
-		for (const [varName, config] of Object.entries(manifest.vars ?? {})) {
+		for (const [varName, config] of Object.entries(manifest.vars)) {
 			if (config.type !== 'secret') continue
 
 			const cacheKey = `${serviceName}:${varName}`
@@ -169,13 +137,17 @@ export function syncEnv(options: SyncEnvOptions = {}): SyncEnvResult {
 	const written: string[] = []
 
 	for (const [serviceName, { manifest, dir }] of manifests) {
-		const vars = resolveVars(serviceName, manifest, manifests, secrets)
+		const vars = Object.entries(manifest.vars).map(
+			([name, config]) => `${name}=${resolveVar(serviceName, name, config, manifests, secrets)}`,
+		)
 
-		const content = Object.entries(vars)
-			.map(([key, value]) => `${key}=${value}`)
-			.join('\n')
+		const lines = [
+			`NODE_ENV=${process.env.NODE_ENV ?? 'development'}`,
+			`PORT=${manifest.port}`,
+			...vars,
+		]
 
-		writeFileSync(resolve(dir, '.env'), `${content}\n`)
+		writeFileSync(resolve(dir, '.env'), `${lines.join('\n')}\n`)
 
 		written.push(serviceName)
 	}

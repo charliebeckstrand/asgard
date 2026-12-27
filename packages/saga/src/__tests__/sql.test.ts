@@ -65,6 +65,14 @@ describe('sql tagged template', () => {
 		expect(result.values).toEqual([1, 'Alice', 10])
 	})
 
+	it('adds nothing for an empty fragment', () => {
+		const result = sql`SELECT * FROM t ${sql``} LIMIT ${10}`
+
+		expect(squish(result.text)).toBe('SELECT * FROM t LIMIT $1')
+
+		expect(result.values).toEqual([10])
+	})
+
 	it('numbers the values of fragments nested in fragments', () => {
 		const inner = sql`a = ${1}`
 
@@ -147,75 +155,6 @@ describe('sql.json', () => {
 		expect(squish(result.text)).toBe('INSERT INTO t (name, data) VALUES ($1, $2)')
 
 		expect(result.values).toEqual(['alice', JSON.stringify(data)])
-	})
-})
-
-describe('sql.where', () => {
-	it('produces WHERE clause from conditions', () => {
-		const conditions = [sql`ip = ${'1.2.3.4'}`, sql`resolved = ${true}`]
-
-		const result = sql`
-			SELECT *
-			FROM threats ${sql.where(conditions)}
-			LIMIT ${10}
-		`
-
-		expect(squish(result.text)).toBe(
-			'SELECT * FROM threats WHERE ip = $1 AND resolved = $2 LIMIT $3',
-		)
-
-		expect(result.values).toEqual(['1.2.3.4', true, 10])
-	})
-
-	it('returns empty string for no conditions', () => {
-		const result = sql`
-			SELECT *
-			FROM threats ${sql.where([])}
-			ORDER BY id
-		`
-
-		expect(squish(result.text)).toBe('SELECT * FROM threats ORDER BY id')
-
-		expect(result.values).toEqual([])
-	})
-
-	it('builds a WHERE from one condition', () => {
-		const result = sql.where([sql`active = ${true}`])
-
-		expect(squish(result.text)).toBe('WHERE active = $1')
-
-		expect(result.values).toEqual([true])
-	})
-
-	it('reuses WHERE fragment across multiple queries', () => {
-		const where = sql.where([sql`status = ${'active'}`])
-
-		const count = sql`
-			SELECT COUNT(*)
-			FROM users ${where}
-		`
-
-		const select = sql`
-			SELECT *
-			FROM users ${where}
-			LIMIT ${10}
-		`
-
-		expect(squish(count.text)).toBe('SELECT COUNT(*) FROM users WHERE status = $1')
-
-		expect(count.values).toEqual(['active'])
-
-		expect(squish(select.text)).toBe('SELECT * FROM users WHERE status = $1 LIMIT $2')
-
-		expect(select.values).toEqual(['active', 10])
-	})
-
-	it('composes nested fragments as conditions', () => {
-		const result = sql.where([sql`active = ${true}`, sql`(role = ${'admin'} OR role = ${'mod'})`])
-
-		expect(squish(result.text)).toBe('WHERE active = $1 AND (role = $2 OR role = $3)')
-
-		expect(result.values).toEqual([true, 'admin', 'mod'])
 	})
 })
 

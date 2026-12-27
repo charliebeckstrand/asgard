@@ -2,41 +2,22 @@ import { existsSync, globSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { z } from 'zod'
 
-const ManifestVarValueSchema = z.object({
-	type: z.literal('value'),
-	default: z.string().optional(),
-})
-
-const ManifestVarSecretSchema = z.object({
-	type: z.literal('secret'),
-})
-
-const ManifestVarRefSchema = z.object({
-	type: z.literal('ref'),
-	service: z.string(),
-	key: z.string().optional(),
-})
-
 const ManifestVarSchema = z.discriminatedUnion('type', [
-	ManifestVarValueSchema,
-	ManifestVarSecretSchema,
-	ManifestVarRefSchema,
+	z.object({ type: z.literal('value'), default: z.string().optional() }),
+	z.object({ type: z.literal('secret') }),
+	z.object({ type: z.literal('ref'), service: z.string(), key: z.string().optional() }),
 ])
 
-const ManifestDatabaseSchema = z.object({
-	name: z.string(),
-	role: z.string(),
-	password: z.string(),
-})
+export type ManifestVar = z.infer<typeof ManifestVarSchema>
 
 const ManifestSchema = z.object({
 	name: z.string(),
 	port: z.number(),
-	database: ManifestDatabaseSchema.optional(),
-	vars: z.record(z.string(), ManifestVarSchema).optional(),
+	database: z.object({ name: z.string(), role: z.string(), password: z.string() }).optional(),
+	vars: z.record(z.string(), ManifestVarSchema).default({}),
 })
 
-export type Manifest = z.infer<typeof ManifestSchema>
+type Manifest = z.infer<typeof ManifestSchema>
 
 export interface DiscoveredManifest {
 	manifest: Manifest

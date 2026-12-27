@@ -199,6 +199,7 @@ describe('networkAddress', () => {
 		['::1', '0:0:0:0::'],
 		['::ffff:203.0.113.9', '203.0.113.9'],
 		['64:ff9b::203.0.113.9', '64:ff9b:0:0::'],
+		['fe80::1%eth0', 'fe80:0:0:0::'],
 		['unknown', 'unknown'],
 	])('reads %s as the network %s', (ip, network) => {
 		expect(networkAddress(ip)).toBe(network)
