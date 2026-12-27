@@ -5,6 +5,7 @@ import { listNumbers } from '../handlers/numbers.js'
 import { listPlaces } from '../handlers/places.js'
 import { listAllPicks } from '../handlers/predictions.js'
 import { listTrips } from '../handlers/trips.js'
+import { deleteVinyl, exportRecords, listFolders } from '../handlers/vinyl.js'
 import { AccountDataSchema } from '../lib/schemas.js'
 import { deleteUserPhotos } from '../lib/storage.js'
 import { requireUser, type UserEnv } from '../middleware/user.js'
@@ -42,22 +43,24 @@ const accountRoutes = createRouter<UserEnv>()
 accountRoutes.openapi(getAccountDataRoute, async (c) => {
 	const { id } = requireUser(c)
 
-	const [places, trips, predictions, numbers] = await Promise.all([
+	const [places, trips, predictions, numbers, folders, records] = await Promise.all([
 		listPlaces(id),
 		listTrips(id),
 		listAllPicks(id),
 		listNumbers(id),
+		listFolders(id),
+		exportRecords(id),
 	])
 
-	return c.json({ places, trips, predictions, numbers }, 200)
+	return c.json({ places, trips, predictions, numbers, vinyl: { folders, records } }, 200)
 })
 
 accountRoutes.openapi(deleteAccountDataRoute, async (c) => {
 	const { id } = requireUser(c)
 
-	await deleteDocuments(id)
+	await Promise.all([deleteDocuments(id), deleteVinyl(id)])
 
-	// After the documents, so no write can save a photo this misses. A failure
+	// After the data, so no write can save a photo this misses. A failure
 	// answers 500, and bifrost keeps the account until a retry finishes.
 	await deleteUserPhotos(id)
 

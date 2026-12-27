@@ -1,9 +1,6 @@
-import { eachAtOnce } from '../lib/each-at-once.js'
 import { DataError } from '../lib/errors.js'
 import { isRecord } from '../lib/is-record.js'
-import { logger } from '../lib/log.js'
 import {
-	type Photo,
 	type Place,
 	type StoredPlace,
 	StoredPlaceSchema,
@@ -12,16 +9,9 @@ import {
 	type StoredVisit,
 	type Trip,
 } from '../lib/schemas.js'
-import {
-	deletePhotos,
-	isOwnPhoto,
-	isUpload,
-	keepPhoto,
-	photoUrl,
-	savedKey,
-	viewKey,
-} from '../lib/storage.js'
+import { savedKey } from '../lib/storage.js'
 import { changeDocuments, readDocument } from './documents.js'
+import { checkKept, deleteUnused, keepUploads, presentPhotos } from './photos.js'
 
 /**
  * What places and trips share. A visit can name a trip, so a write of either
@@ -95,19 +85,6 @@ function replaceKeys<V>(value: V, keys: Map<string, string>): V {
 	return value
 }
 
-/** Deletes photos after a write, which stands either way: a photo left behind is only storage. */
-async function deleteUnused(userId: string, unused: string[]): Promise<void> {
-	if (unused.length === 0) return
-
-	await deletePhotos(unused).catch((err: unknown) => {
-		logger().error({ err, userId, keys: unused }, 'photo delete failed')
-	})
-}
-
-function photoMissing(): DataError {
-	return new DataError('photo-missing', 'A photo is no longer available. Remove it and save again.')
-}
-
 /** Every photo key the user's places and trips hold now, read without the lock. */
 async function heldPhotos(userId: string): Promise<Set<string>> {
 	const [places, trips] = await Promise.all([
@@ -116,35 +93,6 @@ async function heldPhotos(userId: string): Promise<Set<string>> {
 	])
 
 	return photoKeys(records(places), records(trips))
-}
-
-/** The uploads one save copies at once. */
-const KEEPS_AT_ONCE = 10
-
-/**
- * Keeps each upload of `photos` that the documents don't hold yet under its
- * saved key, with its view, and answers those saved keys. It waits on the
- * bucket, so it runs before the write takes its lock and a connection. Keeping
- * an upload twice writes the same objects, so two saves of one upload agree.
- *
- * A save refused after this leaves what it kept. Deleting it could delete the
- * photo of another save of the same upload, such as the corrected draft, and a
- * photo left behind is only storage, which goes with the account.
- */
-async function keepUploads(userId: string, photos: string[]): Promise<Set<string>> {
-	const uploads = new Set(photos.filter(isUpload))
-
-	if (uploads.size === 0) return uploads
-
-	const held = await heldPhotos(userId)
-
-	const added = [...uploads].filter((key) => !held.has(savedKey(key)))
-
-	await eachAtOnce(KEEPS_AT_ONCE, added, async (key) => {
-		if (!(await keepPhoto(key))) throw photoMissing()
-	})
-
-	return new Set(added.map(savedKey))
 }
 
 /**
@@ -164,11 +112,11 @@ export async function changeTravel<T>(
 	photos: string[],
 	change: (places: unknown[], trips: unknown[]) => TravelChange<T>,
 ): Promise<T> {
-	checkOwnPhotos(userId, photos)
+	const kept = await keepUploads(userId, photos, () => heldPhotos(userId))
 
-	const uploads = await keepUploads(userId, photos)
+	let held = new Set<string>()
 
-	let unused: string[] = []
+	let stored = new Set<string>()
 
 	const result = await changeDocuments(userId, ['places', 'trips'], ([placesDoc, tripsDoc]) => {
 		const places = records(placesDoc)
@@ -177,19 +125,15 @@ export async function changeTravel<T>(
 
 		const changed = change(places, trips)
 
-		const held = photoKeys(places, trips)
+		held = photoKeys(places, trips)
 
 		const drafted = photoKeys(changed.places ?? places, changed.trips ?? trips)
 
 		const saved = new Map([...drafted].map((key) => [key, savedKey(key)]))
 
-		if ([...saved.values()].some((key) => !held.has(key) && !uploads.has(key))) {
-			throw photoMissing()
-		}
+		stored = new Set(saved.values())
 
-		const stored = new Set(saved.values())
-
-		unused = [...held].filter((key) => !stored.has(key))
+		checkKept(stored, held, kept)
 
 		return {
 			result: replaceKeys(changed.result, saved),
@@ -197,16 +141,9 @@ export async function changeTravel<T>(
 		}
 	})
 
-	await deleteUnused(userId, unused)
+	await deleteUnused(userId, held, stored)
 
 	return result
-}
-
-/** Refuses a photo key outside the user's own prefix. */
-function checkOwnPhotos(userId: string, photos: string[]): void {
-	if (photos.some((photo) => !isOwnPhoto(userId, photo))) {
-		throw new DataError('photo-not-yours', 'A photo is not one you uploaded')
-	}
 }
 
 /** Whether a day falls within a trip's days. */
@@ -228,20 +165,6 @@ export function checkVisitsOnTrips(
 			throw new DataError('visit-outside-trip', 'A visit falls outside the days of its trip')
 		}
 	}
-}
-
-/**
- * Each stored photo with URLs that read it: `url` its view, and `originalUrl`
- * the photo as it was uploaded.
- */
-function presentPhotos(photos: string[]): Promise<Photo[]> {
-	return Promise.all(
-		photos.map(async (photo) => ({
-			key: photo,
-			url: await photoUrl(viewKey(photo)),
-			originalUrl: await photoUrl(photo),
-		})),
-	)
 }
 
 /** A stored place as the API answers with it. */

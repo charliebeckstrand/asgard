@@ -1,0 +1,278 @@
+import { createRoute, z } from '@hono/zod-openapi'
+import { createRouter, errorResponse, jsonRequest, jsonResponse } from 'grid'
+import {
+	addFolder,
+	addRecord,
+	listFolders,
+	listRecords,
+	moveRecords,
+	orderFolders,
+	readRecord,
+	removeFolder,
+	removeRecords,
+	renameFolder,
+	updateRecord,
+} from '../handlers/vinyl.js'
+import {
+	FolderDraftSchema,
+	FolderListSchema,
+	FolderOrderSchema,
+	FolderSchema,
+	MAX_FOLDERS,
+	MAX_RECORDS,
+	MoveVinylSchema,
+	NewFolderSchema,
+	NewVinylRecordSchema,
+	RemoveVinylSchema,
+	VinylDraftSchema,
+	VinylListSchema,
+	VinylRecordSchema,
+} from '../lib/schemas.js'
+import { requireRole, requireUser, type UserEnv } from '../middleware/user.js'
+
+const tags = ['Vinyl']
+
+const idParams = (of: string) =>
+	z.object({ id: z.uuid('`id` must be an id.').openapi({ description: `The id of the ${of}` }) })
+
+const notSignedIn = errorResponse('Not signed in')
+
+const notAllowed = errorResponse('No user role, or email not verified')
+
+const noRecord = errorResponse('No record with that id (`record-not-found`)')
+
+const noFolder = errorResponse('No folder with that id (`folder-not-found`)')
+
+const listFoldersRoute = createRoute({
+	method: 'get',
+	path: '/vinyl/folders',
+	tags,
+	summary: 'List your folders',
+	description: 'In the order you put them.',
+	responses: {
+		200: jsonResponse(FolderListSchema, 'Folders'),
+		401: notSignedIn,
+	},
+})
+
+const addFolderRoute = createRoute({
+	method: 'post',
+	path: '/vinyl/folders',
+	tags,
+	summary: 'Add a folder',
+	description: 'It comes after the others. `recordIds` move into it in the same change.',
+	middleware: [requireRole('user')] as const,
+	request: { body: jsonRequest(NewFolderSchema) },
+	responses: {
+		201: jsonResponse(FolderSchema, 'Folder added'),
+		400: errorResponse('Invalid folder'),
+		401: notSignedIn,
+		403: notAllowed,
+		409: errorResponse(`Already keeping ${MAX_FOLDERS} folders (\`too-many-folders\`)`),
+	},
+})
+
+const orderFoldersRoute = createRoute({
+	method: 'put',
+	path: '/vinyl/folders/order',
+	tags,
+	summary: 'Order your folders',
+	description: 'A folder that the order leaves out comes last.',
+	middleware: [requireRole('user')] as const,
+	request: { body: jsonRequest(FolderOrderSchema) },
+	responses: {
+		200: jsonResponse(FolderListSchema, 'Folders ordered'),
+		400: errorResponse('Invalid order'),
+		401: notSignedIn,
+		403: notAllowed,
+	},
+})
+
+const renameFolderRoute = createRoute({
+	method: 'put',
+	path: '/vinyl/folders/{id}',
+	tags,
+	summary: 'Rename a folder',
+	middleware: [requireRole('user')] as const,
+	request: { params: idParams('folder'), body: jsonRequest(FolderDraftSchema) },
+	responses: {
+		200: jsonResponse(FolderSchema, 'Folder renamed'),
+		400: errorResponse('Invalid folder'),
+		401: notSignedIn,
+		403: notAllowed,
+		404: noFolder,
+	},
+})
+
+const removeFolderRoute = createRoute({
+	method: 'delete',
+	path: '/vinyl/folders/{id}',
+	tags,
+	summary: 'Remove a folder',
+	description: 'Its records stay, in no folder.',
+	middleware: [requireRole('user')] as const,
+	request: { params: idParams('folder') },
+	responses: {
+		204: { description: 'Folder removed' },
+		401: notSignedIn,
+		403: notAllowed,
+		404: noFolder,
+	},
+})
+
+const listRecordsRoute = createRoute({
+	method: 'get',
+	path: '/vinyl',
+	tags,
+	summary: 'List your records',
+	description: 'Newest added first, without their tracks.',
+	responses: {
+		200: jsonResponse(VinylListSchema, 'Records'),
+		401: notSignedIn,
+	},
+})
+
+const addRecordRoute = createRoute({
+	method: 'post',
+	path: '/vinyl',
+	tags,
+	summary: 'Add a record',
+	middleware: [requireRole('user')] as const,
+	request: { body: jsonRequest(NewVinylRecordSchema) },
+	responses: {
+		201: jsonResponse(VinylRecordSchema, 'Record added'),
+		400: errorResponse('Invalid record, or another user’s photo (`photo-not-yours`)'),
+		401: notSignedIn,
+		403: notAllowed,
+		404: noFolder,
+		409: errorResponse(
+			`Already keeping ${MAX_RECORDS} records (\`too-many-records\`), or a photo is no longer available (\`photo-missing\`)`,
+		),
+	},
+})
+
+const moveRecordsRoute = createRoute({
+	method: 'post',
+	path: '/vinyl/move',
+	tags,
+	summary: 'Move records to a folder',
+	description: 'All in one change.',
+	middleware: [requireRole('user')] as const,
+	request: { body: jsonRequest(MoveVinylSchema) },
+	responses: {
+		204: { description: 'Records moved' },
+		400: errorResponse('Invalid ids'),
+		401: notSignedIn,
+		403: notAllowed,
+		404: noFolder,
+	},
+})
+
+const removeRecordsRoute = createRoute({
+	method: 'post',
+	path: '/vinyl/remove',
+	tags,
+	summary: 'Remove records',
+	description: 'All in one change. Their photos are deleted.',
+	middleware: [requireRole('user')] as const,
+	request: { body: jsonRequest(RemoveVinylSchema) },
+	responses: {
+		204: { description: 'Records removed' },
+		400: errorResponse('Invalid ids'),
+		401: notSignedIn,
+		403: notAllowed,
+	},
+})
+
+const readRecordRoute = createRoute({
+	method: 'get',
+	path: '/vinyl/{id}',
+	tags,
+	summary: 'Get a record',
+	description: 'With its tracks.',
+	request: { params: idParams('record') },
+	responses: {
+		200: jsonResponse(VinylRecordSchema, 'Record'),
+		401: notSignedIn,
+		404: noRecord,
+	},
+})
+
+const updateRecordRoute = createRoute({
+	method: 'put',
+	path: '/vinyl/{id}',
+	tags,
+	summary: 'Replace a record',
+	description: 'Keeps its id, its folder and when it was added.',
+	middleware: [requireRole('user')] as const,
+	request: { params: idParams('record'), body: jsonRequest(VinylDraftSchema) },
+	responses: {
+		200: jsonResponse(VinylRecordSchema, 'Record replaced'),
+		400: errorResponse('Invalid record, or another user’s photo (`photo-not-yours`)'),
+		401: notSignedIn,
+		403: notAllowed,
+		404: noRecord,
+		409: errorResponse('A photo is no longer available (`photo-missing`)'),
+	},
+})
+
+const vinylRoutes = createRouter<UserEnv>()
+
+// The folders come before `/vinyl/{id}`, which would take `folders` for an id.
+vinylRoutes.openapi(listFoldersRoute, async (c) => {
+	return c.json(await listFolders(requireUser(c).id), 200)
+})
+
+vinylRoutes.openapi(addFolderRoute, async (c) => {
+	return c.json(await addFolder(requireUser(c).id, c.req.valid('json')), 201)
+})
+
+vinylRoutes.openapi(orderFoldersRoute, async (c) => {
+	return c.json(await orderFolders(requireUser(c).id, c.req.valid('json').ids), 200)
+})
+
+vinylRoutes.openapi(renameFolderRoute, async (c) => {
+	const { id } = c.req.valid('param')
+
+	return c.json(await renameFolder(requireUser(c).id, id, c.req.valid('json').name), 200)
+})
+
+vinylRoutes.openapi(removeFolderRoute, async (c) => {
+	await removeFolder(requireUser(c).id, c.req.valid('param').id)
+
+	return c.body(null, 204)
+})
+
+vinylRoutes.openapi(listRecordsRoute, async (c) => {
+	return c.json(await listRecords(requireUser(c).id), 200)
+})
+
+vinylRoutes.openapi(addRecordRoute, async (c) => {
+	return c.json(await addRecord(requireUser(c).id, c.req.valid('json')), 201)
+})
+
+vinylRoutes.openapi(moveRecordsRoute, async (c) => {
+	const { ids, folderId } = c.req.valid('json')
+
+	await moveRecords(requireUser(c).id, ids, folderId)
+
+	return c.body(null, 204)
+})
+
+vinylRoutes.openapi(removeRecordsRoute, async (c) => {
+	await removeRecords(requireUser(c).id, c.req.valid('json').ids)
+
+	return c.body(null, 204)
+})
+
+vinylRoutes.openapi(readRecordRoute, async (c) => {
+	return c.json(await readRecord(requireUser(c).id, c.req.valid('param').id), 200)
+})
+
+vinylRoutes.openapi(updateRecordRoute, async (c) => {
+	const { id } = c.req.valid('param')
+
+	return c.json(await updateRecord(requireUser(c).id, id, c.req.valid('json')), 200)
+})
+
+export { vinylRoutes }

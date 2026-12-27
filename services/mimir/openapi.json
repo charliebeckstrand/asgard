@@ -74,13 +74,32 @@
 					},
 					"numbers": {
 						"$ref": "#/components/schemas/StoredNumbers"
+					},
+					"vinyl": {
+						"type": "object",
+						"properties": {
+							"folders": {
+								"$ref": "#/components/schemas/VinylFolderList"
+							},
+							"records": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/VinylRecord"
+								}
+							}
+						},
+						"required": [
+							"folders",
+							"records"
+						]
 					}
 				},
 				"required": [
 					"places",
 					"trips",
 					"predictions",
-					"numbers"
+					"numbers",
+					"vinyl"
 				]
 			},
 			"PlaceList": {
@@ -471,6 +490,321 @@
 					"vsCpu"
 				],
 				"description": "The results of the numbers app, by mode"
+			},
+			"VinylFolderList": {
+				"type": "array",
+				"items": {
+					"$ref": "#/components/schemas/VinylFolder"
+				},
+				"description": "In the order the user put them"
+			},
+			"VinylFolder": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"name": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"id",
+					"name"
+				]
+			},
+			"VinylRecord": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/VinylRecordSummary"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"tracks": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/VinylTrack"
+								},
+								"maxItems": 500,
+								"description": "In the order of the sides"
+							}
+						},
+						"required": [
+							"tracks"
+						]
+					}
+				],
+				"description": "A record with its tracks"
+			},
+			"VinylGrade": {
+				"type": "string",
+				"enum": [
+					"M",
+					"NM",
+					"VG+",
+					"VG",
+					"G+",
+					"G",
+					"F",
+					"P"
+				],
+				"description": "The Goldmine scale: mint, near mint, very good plus, very good, good plus, good, fair, poor"
+			},
+			"VinylCover": {
+				"oneOf": [
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"release"
+								]
+							},
+							"id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"kind",
+							"id"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"release-group"
+								]
+							},
+							"id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"kind",
+							"id"
+						]
+					},
+					{
+						"$ref": "#/components/schemas/VinylPhotoCover"
+					}
+				],
+				"description": "The front cover: of a MusicBrainz release or release group in the Cover Art Archive, or a photo. A record without one has a plain sleeve."
+			},
+			"VinylPhotoCover": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/Photo"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"photo"
+								]
+							}
+						},
+						"required": [
+							"kind"
+						]
+					}
+				]
+			},
+			"VinylTrack": {
+				"type": "object",
+				"properties": {
+					"position": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 2000,
+						"description": "The side and number",
+						"example": "A1"
+					},
+					"title": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 2000
+					},
+					"seconds": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 86400
+					}
+				},
+				"required": [
+					"position",
+					"title"
+				]
+			},
+			"VinylRecordSummary": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"createdAt": {
+						"type": "string",
+						"description": "When it was added, ISO 8601"
+					},
+					"folderId": {
+						"type": "string",
+						"description": "The folder it is in, if any"
+					},
+					"title": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 2000
+					},
+					"artist": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 2000,
+						"description": "The artists as the sleeve credits them"
+					},
+					"artistSort": {
+						"type": "string",
+						"maxLength": 2000,
+						"description": "The artists as a list sorts them",
+						"example": "Beatles, The"
+					},
+					"year": {
+						"type": "integer",
+						"minimum": 1800,
+						"maximum": 2100,
+						"description": "The year the album first came out"
+					},
+					"releasedOn": {
+						"type": "string",
+						"pattern": "^\\d{4}(-\\d{2}(-\\d{2})?)?$",
+						"description": "When this pressing came out, as much of the date as is known",
+						"example": "1977-02"
+					},
+					"country": {
+						"type": "string",
+						"maxLength": 2000,
+						"description": "Where this pressing came out, by its MusicBrainz code: `US`, or `XE` for Europe"
+					},
+					"label": {
+						"type": "string",
+						"maxLength": 2000
+					},
+					"catalogNumber": {
+						"type": "string",
+						"maxLength": 2000,
+						"description": "The number on the spine",
+						"example": "BSK 3010"
+					},
+					"barcode": {
+						"type": "string",
+						"maxLength": 2000
+					},
+					"format": {
+						"type": "string",
+						"enum": [
+							"12-inch",
+							"10-inch",
+							"7-inch",
+							"other"
+						],
+						"description": "The size of the disc, where it is known"
+					},
+					"discs": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 200
+					},
+					"genres": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 2000
+						},
+						"maxItems": 30
+					},
+					"releaseId": {
+						"type": "string",
+						"format": "uuid",
+						"description": "The MusicBrainz release it was added from. A record typed by hand has none."
+					},
+					"releaseGroupId": {
+						"type": "string",
+						"format": "uuid",
+						"description": "The MusicBrainz release group of the release: the album of all its pressings"
+					},
+					"mediaCondition": {
+						"$ref": "#/components/schemas/VinylGrade"
+					},
+					"sleeveCondition": {
+						"$ref": "#/components/schemas/VinylGrade"
+					},
+					"purchasedOn": {
+						"type": "string",
+						"format": "date"
+					},
+					"price": {
+						"type": "object",
+						"properties": {
+							"amount": {
+								"type": "number",
+								"minimum": 0,
+								"maximum": 1000000
+							},
+							"currency": {
+								"type": "string",
+								"pattern": "^[A-Z]{3}$",
+								"example": "USD"
+							}
+						},
+						"required": [
+							"amount",
+							"currency"
+						],
+						"description": "What the user paid"
+					},
+					"store": {
+						"type": "string",
+						"maxLength": 2000,
+						"description": "Where the user bought it"
+					},
+					"rating": {
+						"type": "number",
+						"minimum": 0,
+						"maximum": 5,
+						"description": "0.5 to 5 in half steps, or 0 for none"
+					},
+					"notes": {
+						"type": "string",
+						"maxLength": 2000
+					},
+					"cover": {
+						"$ref": "#/components/schemas/VinylCover"
+					},
+					"photos": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/Photo"
+						}
+					}
+				},
+				"required": [
+					"id",
+					"createdAt",
+					"title",
+					"artist",
+					"genres",
+					"rating",
+					"photos"
+				],
+				"description": "A record without its tracks"
 			},
 			"Error": {
 				"type": "object",
@@ -864,6 +1198,346 @@
 					"mode"
 				],
 				"description": "One finished run: a bust, a win, or a reset after the first placement"
+			},
+			"NewVinylFolder": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/VinylFolderDraft"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"recordIds": {
+								"type": "array",
+								"items": {
+									"type": "string",
+									"format": "uuid"
+								},
+								"maxItems": 5000,
+								"description": "Records that move into the new folder. An id that names none is left out."
+							}
+						}
+					}
+				]
+			},
+			"VinylFolderDraft": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 100
+					}
+				},
+				"required": [
+					"name"
+				]
+			},
+			"VinylFolderOrder": {
+				"type": "object",
+				"properties": {
+					"ids": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"format": "uuid"
+						},
+						"maxItems": 200,
+						"description": "The ids of your folders, first to last"
+					}
+				},
+				"required": [
+					"ids"
+				]
+			},
+			"VinylRecordList": {
+				"type": "array",
+				"items": {
+					"$ref": "#/components/schemas/VinylRecordSummary"
+				},
+				"description": "Newest added first"
+			},
+			"NewVinylRecord": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/VinylRecordDraft"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"folderId": {
+								"type": "string",
+								"format": "uuid",
+								"description": "The folder it goes in"
+							}
+						}
+					}
+				]
+			},
+			"VinylCoverDraft": {
+				"oneOf": [
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"release"
+								]
+							},
+							"id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"kind",
+							"id"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"release-group"
+								]
+							},
+							"id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"kind",
+							"id"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"photo"
+								]
+							},
+							"key": {
+								"type": "string",
+								"pattern": "^(users\\/[0-9a-f-]{36}\\/[0-9a-f-]{36}\\/original|uploads\\/[0-9a-f-]{36}\\/[0-9a-f-]{36})\\.[a-z]{3,4}$",
+								"description": "The key `POST /api/photos/uploads` gave, or a stored photo’s key"
+							}
+						},
+						"required": [
+							"kind",
+							"key"
+						]
+					}
+				],
+				"description": "The front cover: of a MusicBrainz release or release group in the Cover Art Archive, or a photo. A record without one has a plain sleeve."
+			},
+			"VinylRecordDraft": {
+				"type": "object",
+				"properties": {
+					"title": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 2000
+					},
+					"artist": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 2000,
+						"description": "The artists as the sleeve credits them"
+					},
+					"artistSort": {
+						"type": "string",
+						"maxLength": 2000,
+						"description": "The artists as a list sorts them",
+						"example": "Beatles, The"
+					},
+					"year": {
+						"type": "integer",
+						"minimum": 1800,
+						"maximum": 2100,
+						"description": "The year the album first came out"
+					},
+					"releasedOn": {
+						"type": "string",
+						"pattern": "^\\d{4}(-\\d{2}(-\\d{2})?)?$",
+						"description": "When this pressing came out, as much of the date as is known",
+						"example": "1977-02"
+					},
+					"country": {
+						"type": "string",
+						"maxLength": 2000,
+						"description": "Where this pressing came out, by its MusicBrainz code: `US`, or `XE` for Europe"
+					},
+					"label": {
+						"type": "string",
+						"maxLength": 2000
+					},
+					"catalogNumber": {
+						"type": "string",
+						"maxLength": 2000,
+						"description": "The number on the spine",
+						"example": "BSK 3010"
+					},
+					"barcode": {
+						"type": "string",
+						"maxLength": 2000
+					},
+					"format": {
+						"type": "string",
+						"enum": [
+							"12-inch",
+							"10-inch",
+							"7-inch",
+							"other"
+						],
+						"description": "The size of the disc, where it is known"
+					},
+					"discs": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 200
+					},
+					"genres": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 2000
+						},
+						"maxItems": 30
+					},
+					"releaseId": {
+						"type": "string",
+						"format": "uuid",
+						"description": "The MusicBrainz release it was added from. A record typed by hand has none."
+					},
+					"releaseGroupId": {
+						"type": "string",
+						"format": "uuid",
+						"description": "The MusicBrainz release group of the release: the album of all its pressings"
+					},
+					"mediaCondition": {
+						"$ref": "#/components/schemas/VinylGrade"
+					},
+					"sleeveCondition": {
+						"$ref": "#/components/schemas/VinylGrade"
+					},
+					"purchasedOn": {
+						"type": "string",
+						"format": "date"
+					},
+					"price": {
+						"type": "object",
+						"properties": {
+							"amount": {
+								"type": "number",
+								"minimum": 0,
+								"maximum": 1000000
+							},
+							"currency": {
+								"type": "string",
+								"pattern": "^[A-Z]{3}$",
+								"example": "USD"
+							}
+						},
+						"required": [
+							"amount",
+							"currency"
+						],
+						"description": "What the user paid"
+					},
+					"store": {
+						"type": "string",
+						"maxLength": 2000,
+						"description": "Where the user bought it"
+					},
+					"rating": {
+						"type": "number",
+						"minimum": 0,
+						"maximum": 5,
+						"description": "0.5 to 5 in half steps, or 0 for none"
+					},
+					"notes": {
+						"type": "string",
+						"maxLength": 2000
+					},
+					"tracks": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/VinylTrack"
+						},
+						"maxItems": 500,
+						"description": "In the order of the sides"
+					},
+					"cover": {
+						"$ref": "#/components/schemas/VinylCoverDraft"
+					},
+					"photos": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"pattern": "^(users\\/[0-9a-f-]{36}\\/[0-9a-f-]{36}\\/original|uploads\\/[0-9a-f-]{36}\\/[0-9a-f-]{36})\\.[a-z]{3,4}$",
+							"description": "The key `POST /api/photos/uploads` gave, or a stored photo’s key"
+						},
+						"maxItems": 12,
+						"description": "Pictures of the user’s copy, in the order they put them. Apart from `cover`"
+					}
+				},
+				"required": [
+					"title",
+					"artist",
+					"genres",
+					"rating",
+					"tracks",
+					"photos"
+				]
+			},
+			"MoveVinylRecords": {
+				"type": "object",
+				"properties": {
+					"ids": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"format": "uuid"
+						},
+						"maxItems": 5000,
+						"description": "Records of yours. An id that names none is left out."
+					},
+					"folderId": {
+						"type": "string",
+						"nullable": true,
+						"format": "uuid",
+						"description": "`null` for no folder"
+					}
+				},
+				"required": [
+					"ids",
+					"folderId"
+				]
+			},
+			"RemoveVinylRecords": {
+				"type": "object",
+				"properties": {
+					"ids": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"format": "uuid"
+						},
+						"maxItems": 5000,
+						"description": "Records of yours. An id that names none is left out."
+					}
+				},
+				"required": [
+					"ids"
+				]
 			}
 		},
 		"parameters": {}
@@ -1539,7 +2213,7 @@
 					"Photos"
 				],
 				"summary": "Start a photo upload",
-				"description": "Answers with a key and a URL to PUT the photo to. Once uploaded, a visit or trip draft sends the key, and the save keeps the photo under a new key it answers with. An upload no save keeps within a day is deleted.",
+				"description": "Answers with a key and a URL to PUT the photo to. Once uploaded, a visit, trip or vinyl record draft sends the key, and the save keeps the photo under a new key it answers with. An upload no save keeps within a day is deleted.",
 				"requestBody": {
 					"required": true,
 					"content": {
@@ -1910,6 +2584,678 @@
 					},
 					"403": {
 						"description": "No user role, or email not verified",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/vinyl/folders": {
+			"get": {
+				"tags": [
+					"Vinyl"
+				],
+				"summary": "List your folders",
+				"description": "In the order you put them.",
+				"responses": {
+					"200": {
+						"description": "Folders",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/VinylFolderList"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"Vinyl"
+				],
+				"summary": "Add a folder",
+				"description": "It comes after the others. `recordIds` move into it in the same change.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/NewVinylFolder"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Folder added",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/VinylFolder"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid folder",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "No user role, or email not verified",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Already keeping 200 folders (`too-many-folders`)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/vinyl/folders/order": {
+			"put": {
+				"tags": [
+					"Vinyl"
+				],
+				"summary": "Order your folders",
+				"description": "A folder that the order leaves out comes last.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/VinylFolderOrder"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Folders ordered",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/VinylFolderList"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid order",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "No user role, or email not verified",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/vinyl/folders/{id}": {
+			"put": {
+				"tags": [
+					"Vinyl"
+				],
+				"summary": "Rename a folder",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"description": "The id of the folder"
+						},
+						"required": true,
+						"description": "The id of the folder",
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/VinylFolderDraft"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Folder renamed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/VinylFolder"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid folder",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "No user role, or email not verified",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No folder with that id (`folder-not-found`)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"delete": {
+				"tags": [
+					"Vinyl"
+				],
+				"summary": "Remove a folder",
+				"description": "Its records stay, in no folder.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"description": "The id of the folder"
+						},
+						"required": true,
+						"description": "The id of the folder",
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Folder removed"
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "No user role, or email not verified",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No folder with that id (`folder-not-found`)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/vinyl": {
+			"get": {
+				"tags": [
+					"Vinyl"
+				],
+				"summary": "List your records",
+				"description": "Newest added first, without their tracks.",
+				"responses": {
+					"200": {
+						"description": "Records",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/VinylRecordList"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"Vinyl"
+				],
+				"summary": "Add a record",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/NewVinylRecord"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Record added",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/VinylRecord"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid record, or another user’s photo (`photo-not-yours`)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "No user role, or email not verified",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No folder with that id (`folder-not-found`)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "Already keeping 5000 records (`too-many-records`), or a photo is no longer available (`photo-missing`)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/vinyl/move": {
+			"post": {
+				"tags": [
+					"Vinyl"
+				],
+				"summary": "Move records to a folder",
+				"description": "All in one change.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/MoveVinylRecords"
+							}
+						}
+					}
+				},
+				"responses": {
+					"204": {
+						"description": "Records moved"
+					},
+					"400": {
+						"description": "Invalid ids",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "No user role, or email not verified",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No folder with that id (`folder-not-found`)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/vinyl/remove": {
+			"post": {
+				"tags": [
+					"Vinyl"
+				],
+				"summary": "Remove records",
+				"description": "All in one change. Their photos are deleted.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RemoveVinylRecords"
+							}
+						}
+					}
+				},
+				"responses": {
+					"204": {
+						"description": "Records removed"
+					},
+					"400": {
+						"description": "Invalid ids",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "No user role, or email not verified",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/vinyl/{id}": {
+			"get": {
+				"tags": [
+					"Vinyl"
+				],
+				"summary": "Get a record",
+				"description": "With its tracks.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"description": "The id of the record"
+						},
+						"required": true,
+						"description": "The id of the record",
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Record",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/VinylRecord"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No record with that id (`record-not-found`)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"put": {
+				"tags": [
+					"Vinyl"
+				],
+				"summary": "Replace a record",
+				"description": "Keeps its id, its folder and when it was added.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"description": "The id of the record"
+						},
+						"required": true,
+						"description": "The id of the record",
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/VinylRecordDraft"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Record replaced",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/VinylRecord"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid record, or another user’s photo (`photo-not-yours`)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "No user role, or email not verified",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No record with that id (`record-not-found`)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "A photo is no longer available (`photo-missing`)",
 						"content": {
 							"application/json": {
 								"schema": {

@@ -16,6 +16,8 @@ vi.mock('../handlers/predictions.js')
 
 vi.mock('../handlers/trips.js')
 
+vi.mock('../handlers/vinyl.js')
+
 vi.mock('../lib/storage.js', async (importOriginal) => ({
 	...(await importOriginal<typeof import('../lib/storage.js')>()),
 	uploadUrl: vi.fn(),
@@ -28,9 +30,24 @@ import { listNumbers, readNumbersStats, recordNumbersResult } from '../handlers/
 import { addPlace, listPlaces, removePlace, updatePlace } from '../handlers/places.js'
 import { deletePicks, listAllPicks, listPicks, savePicks } from '../handlers/predictions.js'
 import { createTrip, listTrips, orderTrip, removeTrip, updateTrip } from '../handlers/trips.js'
+import {
+	addFolder,
+	addRecord,
+	deleteVinyl,
+	exportRecords,
+	listFolders,
+	listRecords,
+	moveRecords,
+	orderFolders,
+	readRecord,
+	removeFolder,
+	removeRecords,
+	renameFolder,
+	updateRecord,
+} from '../handlers/vinyl.js'
 import { db } from '../lib/db.js'
 import { DataError } from '../lib/errors.js'
-import type { Place, PlaceDraft } from '../lib/schemas.js'
+import type { Place, PlaceDraft, VinylDraft, VinylRecord } from '../lib/schemas.js'
 import { deleteUserPhotos, uploadUrl } from '../lib/storage.js'
 
 // Each test gets a new app, so the rate limit of one user starts full in each.
@@ -69,6 +86,29 @@ const place: Place = {
 	id: 'place-1',
 	createdAt: '2026-09-27T12:00:00.000Z',
 	visits: [{ id: 'visit-1', visitedAt: '2026-09-27', rating: 4, photos: [] }],
+}
+
+const RECORD_ID = '00000000-0000-4000-8000-0000000000a1'
+
+const FOLDER_ID = '00000000-0000-4000-8000-0000000000f1'
+
+const folder = { id: FOLDER_ID, name: 'Rock' }
+
+const recordDraft: VinylDraft = {
+	title: 'Rumours',
+	artist: 'Fleetwood Mac',
+	genres: [],
+	tracks: [],
+	rating: 0,
+	photos: [],
+}
+
+const record: VinylRecord = {
+	...recordDraft,
+	id: RECORD_ID,
+	createdAt: '2026-12-27T12:00:00.000Z',
+	cover: undefined,
+	photos: [],
 }
 
 function post(body: unknown, user: object | null = member) {
@@ -159,6 +199,10 @@ describe('account', () => {
 
 		vi.mocked(listNumbers).mockResolvedValue(numbers)
 
+		vi.mocked(listFolders).mockResolvedValue([folder])
+
+		vi.mocked(exportRecords).mockResolvedValue([record])
+
 		const res = await app.request('/api/account', { headers: headers() })
 
 		expect(res.status).toBe(200)
@@ -168,6 +212,7 @@ describe('account', () => {
 			trips: [],
 			predictions: { 2026: { 1: { g1: { team: 't1', line: null } } } },
 			numbers,
+			vinyl: { folders: [folder], records: [record] },
 		})
 
 		expect(res.headers.get('cache-control')).toBe('private, no-store')
@@ -182,6 +227,8 @@ describe('account', () => {
 		expect(res.status).toBe(204)
 
 		expect(deleteDocuments).toHaveBeenCalledWith(USER_ID)
+
+		expect(deleteVinyl).toHaveBeenCalledWith(USER_ID)
 
 		expect(deleteUserPhotos).toHaveBeenCalledWith(USER_ID)
 	})
@@ -208,6 +255,14 @@ describe('writes', () => {
 		['PUT', '/api/predictions/2026/5'],
 		['DELETE', '/api/predictions/2026/5'],
 		['POST', '/api/games/numbers/results'],
+		['POST', '/api/vinyl'],
+		['PUT', `/api/vinyl/${RECORD_ID}`],
+		['POST', '/api/vinyl/move'],
+		['POST', '/api/vinyl/remove'],
+		['POST', '/api/vinyl/folders'],
+		['PUT', '/api/vinyl/folders/order'],
+		['PUT', `/api/vinyl/folders/${FOLDER_ID}`],
+		['DELETE', `/api/vinyl/folders/${FOLDER_ID}`],
 	])('%s %s needs the user role', async (method, path) => {
 		const res = await app.request(path, {
 			method,
@@ -659,6 +714,163 @@ describe('trips', () => {
 		expect(res.status).toBe(204)
 
 		expect(removeTrip).toHaveBeenCalledWith(USER_ID, 'trip-1')
+	})
+})
+
+describe('vinyl', () => {
+	function send(method: string, path: string, body?: unknown) {
+		return app.request(path, {
+			method,
+			headers: headers(),
+			body: body === undefined ? undefined : JSON.stringify(body),
+		})
+	}
+
+	it('lists your records, and reads one', async () => {
+		const { tracks: _tracks, ...summary } = record
+
+		vi.mocked(listRecords).mockResolvedValue([summary])
+
+		vi.mocked(readRecord).mockResolvedValue(record)
+
+		const list = await send('GET', '/api/vinyl')
+
+		expect(await list.json()).toEqual([summary])
+
+		expect(listRecords).toHaveBeenCalledWith(USER_ID)
+
+		const res = await send('GET', `/api/vinyl/${RECORD_ID}`)
+
+		expect(await res.json()).toEqual(record)
+
+		expect(readRecord).toHaveBeenCalledWith(USER_ID, RECORD_ID)
+	})
+
+	it('adds a record with every field', async () => {
+		vi.mocked(addRecord).mockResolvedValue(record)
+
+		const full = {
+			...recordDraft,
+			artistSort: 'Fleetwood Mac',
+			year: 1977,
+			releasedOn: '1977-02',
+			country: 'US',
+			label: 'Warner Bros.',
+			catalogNumber: 'BSK 3010',
+			barcode: '075992731317',
+			format: '12-inch',
+			discs: 1,
+			genres: ['rock'],
+			tracks: [{ position: 'A1', title: 'Second Hand News', seconds: 163 }],
+			releaseId: '0a8e8d55-4b83-4f8a-9732-fbb5ded9f344',
+			releaseGroupId: '416bb5e5-c7d1-3977-8fd7-7c9daf6c2be6',
+			mediaCondition: 'VG+',
+			sleeveCondition: 'VG',
+			purchasedOn: '2025-06-14',
+			price: { amount: 18.5, currency: 'USD' },
+			store: 'Jerry’s Records',
+			rating: 4.5,
+			notes: 'Plays clean',
+			cover: { kind: 'release-group', id: '416bb5e5-c7d1-3977-8fd7-7c9daf6c2be6' },
+			photos: [`uploads/${USER_ID}/00000000-0000-4000-8000-00000000000a.jpg`],
+			folderId: FOLDER_ID,
+		}
+
+		const res = await send('POST', '/api/vinyl', full)
+
+		expect(res.status).toBe(201)
+
+		expect(addRecord).toHaveBeenCalledWith(USER_ID, full)
+	})
+
+	it.each([
+		['no artist', { artist: ' ' }, '`artist` is required.'],
+		['a year as text', { year: '1977' }, '`year` must be a whole number'],
+		['a date with a time', { releasedOn: '1977-02-04T00:00' }, '`releasedOn` must be a year'],
+		['a grade off the scale', { mediaCondition: 'A' }, 'A condition must be'],
+		['a price with no currency', { price: { amount: 18 } }, '`currency` must be an ISO 4217 code.'],
+		['a cover by its address', { cover: { kind: 'url', url: 'https://a.co/b.jpg' } }, '`cover`'],
+		['a cover key that is no photo', { cover: { kind: 'photo', key: '../b' } }, 'A photo must be'],
+		['a folder that is no id', { folderId: 'rock' }, '`folderId` must be an id.'],
+	])('refuses a record with %s', async (_, change, message) => {
+		const res = await send('POST', '/api/vinyl', { ...recordDraft, ...change })
+
+		expect(res.status).toBe(400)
+
+		expect(((await res.json()) as { message: string }).message).toContain(message)
+
+		expect(addRecord).not.toHaveBeenCalled()
+	})
+
+	it('replaces a record', async () => {
+		vi.mocked(updateRecord).mockResolvedValue(record)
+
+		const res = await send('PUT', `/api/vinyl/${RECORD_ID}`, recordDraft)
+
+		expect(res.status).toBe(200)
+
+		expect(updateRecord).toHaveBeenCalledWith(USER_ID, RECORD_ID, recordDraft)
+	})
+
+	it('moves records to a folder, or out of any', async () => {
+		for (const folderId of [FOLDER_ID, null]) {
+			const res = await send('POST', '/api/vinyl/move', { ids: [RECORD_ID], folderId })
+
+			expect(res.status).toBe(204)
+
+			expect(moveRecords).toHaveBeenLastCalledWith(USER_ID, [RECORD_ID], folderId)
+		}
+	})
+
+	it('removes records', async () => {
+		const res = await send('POST', '/api/vinyl/remove', { ids: [RECORD_ID] })
+
+		expect(res.status).toBe(204)
+
+		expect(removeRecords).toHaveBeenCalledWith(USER_ID, [RECORD_ID])
+	})
+
+	it('takes a whole collection in one change', async () => {
+		const ids = Array.from(
+			{ length: 5000 },
+			(_, n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+		)
+
+		expect((await send('POST', '/api/vinyl/move', { ids, folderId: FOLDER_ID })).status).toBe(204)
+
+		expect((await send('POST', '/api/vinyl/remove', { ids: [...ids, RECORD_ID] })).status).toBe(400)
+	})
+
+	it('lists, adds, renames, orders and removes folders', async () => {
+		vi.mocked(listFolders).mockResolvedValue([folder])
+
+		vi.mocked(addFolder).mockResolvedValue(folder)
+
+		vi.mocked(renameFolder).mockResolvedValue(folder)
+
+		vi.mocked(orderFolders).mockResolvedValue([folder])
+
+		expect(await (await send('GET', '/api/vinyl/folders')).json()).toEqual([folder])
+
+		const added = { name: 'Rock', recordIds: [RECORD_ID] }
+
+		expect((await send('POST', '/api/vinyl/folders', added)).status).toBe(201)
+
+		expect(addFolder).toHaveBeenCalledWith(USER_ID, added)
+
+		const path = `/api/vinyl/folders/${FOLDER_ID}`
+
+		expect((await send('PUT', path, { name: ' Rock ' })).status).toBe(200)
+
+		expect(renameFolder).toHaveBeenCalledWith(USER_ID, FOLDER_ID, 'Rock')
+
+		expect((await send('PUT', '/api/vinyl/folders/order', { ids: [FOLDER_ID] })).status).toBe(200)
+
+		expect(orderFolders).toHaveBeenCalledWith(USER_ID, [FOLDER_ID])
+
+		expect((await send('DELETE', path)).status).toBe(204)
+
+		expect(removeFolder).toHaveBeenCalledWith(USER_ID, FOLDER_ID)
 	})
 })
 

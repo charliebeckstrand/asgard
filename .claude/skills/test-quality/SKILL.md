@@ -76,7 +76,7 @@ Write a factory only to keep part of a module (`importOriginal`) or to give a mo
 
 ### Handlers and repositories against a real database
 
-`setupTestDb()` gives the tests of a file a Postgres with the service's migrations applied, empties the tables before each test, and stops it at the end. Call it once, at the top of the file. Bifrost's (`src/lib/__tests__/test-db.ts`) returns the `db` that its repositories take, and helpers that insert rows; Vidar's (`src/__tests__/test-db.ts`) points `DATABASE_URL` at the container, since its handlers use the service's own `db`.
+`setupTestDb()` gives the tests of a file a Postgres with the service's migrations applied, empties the tables before each test, and stops it at the end. Call it once, at the top of the file. Bifrost's (`src/lib/__tests__/test-db.ts`) returns the `db` that its repositories take, and helpers that insert rows; Vidar's and Mimir's (`src/__tests__/test-db.ts`) point `DATABASE_URL` at the container, since their handlers use the service's own `db`.
 
 ```ts
 const { db, insertUser } = setupTestDb()
