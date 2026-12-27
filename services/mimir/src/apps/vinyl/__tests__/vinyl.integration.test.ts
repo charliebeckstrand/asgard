@@ -124,7 +124,7 @@ describe.skipIf(!dockerAvailable)('vinyl', () => {
 
 		it(`stops at ${MAX_RECORDS} records`, async () => {
 			await db.exec(sql`
-				INSERT INTO vinyl_records (user_id, value)
+				INSERT INTO vinyl.records (user_id, value)
 				SELECT ${USER}, '{}'::jsonb FROM generate_series(1, ${MAX_RECORDS - 1}::int)
 			`)
 
@@ -141,7 +141,7 @@ describe.skipIf(!dockerAvailable)('vinyl', () => {
 			const { id } = await addRecord(USER, draft)
 
 			await db.exec(sql`
-				INSERT INTO vinyl_records (user_id, value)
+				INSERT INTO vinyl.records (user_id, value)
 				VALUES (${USER}, jsonb_build_object('notes', repeat('x', ${MAX_VINYL_BYTES - 500}::int)))
 			`)
 
@@ -161,14 +161,14 @@ describe.skipIf(!dockerAvailable)('vinyl', () => {
 
 		it('leaves out a row it cannot read, and keeps it', async () => {
 			await db.exec(sql`
-				INSERT INTO vinyl_records (user_id, value) VALUES (${USER}, '{"title": "No artist"}'::jsonb)
+				INSERT INTO vinyl.records (user_id, value) VALUES (${USER}, '{"title": "No artist"}'::jsonb)
 			`)
 
 			const record = await addRecord(USER, draft)
 
 			expect((await listRecords(USER)).map(({ id }) => id)).toEqual([record.id])
 
-			expect(await db.val(sql`SELECT count(*)::int FROM vinyl_records`)).toBe(2)
+			expect(await db.val(sql`SELECT count(*)::int FROM vinyl.records`)).toBe(2)
 		})
 	})
 
@@ -334,7 +334,7 @@ describe.skipIf(!dockerAvailable)('vinyl', () => {
 
 		it(`stops at ${MAX_FOLDERS} folders`, async () => {
 			await db.exec(sql`
-				INSERT INTO vinyl_folders (user_id, name, position)
+				INSERT INTO vinyl.folders (user_id, name, position)
 				SELECT ${USER}, 'Folder', n FROM generate_series(1, ${MAX_FOLDERS}::int) AS n
 			`)
 

@@ -1,0 +1,62 @@
+import { resolve } from 'node:path'
+import { createDb, type Db, migrate, sql } from 'saga'
+import { dockerAvailable, type StartedPostgreSqlContainer, startPostgres } from 'vali/containers'
+
+// In production the admin user runs the migrations, and Mimir connects as `places`.
+
+const migrationsDir = resolve(import.meta.dirname, '../../migrations')
+
+describe.skipIf(!dockerAvailable)('the `places` user', () => {
+	let container: StartedPostgreSqlContainer
+
+	let places: Db
+
+	beforeAll(async () => {
+		container = await startPostgres()
+
+		const url = new URL(container.getConnectionUri())
+
+		const admin = createDb(() => ({ url: url.href }))
+
+		await admin.exec(sql`CREATE ROLE places LOGIN PASSWORD 'places'`)
+
+		await admin.close()
+
+		await migrate({ url: url.href }, migrationsDir)
+
+		url.username = 'places'
+
+		url.password = 'places'
+
+		places = createDb(() => ({ url: url.href }))
+	}, 60_000)
+
+	afterAll(async () => {
+		await places?.close()
+
+		await container?.stop()
+	})
+
+	it("reads and writes every app's tables", async () => {
+		// All but `documents`, which `places` owns in production, where Midgard made it.
+		const refused = await places.many(sql`
+			SELECT schemaname, tablename, privilege
+			FROM pg_tables, unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) AS privilege
+			WHERE schemaname NOT IN ('pg_catalog', 'information_schema', 'saga')
+				AND tablename <> 'documents'
+				AND NOT has_table_privilege(format('%I.%I', schemaname, tablename), privilege)
+		`)
+
+		expect(refused).toEqual([])
+
+		expect(await places.many(sql`SELECT id FROM vinyl.records`)).toEqual([])
+	})
+
+	it('changes no schema', async () => {
+		await expect(places.exec(sql`CREATE TABLE vinyl.extra (id int)`)).rejects.toThrow(
+			'permission denied',
+		)
+
+		await expect(places.exec(sql`DROP TABLE vinyl.records`)).rejects.toThrow('must be owner')
+	})
+})

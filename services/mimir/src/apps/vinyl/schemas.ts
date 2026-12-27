@@ -205,14 +205,14 @@ export const VinylRecordSchema = VinylSummarySchema.extend({ tracks }).openapi('
 
 export type VinylRecord = z.infer<typeof VinylRecordSchema>
 
-/** The `value` of a row of `vinyl_records` as a list reads it, without the tracks. */
+/** The `value` of a row of `vinyl.records` as a list reads it, without the tracks. */
 export const StoredVinylSummarySchema = z.object({
 	...recordFields,
 	cover: StoredCoverSchema.optional(),
 	photos: storedPhotos,
 })
 
-/** The `value` of a row of `vinyl_records`. A row whose value doesn't parse stays, unread. */
+/** The `value` of a row of `vinyl.records`. A row whose value doesn't parse stays, unread. */
 export const StoredVinylRecordSchema = StoredVinylSummarySchema.extend({ tracks })
 
 export type StoredVinylRecord = z.infer<typeof StoredVinylRecordSchema>

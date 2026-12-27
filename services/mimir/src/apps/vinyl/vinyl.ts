@@ -50,10 +50,10 @@ function noFolder(): DataError {
  */
 async function heldPhotos(userId: string, q: Queryable = db): Promise<string[]> {
 	const rows = await q.many<{ key: string }>(sql`
-		SELECT value -> 'cover' ->> 'key' AS key FROM vinyl_records
+		SELECT value -> 'cover' ->> 'key' AS key FROM vinyl.records
 		WHERE user_id = ${userId} AND value -> 'cover' ? 'key'
 		UNION ALL
-		SELECT jsonb_array_elements_text(value -> 'photos') FROM vinyl_records
+		SELECT jsonb_array_elements_text(value -> 'photos') FROM vinyl.records
 		WHERE user_id = ${userId}
 	`)
 
@@ -80,7 +80,7 @@ function changeVinyl<T>(userId: string, change: (tx: Queryable) => Promise<T>): 
 /** Refuses a write that leaves the collection past {@link MAX_VINYL_BYTES}. */
 async function checkSize(userId: string, tx: Queryable): Promise<void> {
 	const size = await tx.val<number>(sql`
-		SELECT coalesce(sum(octet_length(value::text)), 0)::int FROM vinyl_records
+		SELECT coalesce(sum(octet_length(value::text)), 0)::int FROM vinyl.records
 		WHERE user_id = ${userId}
 	`)
 
@@ -120,7 +120,7 @@ async function changeRecords<T>(
 /** Refuses a folder that isn't one of the user's. */
 async function checkFolder(userId: string, id: string, tx: Queryable): Promise<void> {
 	const folder = await tx.first(
-		sql`SELECT id FROM vinyl_folders WHERE user_id = ${userId} AND id = ${id}`,
+		sql`SELECT id FROM vinyl.folders WHERE user_id = ${userId} AND id = ${id}`,
 	)
 
 	if (folder === null) throw noFolder()
@@ -161,7 +161,7 @@ async function present<T extends Pick<StoredVinylRecord, 'cover' | 'photos'>>(
 /** Every record without its tracks, newest added first, leaving out any that no longer reads as one. */
 export async function listRecords(userId: string): Promise<VinylSummary[]> {
 	const rows = await db.many<RecordRow>(sql`
-		SELECT id, folder_id, value - 'tracks' AS value, created_at FROM vinyl_records
+		SELECT id, folder_id, value - 'tracks' AS value, created_at FROM vinyl.records
 		WHERE user_id = ${userId} ORDER BY created_at DESC, id
 	`)
 
@@ -177,7 +177,7 @@ export async function listRecords(userId: string): Promise<VinylSummary[]> {
 /** Every record with its tracks, for the user's export. */
 export async function exportRecords(userId: string): Promise<VinylRecord[]> {
 	const rows = await db.many<RecordRow>(sql`
-		SELECT id, folder_id, value, created_at FROM vinyl_records
+		SELECT id, folder_id, value, created_at FROM vinyl.records
 		WHERE user_id = ${userId} ORDER BY created_at DESC, id
 	`)
 
@@ -193,7 +193,7 @@ export async function exportRecords(userId: string): Promise<VinylRecord[]> {
 /** One record with its tracks. A 404 where there is none, or it doesn't read as one. */
 export async function readRecord(userId: string, id: string): Promise<VinylRecord> {
 	const row = await db.first<RecordRow>(sql`
-		SELECT id, folder_id, value, created_at FROM vinyl_records
+		SELECT id, folder_id, value, created_at FROM vinyl.records
 		WHERE user_id = ${userId} AND id = ${id}
 	`)
 
@@ -215,7 +215,7 @@ export async function addRecord(
 		if (folderId !== undefined) await checkFolder(userId, folderId, tx)
 
 		const held = await tx.val<number>(
-			sql`SELECT count(*)::int FROM vinyl_records WHERE user_id = ${userId}`,
+			sql`SELECT count(*)::int FROM vinyl.records WHERE user_id = ${userId}`,
 		)
 
 		if (held >= MAX_RECORDS) {
@@ -227,7 +227,7 @@ export async function addRecord(
 		}
 
 		const added = await tx.one<RecordRow>(sql`
-			INSERT INTO vinyl_records (user_id, folder_id, value)
+			INSERT INTO vinyl.records (user_id, folder_id, value)
 			VALUES (${userId}, ${folderId ?? null}, ${sql.json(value)}::jsonb)
 			RETURNING id, folder_id, value, created_at
 		`)
@@ -250,7 +250,7 @@ export async function updateRecord(
 
 	const row = await changeRecords(userId, draftPhotos(draft), async (tx) => {
 		const updated = await tx.first<RecordRow>(sql`
-			UPDATE vinyl_records SET value = ${sql.json(value)}::jsonb, updated_at = now()
+			UPDATE vinyl.records SET value = ${sql.json(value)}::jsonb, updated_at = now()
 			WHERE user_id = ${userId} AND id = ${id}
 			RETURNING id, folder_id, value, created_at
 		`)
@@ -268,7 +268,7 @@ export async function updateRecord(
 /** Removes records and their photos. An id that names none is left out. */
 export async function removeRecords(userId: string, ids: string[]): Promise<void> {
 	await changeRecords(userId, [], (tx) =>
-		tx.exec(sql`DELETE FROM vinyl_records WHERE user_id = ${userId} AND id = ANY(${ids}::uuid[])`),
+		tx.exec(sql`DELETE FROM vinyl.records WHERE user_id = ${userId} AND id = ANY(${ids}::uuid[])`),
 	)
 }
 
@@ -280,7 +280,7 @@ async function setFolder(
 	tx: Queryable,
 ): Promise<void> {
 	await tx.exec(sql`
-		UPDATE vinyl_records SET folder_id = ${folderId}, updated_at = now()
+		UPDATE vinyl.records SET folder_id = ${folderId}, updated_at = now()
 		WHERE user_id = ${userId} AND id = ANY(${ids}::uuid[])
 	`)
 }
@@ -297,7 +297,7 @@ export function moveRecords(userId: string, ids: string[], folderId: string | nu
 /** Every folder, in the order the user put them. */
 export function listFolders(userId: string, q: Queryable = db): Promise<VinylFolder[]> {
 	return q.many<VinylFolder>(sql`
-		SELECT id, name FROM vinyl_folders WHERE user_id = ${userId} ORDER BY position, id
+		SELECT id, name FROM vinyl.folders WHERE user_id = ${userId} ORDER BY position, id
 	`)
 }
 
@@ -311,7 +311,7 @@ export function addFolder(
 ): Promise<VinylFolder> {
 	return changeVinyl(userId, async (tx) => {
 		const { held, last } = await tx.one<{ held: number; last: number }>(sql`
-			SELECT count(*)::int AS held, coalesce(max(position), 0) AS last FROM vinyl_folders
+			SELECT count(*)::int AS held, coalesce(max(position), 0) AS last FROM vinyl.folders
 			WHERE user_id = ${userId}
 		`)
 
@@ -320,7 +320,7 @@ export function addFolder(
 		}
 
 		const folder = await tx.one<VinylFolder>(sql`
-			INSERT INTO vinyl_folders (user_id, name, position)
+			INSERT INTO vinyl.folders (user_id, name, position)
 			VALUES (${userId}, ${name}, ${last + 1})
 			RETURNING id, name
 		`)
@@ -334,7 +334,7 @@ export function addFolder(
 /** Renames a folder. A 404 where there is none. */
 export async function renameFolder(userId: string, id: string, name: string): Promise<VinylFolder> {
 	const folder = await db.first<VinylFolder>(sql`
-		UPDATE vinyl_folders SET name = ${name} WHERE user_id = ${userId} AND id = ${id}
+		UPDATE vinyl.folders SET name = ${name} WHERE user_id = ${userId} AND id = ${id}
 		RETURNING id, name
 	`)
 
@@ -354,9 +354,9 @@ export function orderFolders(userId: string, ids: string[]): Promise<VinylFolder
 		const order = [...new Set([...ids, ...left])]
 
 		await tx.exec(sql`
-			UPDATE vinyl_folders SET position = ordered.position
+			UPDATE vinyl.folders SET position = ordered.position
 			FROM unnest(${order}::uuid[]) WITH ORDINALITY AS ordered (id, position)
-			WHERE vinyl_folders.user_id = ${userId} AND vinyl_folders.id = ordered.id
+			WHERE folders.user_id = ${userId} AND folders.id = ordered.id
 		`)
 
 		return listFolders(userId, tx)
@@ -367,7 +367,7 @@ export function orderFolders(userId: string, ids: string[]): Promise<VinylFolder
 export function removeFolder(userId: string, id: string): Promise<void> {
 	return changeVinyl(userId, async (tx) => {
 		const removed = await tx.exec(
-			sql`DELETE FROM vinyl_folders WHERE user_id = ${userId} AND id = ${id}`,
+			sql`DELETE FROM vinyl.folders WHERE user_id = ${userId} AND id = ${id}`,
 		)
 
 		if (removed === 0) throw noFolder()
@@ -378,7 +378,7 @@ export function removeFolder(userId: string, id: string): Promise<void> {
 export async function deleteVinyl(userId: string, tx: Queryable): Promise<void> {
 	await lockVinyl(userId, tx)
 
-	await tx.exec(sql`DELETE FROM vinyl_records WHERE user_id = ${userId}`)
+	await tx.exec(sql`DELETE FROM vinyl.records WHERE user_id = ${userId}`)
 
-	await tx.exec(sql`DELETE FROM vinyl_folders WHERE user_id = ${userId}`)
+	await tx.exec(sql`DELETE FROM vinyl.folders WHERE user_id = ${userId}`)
 }
