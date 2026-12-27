@@ -32,7 +32,7 @@ function countSecondFactors(q: Queryable, userId: string): Promise<number> {
 }
 
 /** Deletes the recovery codes of a user with no second factor left, since they only stand in for one. */
-async function deleteUnusedRecoveryCodes(tx: Queryable, userId: string): Promise<void> {
+export async function deleteUnusedRecoveryCodes(tx: Queryable, userId: string): Promise<void> {
 	if ((await countSecondFactors(tx, userId)) > 0) return
 
 	await tx.exec(sql`DELETE FROM recovery_codes WHERE user_id = ${userId}`)
