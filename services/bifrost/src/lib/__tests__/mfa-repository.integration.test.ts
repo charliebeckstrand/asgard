@@ -65,7 +65,7 @@ describe.skipIf(!dockerAvailable)('createMfaRepository (integration)', () => {
 
 			expect(await mfa.setPendingTotp(userId, secret)).toBe('created')
 
-			expect(await mfa.getTotp(userId)).toEqual({ secret, last_step: 0, confirmed: false })
+			expect(await mfa.getTotp(userId)).toEqual({ secret, confirmed: false })
 
 			expect(await mfa.getFactors(userId)).toEqual({
 				email: false,
@@ -76,7 +76,10 @@ describe.skipIf(!dockerAvailable)('createMfaRepository (integration)', () => {
 
 			expect(await mfa.confirmTotp(userId, 100)).toBe(true)
 
-			expect(await mfa.getTotp(userId)).toMatchObject({ last_step: 100, confirmed: true })
+			expect(await mfa.getTotp(userId)).toEqual({ secret, confirmed: true })
+
+			// Confirming used the step.
+			expect(await mfa.useTotpStep(userId, 100)).toBe(false)
 
 			expect(await mfa.getFactors(userId)).toMatchObject({ totp: true })
 		})

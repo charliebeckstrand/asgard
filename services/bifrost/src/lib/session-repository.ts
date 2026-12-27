@@ -1,20 +1,9 @@
 import { type Db, sql } from 'saga'
-import type { Role } from 'skuld'
+import type { User } from 'skuld'
 import type { Session } from './schemas.js'
 
-interface SessionRow {
-	id: string
-	created_at: string
-	confirmed_at: string | null
-	expires_at: string
-	two_step: boolean
-	pending: boolean
+interface SessionRow extends Omit<Session, 'user'>, Omit<User, 'id' | 'created_at' | 'updated_at'> {
 	user_id: string
-	email: string
-	name: string | null
-	is_active: boolean
-	is_verified: boolean
-	roles: Role[]
 	user_created_at: string
 	user_updated_at: string
 }
@@ -27,23 +16,28 @@ const selectSession = sql`
 	JOIN users u ON u.id = s.user_id
 `
 
-function toSession(row: SessionRow): Session {
+function toSession({
+	user_id,
+	email,
+	name,
+	is_active,
+	is_verified,
+	roles,
+	user_created_at,
+	user_updated_at,
+	...session
+}: SessionRow): Session {
 	return {
-		id: row.id,
-		created_at: row.created_at,
-		confirmed_at: row.confirmed_at,
-		expires_at: row.expires_at,
-		two_step: row.two_step,
-		pending: row.pending,
+		...session,
 		user: {
-			id: row.user_id,
-			email: row.email,
-			name: row.name,
-			is_active: row.is_active,
-			is_verified: row.is_verified,
-			roles: row.roles,
-			created_at: row.user_created_at,
-			updated_at: row.user_updated_at,
+			id: user_id,
+			email,
+			name,
+			is_active,
+			is_verified,
+			roles,
+			created_at: user_created_at,
+			updated_at: user_updated_at,
 		},
 	}
 }

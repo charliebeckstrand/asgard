@@ -1,14 +1,19 @@
-import type { Logger } from 'grid/log'
-import { stubServiceEnv, TEST_APP_ORIGINS } from 'vali/env'
-import { createTurnstileCheck } from '../turnstile.js'
+const { env, log } = vi.hoisted(() => ({
+	env: { APP_ORIGINS: ['https://admin.ivoryimage.dev', 'https://places.ivoryimage.dev'] } as {
+		APP_ORIGINS: string[]
+		TURNSTILE_SITE_KEY?: string
+		TURNSTILE_SECRET_KEY?: string
+	},
+	log: { error: vi.fn() },
+}))
 
-const HOST = new URL(TEST_APP_ORIGINS).hostname
+vi.mock('../env.js', () => ({ environment: () => env }))
 
-const check = (log = fakeLog()) => createTurnstileCheck('secret', log, [HOST])
+vi.mock('../log.js', () => ({ logger: () => log }))
 
-function fakeLog() {
-	return { error: vi.fn() } as unknown as Logger
-}
+import { turnstileSiteKey, verifyTurnstile } from '../turnstile.js'
+
+const HOST = 'places.ivoryimage.dev'
 
 function answer(body: unknown, status = 200) {
 	const fetchMock = vi.fn().mockResolvedValue(Response.json(body, { status }))
@@ -18,15 +23,41 @@ function answer(body: unknown, status = 200) {
 	return fetchMock
 }
 
+beforeEach(() => {
+	vi.clearAllMocks()
+
+	env.TURNSTILE_SITE_KEY = 'site'
+
+	env.TURNSTILE_SECRET_KEY = 'secret'
+})
+
 afterEach(() => {
 	vi.unstubAllGlobals()
 })
 
-describe('createTurnstileCheck', () => {
+describe('turnstileSiteKey', () => {
+	it('returns the site key once both keys are set', () => {
+		expect(turnstileSiteKey()).toBe('site')
+	})
+
+	it.each([
+		['no keys', undefined, undefined],
+		['only the site key', 'site', undefined],
+		['only the secret', undefined, 'secret'],
+	])('is null with %s', (_, siteKey, secret) => {
+		env.TURNSTILE_SITE_KEY = siteKey
+
+		env.TURNSTILE_SECRET_KEY = secret
+
+		expect(turnstileSiteKey()).toBeNull()
+	})
+})
+
+describe('verifyTurnstile', () => {
 	it('sends the secret, the token and the address to Cloudflare', async () => {
 		const fetchMock = answer({ success: true, hostname: HOST })
 
-		await check()('token', '203.0.113.1')
+		await verifyTurnstile('token', '203.0.113.1')
 
 		const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
 
@@ -42,7 +73,7 @@ describe('createTurnstileCheck', () => {
 	it.each([true, false])('returns what Cloudflare answers (%s)', async (success) => {
 		answer({ success, hostname: HOST })
 
-		expect(await check()('token')).toBe(success)
+		expect(await verifyTurnstile('token')).toBe(success)
 	})
 
 	it.each([
@@ -51,69 +82,14 @@ describe('createTurnstileCheck', () => {
 	])('fails a token solved on %s', async (_, hostname) => {
 		answer({ success: true, hostname })
 
-		expect(await check()('token')).toBe(false)
+		expect(await verifyTurnstile('token')).toBe(false)
 	})
 
 	it('fails the token when Cloudflare does not answer', async () => {
 		answer({}, 500)
 
-		const log = fakeLog()
-
-		expect(await check(log)('token')).toBe(false)
+		expect(await verifyTurnstile('token')).toBe(false)
 
 		expect(log.error).toHaveBeenCalled()
-	})
-})
-
-describe('turnstile', () => {
-	beforeEach(() => {
-		vi.resetModules()
-
-		stubServiceEnv()
-	})
-
-	afterEach(() => {
-		vi.unstubAllEnvs()
-	})
-
-	/** The module as it reads the environment for the first time. */
-	async function load() {
-		return (await import('../turnstile.js')).turnstile
-	}
-
-	it.each([
-		['no keys', {}],
-		['only the site key', { TURNSTILE_SITE_KEY: 'site' }],
-		['only the secret', { TURNSTILE_SECRET_KEY: 'secret' }],
-	])('is off with %s', async (_, keys) => {
-		stubServiceEnv(keys)
-
-		const turnstile = await load()
-
-		expect(turnstile()).toBeNull()
-	})
-
-	it('shows the site key and checks tokens with the secret once both are set', async () => {
-		stubServiceEnv({ TURNSTILE_SITE_KEY: 'site', TURNSTILE_SECRET_KEY: 'secret' })
-
-		const fetchMock = answer({ success: true, hostname: HOST })
-
-		const turnstile = await load()
-
-		expect(turnstile()?.siteKey).toBe('site')
-
-		expect(await turnstile()?.verify('token')).toBe(true)
-
-		expect(JSON.parse(fetchMock.mock.calls[0]?.[1].body as string)).toMatchObject({
-			secret: 'secret',
-		})
-	})
-
-	it('reads the environment once', async () => {
-		stubServiceEnv({ TURNSTILE_SITE_KEY: 'site', TURNSTILE_SECRET_KEY: 'secret' })
-
-		const turnstile = await load()
-
-		expect(turnstile()).toBe(turnstile())
 	})
 })

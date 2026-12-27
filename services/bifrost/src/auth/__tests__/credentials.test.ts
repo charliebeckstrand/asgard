@@ -11,7 +11,7 @@ import { reportEvent } from 'vidar/client'
 import { makeUser } from '../../__tests__/fixtures.js'
 import { isBreachedPassword } from '../../lib/breached-passwords.js'
 import { userRepository } from '../../lib/repositories.js'
-import { turnstile } from '../../lib/turnstile.js'
+import { turnstileSiteKey, verifyTurnstile } from '../../lib/turnstile.js'
 import {
 	authenticateUser,
 	checkTurnstile,
@@ -54,7 +54,7 @@ beforeEach(() => {
 
 	mockRepo.countSignUp.mockResolvedValue(true)
 
-	vi.mocked(turnstile).mockReturnValue(null)
+	vi.mocked(turnstileSiteKey).mockReturnValue(null)
 
 	vi.mocked(isBreachedPassword).mockResolvedValue(false)
 })
@@ -293,23 +293,22 @@ describe('checkTurnstile', () => {
 	})
 
 	it('passes a token that Cloudflare accepts', async () => {
-		const verify = vi.fn().mockResolvedValue(true)
+		vi.mocked(turnstileSiteKey).mockReturnValue('key')
 
-		vi.mocked(turnstile).mockReturnValue({ siteKey: 'key', verify })
+		vi.mocked(verifyTurnstile).mockResolvedValue(true)
 
 		await checkTurnstile('token', '203.0.113.1')
 
-		expect(verify).toHaveBeenCalledWith('token', '203.0.113.1')
+		expect(verifyTurnstile).toHaveBeenCalledWith('token', '203.0.113.1')
 	})
 
 	it.each([
 		['a missing token', undefined, true],
 		['a token that Cloudflare refuses', 'token', false],
 	])('refuses %s', async (_, token, accepted) => {
-		vi.mocked(turnstile).mockReturnValue({
-			siteKey: 'key',
-			verify: vi.fn().mockResolvedValue(accepted),
-		})
+		vi.mocked(turnstileSiteKey).mockReturnValue('key')
+
+		vi.mocked(verifyTurnstile).mockResolvedValue(accepted)
 
 		await expect(checkTurnstile(token)).rejects.toMatchObject({
 			code: 'turnstile_failed',
