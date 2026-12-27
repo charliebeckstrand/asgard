@@ -1,51 +1,33 @@
-import { dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { dockerAvailable, startPostgres } from 'vali/containers'
 import { stubServiceEnv } from 'vali/env'
 
-stubServiceEnv()
+stubServiceEnv({ MIMIR_API_KEY: 'test-mimir-api-key-that-is-at-least-32-chars' })
 
-const { holder } = vi.hoisted(() => ({ holder: {} as { db?: import('saga').Db } }))
-
-vi.mock('../../lib/db.js', () => ({
-	get db() {
-		return holder.db
-	},
-}))
-
-import { createDb, migrate, sql } from 'saga'
+import { sql } from 'saga'
+import { dockerAvailable } from 'vali/containers'
 import {
 	changeDocument,
 	changeDocuments,
 	deleteDocuments,
 	readDocument,
 } from '../../handlers/documents.js'
-
-const migrationsDir = resolve(dirname(fileURLToPath(import.meta.url)), '../../../migrations')
+import { db } from '../../lib/db.js'
+import { startTestDb } from '../test-db.js'
 
 const USER = '00000000-0000-4000-8000-000000000001'
 
 describe.skipIf(!dockerAvailable)('documents', () => {
-	let stop: () => Promise<unknown>
+	let stopDb: (() => Promise<void>) | undefined
 
 	beforeAll(async () => {
-		const container = await startPostgres()
-
-		await migrate({ url: container.getConnectionUri() }, migrationsDir)
-
-		holder.db = createDb(() => ({ url: container.getConnectionUri(), max: 10 }))
-
-		stop = () => container.stop()
+		stopDb = await startTestDb()
 	}, 60_000)
 
 	afterAll(async () => {
-		await holder.db?.close()
-
-		await stop?.()
+		await stopDb?.()
 	})
 
 	beforeEach(async () => {
-		await holder.db?.exec(sql`TRUNCATE documents`)
+		await db.exec(sql`TRUNCATE documents`)
 	})
 
 	it('reads a document that does not exist as undefined', async () => {
