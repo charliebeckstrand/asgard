@@ -23,6 +23,9 @@ const MAX_TRACKS = 500
 /** Genres of one record. */
 const MAX_GENRES = 30
 
+/** Artists of one record, past the longest credits. */
+const MAX_ARTISTS = 100
+
 /** Discs of one record, past the largest box sets. */
 const MAX_DISCS = 200
 
@@ -89,6 +92,13 @@ const TrackSchema = z
 	})
 	.openapi('VinylTrack')
 
+const ArtistSchema = z
+	.object({
+		id: uuid('artists.id').openapi({ description: 'The artist in MusicBrainz' }),
+		name: text('artists.name').openapi({ description: 'The name as `artist` writes it' }),
+	})
+	.openapi('VinylArtist')
+
 /** The fields of a record beside its cover, photos and tracks, the same in a draft, a stored record and an answer. */
 const recordFields = {
 	title: text('title'),
@@ -97,6 +107,14 @@ const recordFields = {
 		description: 'The artists as a list sorts them',
 		example: 'Beatles, The',
 	}),
+	artists: z
+		.array(ArtistSchema)
+		.max(MAX_ARTISTS, `A record holds at most ${MAX_ARTISTS} artists.`)
+		.optional()
+		.openapi({
+			description:
+				'The artists that `artist` names, in its order, so an app can list the records of one. A record typed by hand has none.',
+		}),
 	year: count('year', 1800, 2100).optional().openapi({
 		description: 'The year the album first came out',
 	}),
@@ -127,6 +145,10 @@ const recordFields = {
 		.optional()
 		.openapi({ description: 'The size of the disc, where it is known' }),
 	discs: count('discs', 1, MAX_DISCS).optional(),
+	color: optionalText('color').openapi({
+		description: 'The color of the vinyl, in words',
+		example: 'Transparent red, black marble',
+	}),
 	genres: z.array(text('genres')).max(MAX_GENRES, `A record holds at most ${MAX_GENRES} genres.`),
 	releaseId: uuid('releaseId').optional().openapi({
 		description: 'The MusicBrainz release it was added from. A record typed by hand has none.',
