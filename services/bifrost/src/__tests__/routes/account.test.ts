@@ -404,13 +404,16 @@ describe('PATCH /auth/account', () => {
 		expect(mockSetUserName).toHaveBeenCalledWith(user.id, stored)
 	})
 
-	it.each([{ name: ' ' }, { name: 'a'.repeat(256) }, {}])('refuses %j', async (body) => {
-		const res = await sendJson('PATCH', '/auth/account', body)
+	it.each([{ name: ' ' }, { name: 'a'.repeat(256) }, { name: 'a\0' }, {}])(
+		'refuses %j',
+		async (body) => {
+			const res = await sendJson('PATCH', '/auth/account', body)
 
-		expect(res.status).toBe(400)
+			expect(res.status).toBe(400)
 
-		expect(mockSetUserName).not.toHaveBeenCalled()
-	})
+			expect(mockSetUserName).not.toHaveBeenCalled()
+		},
+	)
 
 	it('changes nothing but the name', async () => {
 		mockSetUserName.mockResolvedValue(user)

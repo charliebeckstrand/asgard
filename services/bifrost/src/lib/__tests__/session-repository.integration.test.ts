@@ -207,12 +207,10 @@ describe.skipIf(!dockerAvailable)('createSessionRepository (integration)', () =>
 	})
 
 	describe('confirmSession', () => {
-		it('records the confirmation and clears the wrong tries, without a second step', async () => {
+		it('records the confirmation, without a second step', async () => {
 			const id = await openSession(await insertUser())
 
 			expect((await sessions.findSession(id))?.confirmed_at).toBeNull()
-
-			await sessions.failSecondStep(id, 5)
 
 			await sessions.confirmSession(id)
 
@@ -221,10 +219,6 @@ describe.skipIf(!dockerAvailable)('createSessionRepository (integration)', () =>
 			expect(session?.confirmed_at).not.toBeNull()
 
 			expect(session?.two_step).toBe(false)
-
-			const rows = await testDb.db.many(sql`SELECT failed_steps FROM sessions WHERE id = ${id}`)
-
-			expect(rows[0].failed_steps).toBe(0)
 		})
 	})
 
@@ -251,6 +245,32 @@ describe.skipIf(!dockerAvailable)('createSessionRepository (integration)', () =>
 			expect(ended.filter(Boolean)).toHaveLength(1)
 
 			expect(await sessions.findSession(id)).toBeNull()
+		})
+	})
+
+	describe('countTry', () => {
+		it('counts no more than the limit of concurrent tries', async () => {
+			const id = await openSession(await insertUser())
+
+			const tries = await Promise.all(Array.from({ length: 10 }, () => sessions.countTry(id, 5)))
+
+			expect(tries.filter((count) => count !== null).sort()).toEqual([1, 2, 3, 4, 5])
+		})
+
+		it('starts again after a clear', async () => {
+			const id = await openSession(await insertUser())
+
+			await sessions.countTry(id, 1)
+
+			expect(await sessions.countTry(id, 1)).toBeNull()
+
+			await sessions.clearTries(id)
+
+			expect(await sessions.countTry(id, 1)).toBe(1)
+		})
+
+		it('counts nothing for a session that ended', async () => {
+			expect(await sessions.countTry('gone', 5)).toBeNull()
 		})
 	})
 

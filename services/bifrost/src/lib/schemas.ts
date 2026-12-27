@@ -6,8 +6,13 @@ export function normalizeEmail(email: string): string {
 	return email.trim().toLowerCase()
 }
 
+/** Text that Postgres can store: it refuses the null character. */
+export const TextSchema = z
+	.string()
+	.refine((value) => !value.includes('\0'), 'Must not contain a null character')
+
 /** The name a user gives, at sign-up or later. */
-export const NameSchema = z.string().trim().min(1).max(255)
+export const NameSchema = TextSchema.trim().min(1).max(255)
 
 export const PasswordSchema = z
 	.string()

@@ -47,7 +47,7 @@ beforeEach(() => {
 
 	userRepository.replacePassword.mockResolvedValue(true)
 
-	sessionRepository.failSecondStep.mockResolvedValue(false)
+	sessionRepository.countTry.mockResolvedValue(1)
 
 	vi.mocked(isBreachedPassword).mockResolvedValue(false)
 })
@@ -96,7 +96,11 @@ describe('confirmSession', () => {
 			{ code: 'password_rejected' },
 		)
 
-		expect(sessionRepository.failSecondStep).toHaveBeenCalledWith('session-hash', 5)
+		expect(sessionRepository.countTry).toHaveBeenCalledWith('session-hash', 5)
+
+		expect(sessionRepository.clearTries).not.toHaveBeenCalled()
+
+		expect(sessionRepository.deleteSession).not.toHaveBeenCalled()
 
 		expect(reportEvent).toHaveBeenCalledWith({
 			type: 'login_failed',
@@ -107,12 +111,34 @@ describe('confirmSession', () => {
 		expect(sessionRepository.confirmSession).not.toHaveBeenCalled()
 	})
 
-	it('says so when the wrong try ended the session', async () => {
-		sessionRepository.failSecondStep.mockResolvedValue(true)
+	it('ends the session at the fifth wrong try', async () => {
+		sessionRepository.countTry.mockResolvedValue(5)
 
 		await expect(confirmSession(session, { password: 'wrong-password' }, IP)).rejects.toMatchObject(
 			{ code: 'sign_in_expired' },
 		)
+
+		expect(sessionRepository.deleteSession).toHaveBeenCalledWith('session-hash')
+	})
+
+	it('takes the right password at the fifth try, and clears the count', async () => {
+		sessionRepository.countTry.mockResolvedValue(5)
+
+		await confirmSession(session, { password: 'correct-password' }, IP)
+
+		expect(sessionRepository.clearTries).toHaveBeenCalledWith('session-hash')
+
+		expect(sessionRepository.deleteSession).not.toHaveBeenCalled()
+	})
+
+	it('checks no try past the limit, even with the right password', async () => {
+		sessionRepository.countTry.mockResolvedValue(null)
+
+		await expect(
+			confirmSession(session, { password: 'correct-password' }, IP),
+		).rejects.toMatchObject({ code: 'sign_in_expired' })
+
+		expect(userRepository.getCredentialsByEmail).not.toHaveBeenCalled()
 	})
 })
 
