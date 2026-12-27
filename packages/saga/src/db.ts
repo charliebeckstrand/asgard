@@ -28,6 +28,7 @@ export interface Queryable {
 export interface Db extends Queryable {
 	/** Runs `fn` in a transaction, committed when it resolves and rolled back when it throws. */
 	tx<T>(fn: (tx: Queryable) => Promise<T>): Promise<T>
+	/** Whether the database answers. Logs the reason when it doesn't. */
 	ping(): Promise<boolean>
 	/** Ends the pool. A later query opens a new one. */
 	close(): Promise<void>
@@ -39,8 +40,19 @@ export interface DbConfig extends ConnectionOptions {
 	connectionTimeoutMillis?: number
 	/** Cancels a statement that runs longer, so one stuck query can't hold a connection. */
 	statementTimeoutMillis?: number
-	/** Receives errors from idle connections, like a pino logger. Defaults to the console. */
-	logger?: { error(details: object, message: string): void }
+	/** Receives failed pings and errors from idle connections. Defaults to the console. */
+	logger?: DbLogger
+}
+
+/** The part of a pino logger that saga uses. */
+interface DbLogger {
+	error(details: { err: unknown }, message: string): void
+}
+
+const consoleLogger: DbLogger = {
+	error({ err }, message) {
+		console.error(`[saga] ${message}:`, err instanceof Error ? err.message : err)
+	},
 }
 
 type Run = <T extends QueryResultRow>(query: QueryConfig) => Promise<QueryResult<T>>
@@ -111,7 +123,7 @@ function createPool({
 	statementTimeoutMillis,
 	logger,
 	...connection
-}: DbConfig): Pool {
+}: DbConfig & { logger: DbLogger }): Pool {
 	const pool = new Pool({
 		...connectionConfig(connection),
 		max: max ?? 5,
@@ -124,11 +136,7 @@ function createPool({
 	// An idle connection can drop (network blip, database restart). Without a
 	// listener, node-postgres raises that as an uncaught exception.
 	pool.on('error', (err) => {
-		if (logger) {
-			logger.error({ err }, 'idle client error')
-		} else {
-			console.error('[saga] idle client error:', err.message)
-		}
+		logger.error({ err }, 'idle client error')
 	})
 
 	// A connection can also drop during a transaction. The next query on it fails,
@@ -147,8 +155,16 @@ function createPool({
 export function createDb(config: () => DbConfig): Db {
 	let pool: Pool | null = null
 
+	let logger = consoleLogger
+
 	const getPool = (): Pool => {
-		pool ??= createPool(config())
+		if (!pool) {
+			const settings = config()
+
+			logger = settings.logger ?? consoleLogger
+
+			pool = createPool({ ...settings, logger })
+		}
 
 		return pool
 	}
@@ -192,7 +208,9 @@ export function createDb(config: () => DbConfig): Db {
 				await getPool().query('SELECT 1')
 
 				return true
-			} catch {
+			} catch (err) {
+				logger.error({ err }, 'database ping failed')
+
 				return false
 			}
 		},

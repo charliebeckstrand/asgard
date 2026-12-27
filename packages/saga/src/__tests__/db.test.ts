@@ -290,14 +290,20 @@ describe('createDb', () => {
 			expect(result).toBe(true)
 		})
 
-		it('returns false when the query fails', async () => {
-			pool.query.mockRejectedValue(new Error('connection refused'))
+		it('returns false and logs the reason when the query fails', async () => {
+			const err = new Error('connection refused')
 
-			const db = createDb(() => ({ url }))
+			pool.query.mockRejectedValue(err)
+
+			const logger = { error: vi.fn() }
+
+			const db = createDb(() => ({ url, logger }))
 
 			const result = await db.ping()
 
 			expect(result).toBe(false)
+
+			expect(logger.error).toHaveBeenCalledWith({ err }, 'database ping failed')
 		})
 	})
 
