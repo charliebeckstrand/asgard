@@ -9,7 +9,7 @@ describe('bootstrapDatabases', () => {
 			bootstrapDatabases(
 				'postgres://nobody:nobody@127.0.0.1:1/postgres',
 				[{ name: 'x', role: 'x', password: 'x' }],
-				{ connectTimeoutSeconds: 1 },
+				1,
 			),
 		).rejects.toThrow(/Could not connect to postgres within 1s/)
 

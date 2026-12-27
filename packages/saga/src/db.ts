@@ -3,11 +3,9 @@ import { type ConnectionOptions, connectionConfig } from './connection.js'
 import type { SqlFragment } from './sql.js'
 
 export class NoRowsError extends Error {
-	constructor(query?: string) {
-		const base = 'Expected at least one row, but got none'
-
+	constructor(query: string) {
 		// The query on one line, so the message reads well in a log.
-		super(query ? `${base}: ${query.replace(/\s+/g, ' ').trim()}` : base)
+		super(`Expected at least one row, but got none: ${query.replace(/\s+/g, ' ').trim()}`)
 
 		this.name = 'NoRowsError'
 	}
@@ -35,11 +33,6 @@ export interface Db extends Queryable {
 }
 
 export interface DbConfig extends ConnectionOptions {
-	max?: number
-	idleTimeoutMillis?: number
-	connectionTimeoutMillis?: number
-	/** Cancels a statement that runs longer, so one stuck query can't hold a connection. */
-	statementTimeoutMillis?: number
 	/** Receives failed pings and errors from idle connections. Defaults to the console. */
 	logger?: DbLogger
 }
@@ -47,12 +40,6 @@ export interface DbConfig extends ConnectionOptions {
 /** The part of a pino logger that saga uses. */
 interface DbLogger {
 	error(details: { err: unknown }, message: string): void
-}
-
-const consoleLogger: DbLogger = {
-	error({ err }, message) {
-		console.error(`[saga] ${message}:`, err instanceof Error ? err.message : err)
-	},
 }
 
 type Run = <T extends QueryResultRow>(query: QueryConfig) => Promise<QueryResult<T>>
@@ -116,20 +103,14 @@ const typeParsers = {
 	}) as typeof types.getTypeParser,
 }
 
-function createPool({
-	max,
-	idleTimeoutMillis,
-	connectionTimeoutMillis,
-	statementTimeoutMillis,
-	logger,
-	...connection
-}: DbConfig & { logger: DbLogger }): Pool {
+function createPool(connection: ConnectionOptions, logger: DbLogger): Pool {
 	const pool = new Pool({
 		...connectionConfig(connection),
-		max: max ?? 5,
-		idleTimeoutMillis: idleTimeoutMillis ?? 30_000,
-		connectionTimeoutMillis: connectionTimeoutMillis ?? 5_000,
-		statement_timeout: statementTimeoutMillis ?? 30_000,
+		max: 5,
+		idleTimeoutMillis: 30_000,
+		connectionTimeoutMillis: 5_000,
+		// Cancels a statement that runs longer, so one stuck query can't hold a connection.
+		statement_timeout: 30_000,
 		types: typeParsers,
 	})
 
@@ -155,15 +136,15 @@ function createPool({
 export function createDb(config: () => DbConfig): Db {
 	let pool: Pool | null = null
 
-	let logger = consoleLogger
+	let logger: DbLogger = console
 
 	const getPool = (): Pool => {
 		if (!pool) {
 			const settings = config()
 
-			logger = settings.logger ?? consoleLogger
+			logger = settings.logger ?? console
 
-			pool = createPool({ ...settings, logger })
+			pool = createPool(settings, logger)
 		}
 
 		return pool

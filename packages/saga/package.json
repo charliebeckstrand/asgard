@@ -3,8 +3,6 @@
 	"version": "0.1.0",
 	"description": "Postgres: the client, the sql template, file migrations and the saga CLI",
 	"type": "module",
-	"main": "./dist/index.js",
-	"types": "./src/index.ts",
 	"exports": {
 		".": {
 			"types": "./src/index.ts",
