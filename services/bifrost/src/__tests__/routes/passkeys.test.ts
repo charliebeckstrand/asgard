@@ -267,7 +267,7 @@ describe('Passkeys routes', () => {
 		expect(mockRenamePasskey).toHaveBeenCalledWith(USER_ID, 'credential-1', 'Work laptop')
 	})
 
-	it.each(['', '  ', 'a'.repeat(65)])('refuses the name "%s"', async (name) => {
+	it.each(['', '  ', 'a'.repeat(65), 'a\0'])('refuses the name "%s"', async (name) => {
 		const res = await app.request('/auth/passkeys/credential-1', {
 			method: 'PATCH',
 			headers,
@@ -277,6 +277,14 @@ describe('Passkeys routes', () => {
 		expect(res.status).toBe(400)
 
 		expect(mockRenamePasskey).not.toHaveBeenCalled()
+	})
+
+	it('refuses an ID that no passkey can have', async () => {
+		const res = await app.request('/auth/passkeys/a%00', { method: 'DELETE', headers })
+
+		expect(res.status).toBe(400)
+
+		expect(mockDeletePasskey).not.toHaveBeenCalled()
 	})
 
 	it('removes one of your passkeys', async () => {

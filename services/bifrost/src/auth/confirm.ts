@@ -25,9 +25,12 @@ export async function confirmSession(
 	ip: string,
 ): Promise<void> {
 	if ('passkey' in proof) {
-		if ((await verifyPasskey(proof.passkey)) !== session.user.id) {
-			await refuse(session, ip, new AuthError('passkey_rejected', 'That passkey was not accepted'))
-		}
+		await checkTry(
+			session,
+			ip,
+			async () => (await verifyPasskey(proof.passkey)) === session.user.id,
+			new AuthError('passkey_rejected', 'That passkey was not accepted'),
+		)
 
 		// A passkey is a second step in itself, as it is at sign-in.
 		await sessionRepository.passSecondStep(session.id)
@@ -94,23 +97,46 @@ const wrongPassword = () => new AuthError('password_rejected', 'That password is
 
 /** Returns the hash that `password` matches, or refuses it. */
 async function checkPassword(session: Session, password: string, ip: string): Promise<string> {
-	const hash = await getHash(session)
+	const check = async () => {
+		const hash = await getHash(session)
 
-	if (hash && (await verify(hash, password))) return hash
+		return hash && (await verify(hash, password)) ? hash : null
+	}
 
-	return refuse(session, ip, wrongPassword())
+	return checkTry(session, ip, check, wrongPassword())
 }
 
 /**
- * Counts the wrong try and refuses it. The fifth ends the session, so someone
- * who holds a stolen session can't guess the password with it.
+ * Returns what `check` gives, or throws `refusal` when it gives nothing. The try
+ * counts before the check, so tries at the same time can't pass the limit, and
+ * one that passes clears the count. The fifth wrong one ends the session, so
+ * someone who holds a stolen session can't guess the password with it.
  */
-async function refuse(session: Session, ip: string, refusal: AuthError): Promise<never> {
-	reportEvent({ type: 'login_failed', ip, details: { user_id: session.user.id } })
+async function checkTry<T>(
+	{ id, user }: Session,
+	ip: string,
+	check: () => Promise<T | null | false>,
+	refusal: AuthError,
+): Promise<T> {
+	const expired = () => new AuthError('sign_in_expired', 'Too many tries. Sign in again')
 
-	if (await sessionRepository.failSecondStep(session.id, MAX_FAILED_STEPS)) {
-		throw new AuthError('sign_in_expired', 'Too many tries. Sign in again')
+	const tries = await sessionRepository.countTry(id, MAX_FAILED_STEPS)
+
+	if (tries === null) throw expired()
+
+	const passed = await check()
+
+	if (passed) {
+		await sessionRepository.clearTries(id)
+
+		return passed
 	}
 
-	throw refusal
+	reportEvent({ type: 'login_failed', ip, details: { user_id: user.id } })
+
+	if (tries < MAX_FAILED_STEPS) throw refusal
+
+	await sessionRepository.deleteSession(id)
+
+	throw expired()
 }

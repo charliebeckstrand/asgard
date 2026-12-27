@@ -66,6 +66,7 @@
 					},
 					"email": {
 						"type": "string",
+						"maxLength": 255,
 						"format": "email",
 						"example": "user@example.com"
 					},
@@ -144,6 +145,7 @@
 				"properties": {
 					"email": {
 						"type": "string",
+						"maxLength": 255,
 						"format": "email",
 						"example": "user@example.com"
 					},
@@ -370,6 +372,7 @@
 				"properties": {
 					"email": {
 						"type": "string",
+						"maxLength": 255,
 						"format": "email",
 						"example": "user@example.com"
 					},
@@ -413,6 +416,7 @@
 				"properties": {
 					"email": {
 						"type": "string",
+						"maxLength": 255,
 						"format": "email",
 						"example": "user@example.com"
 					}
@@ -619,6 +623,7 @@
 				"properties": {
 					"email": {
 						"type": "string",
+						"maxLength": 255,
 						"format": "email",
 						"example": "user@example.com"
 					}

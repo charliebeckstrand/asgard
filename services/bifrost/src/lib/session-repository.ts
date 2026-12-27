@@ -113,14 +113,33 @@ export function createSessionRepository(db: Db) {
 			)
 		},
 
-		/** Records that the user just confirmed that it is them, and clears the failed tries. */
+		/** Records that the user just confirmed that it is them. */
 		async confirmSession(id: string) {
-			await db.exec(
-				sql`UPDATE sessions SET confirmed_at = now(), failed_steps = 0 WHERE id = ${id}`,
-			)
+			await db.exec(sql`UPDATE sessions SET confirmed_at = now() WHERE id = ${id}`)
 		},
 
-		/** Counts a wrong second step or confirmation. The `limit`th ends the session; returns whether it did. */
+		/**
+		 * Counts a try at a confirmation before it is checked. Returns how many
+		 * there are now, or null, and counts nothing, when `limit` are already in or
+		 * the session is gone.
+		 */
+		async countTry(id: string, limit: number) {
+			const row = await db.first<{ failed_steps: number }>(
+				sql`
+					UPDATE sessions SET failed_steps = failed_steps + 1
+					WHERE id = ${id} AND failed_steps < ${limit}
+					RETURNING failed_steps
+				`,
+			)
+
+			return row?.failed_steps ?? null
+		},
+
+		async clearTries(id: string) {
+			await db.exec(sql`UPDATE sessions SET failed_steps = 0 WHERE id = ${id}`)
+		},
+
+		/** Counts a wrong second step. The `limit`th ends the session; returns whether it did. */
 		async failSecondStep(id: string, limit: number) {
 			return db.tx(async (tx) => {
 				const row = await tx.first<{ failed_steps: number }>(

@@ -11,7 +11,7 @@ import {
 } from '../auth/index.js'
 import { recordChange } from '../lib/activity.js'
 import { sessionRepository } from '../lib/repositories.js'
-import { PasskeySchema } from '../lib/schemas.js'
+import { PasskeySchema, TextSchema } from '../lib/schemas.js'
 import {
 	authorizeSignInChange,
 	requireSession,
@@ -30,7 +30,7 @@ export const PasskeyOptionsSchema = z
 	.openapi('PasskeyOptions', { description: 'WebAuthn options, as the browser API expects them' })
 
 const CredentialShape = z.looseObject({
-	id: z.string(),
+	id: TextSchema,
 	rawId: z.string(),
 	type: z.literal('public-key'),
 	response: z.record(z.string(), z.unknown()),
@@ -43,9 +43,7 @@ export const PasskeyCredentialSchema = z
 	.refine((value) => CredentialShape.safeParse(value).success, 'Not a WebAuthn credential')
 	.openapi('PasskeyCredential', { description: 'The credential the browser API returned' })
 
-const PasskeyNameSchema = z
-	.string()
-	.trim()
+const PasskeyNameSchema = TextSchema.trim()
 	.min(1)
 	.max(64)
 	.openapi({ description: 'What the user calls the passkey', example: 'Work laptop' })
@@ -99,7 +97,7 @@ const renamePasskeyRoute = createRoute({
 	tags: ['Passkeys'],
 	summary: 'Rename a passkey',
 	request: {
-		params: z.object({ id: z.string() }),
+		params: z.object({ id: TextSchema }),
 		body: jsonRequest(z.object({ name: PasskeyNameSchema }).openapi('PasskeyUpdate')),
 	},
 	responses: {
@@ -117,7 +115,7 @@ const deletePasskeyRoute = createRoute({
 	description:
 		'Needs a sign-in from the last ten minutes. Recovery codes go with the last second factor.',
 	request: {
-		params: z.object({ id: z.string() }),
+		params: z.object({ id: TextSchema }),
 	},
 	responses: {
 		204: { description: 'Passkey removed' },
