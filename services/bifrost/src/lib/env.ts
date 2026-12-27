@@ -58,8 +58,8 @@ export const environment = createEnvironment({
 	TURNSTILE_SECRET_KEY: productionValue('TURNSTILE_SECRET_KEY'),
 	// The sender of every email. Its domain must be verified in Resend.
 	EMAIL_FROM: z.string().default('Bifrost <no-reply@localhost>'),
-	// Comma-separated origins of the apps that use Bifrost. They set CORS, CSRF,
-	// passkey origins and where redirects and emailed links may point.
+	// Comma-separated origins of the apps that use Bifrost. They set CSRF, passkey
+	// origins and where redirects and emailed links may point.
 	APP_ORIGINS: z
 		.string()
 		.default('http://localhost:3000')

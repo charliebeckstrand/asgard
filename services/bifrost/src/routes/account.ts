@@ -8,7 +8,6 @@ import {
 	addPassword,
 	changePassword,
 	confirmEmailChange,
-	getActivity,
 	getPasskeys,
 	removePassword,
 	sendAccountDeletedEmail,
@@ -18,6 +17,7 @@ import { record, recordChange } from '../lib/activity.js'
 import { requireAppOrigin } from '../lib/app-origin.js'
 import { logger } from '../lib/log.js'
 import {
+	activityRepository,
 	mfaRepository,
 	oauthRepository,
 	sessionRepository,
@@ -37,6 +37,7 @@ import {
 	authorizeSignInChange,
 	clearSessionCookie,
 	endingSession,
+	getDeviceToken,
 	requireSession,
 	type SessionEnv,
 } from '../middleware/session.js'
@@ -53,6 +54,7 @@ const AccountExportSchema = z
 		passkeys: z.array(PasskeySchema),
 		connected_accounts: z.array(IdentitySchema),
 		authenticator_app: z.boolean().openapi({ description: 'Whether an authenticator app is on' }),
+		email_codes: z.boolean().openapi({ description: 'Whether an emailed code is a second step' }),
 		activity: z.array(ActivitySchema),
 		app_data: z
 			.record(z.string(), z.unknown())
@@ -66,7 +68,7 @@ const exportAccountRoute = createRoute({
 	tags: ['Account'],
 	summary: 'Export your account',
 	description:
-		'Everything kept about the signed-in user, as one JSON file: the account, how they sign in, recent activity, and the data of each app. Secrets and password hashes stay out.',
+		'Everything kept about the signed-in user, as one JSON file: the account, how they sign in, the activity of the last 90 days, and the data of each app. Secrets and password hashes stay out.',
 	responses: {
 		200: jsonResponse(AccountExportSchema, 'Your account'),
 		401: errorResponse('Not authenticated'),
@@ -183,6 +185,7 @@ const changeEmailRoute = createRoute({
 	},
 	responses: {
 		204: { description: 'Code sent' },
+		400: errorResponse('Unknown app origin'),
 		401: errorResponse('Not authenticated'),
 		403: errorResponse('Second step or a new sign-in needed'),
 		409: errorResponse('That is already your email'),
@@ -250,7 +253,7 @@ export const accountRoutes = createRouter<SessionEnv>()
 			getPasskeys(user.id),
 			oauthRepository.getIdentities(user.id),
 			mfaRepository.getFactors(user.id),
-			getActivity(user.id),
+			activityRepository.listActivity(user.id),
 			accountData(c, 'GET').then((res) => res.json() as Promise<object>),
 		])
 
@@ -261,6 +264,7 @@ export const accountRoutes = createRouter<SessionEnv>()
 				passkeys,
 				connected_accounts: identities,
 				authenticator_app: factors.totp,
+				email_codes: factors.email,
 				activity,
 				app_data: appData,
 			},
@@ -278,7 +282,10 @@ export const accountRoutes = createRouter<SessionEnv>()
 		if (current_password !== undefined) {
 			const current = await authorizePasswordChange(c)
 
-			await endingSession(c, changePassword(current, password, current_password, getIpAddress(c)))
+			await endingSession(
+				c,
+				changePassword(current, password, current_password, getIpAddress(c), getDeviceToken(c)),
+			)
 
 			await recordChange(c, current.user.id, 'password_changed', 'Your password was changed')
 
@@ -287,7 +294,7 @@ export const accountRoutes = createRouter<SessionEnv>()
 
 		const current = await authorizeSignInChange(c)
 
-		await addPassword(current, password)
+		await addPassword(current, password, getDeviceToken(c))
 
 		await recordChange(c, current.user.id, 'password_added', 'A password was added to your account')
 
@@ -296,7 +303,7 @@ export const accountRoutes = createRouter<SessionEnv>()
 	.openapi(removePasswordRoute, async (c) => {
 		const current = await authorizeSignInChange(c)
 
-		await removePassword(current)
+		await removePassword(current, getDeviceToken(c))
 
 		await recordChange(
 			c,

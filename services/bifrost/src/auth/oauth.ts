@@ -95,14 +95,15 @@ const SAME_ORIGIN = 'http://return.to'
  * URL or `//host`, falls back to `fallback`, so the callback never sends the
  * browser to another site. The path is parsed the way a browser parses it, so
  * tricks such as `/\t/host`, whose tab the browser drops, resolve to their host
- * and fall back too.
+ * and fall back too. `/.//host` is on the app until its dot is resolved away,
+ * which leaves `//host`, so the resolved path is checked again.
  */
 export function safeReturnTo(value: string | undefined, fallback: string): string {
 	if (!value?.startsWith('/')) return fallback
 
-	const url = new URL(value, SAME_ORIGIN)
+	const url = URL.parse(value, SAME_ORIGIN)
 
-	if (url.origin !== SAME_ORIGIN) return fallback
+	if (url?.origin !== SAME_ORIGIN || url.pathname.startsWith('//')) return fallback
 
 	return `${url.pathname}${url.search}${url.hash}`
 }
@@ -349,8 +350,4 @@ export async function unlinkIdentity(userId: string, provider: OAuthProvider): P
 			'Add a passkey or connect another account first, so that you can still sign in',
 		)
 	}
-}
-
-export function deleteExpiredOAuthStates(): Promise<number> {
-	return oauthRepository.deleteExpiredStates()
 }

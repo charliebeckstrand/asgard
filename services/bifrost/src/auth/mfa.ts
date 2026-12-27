@@ -1,7 +1,6 @@
 import { hash, randomInt } from 'node:crypto'
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server'
 import type { User } from 'skuld'
-import { reportEvent } from 'vidar/client'
 import { environment } from '../lib/env.js'
 import type { Factors } from '../lib/mfa-repository.js'
 import { emailTokenRepository, mfaRepository, sessionRepository } from '../lib/repositories.js'
@@ -17,14 +16,13 @@ import {
 	matchTotp,
 	totpUri,
 } from './totp.js'
+import { checkTry } from './tries.js'
 
+/** Wrong second steps a user gets, across their sessions, before their tries are spaced out. */
 export const MAX_FAILED_STEPS = 5
 
 /** How long a second step waits after the last one, past `MAX_FAILED_STEPS` for the user. */
 export const FAILED_STEP_WAIT_SECONDS = 15 * 60
-
-/** How long a user's wrong second steps are remembered. */
-const FAILED_STEP_TTL_SECONDS = 24 * 60 * 60
 
 export const RECOVERY_CODE_COUNT = 10
 
@@ -53,8 +51,8 @@ export function secondFactorMethods(factors: Factors): SecondFactorMethod[] {
 
 /**
  * Checks a second factor of the signed-in user and marks the session as past its
- * second step. Each wrong try counts, and the fifth ends the session, so a guess
- * costs a new sign-in. The user also gets `MAX_FAILED_STEPS` wrong tries across
+ * second step. The fifth wrong try ends the session, so a guess costs a new
+ * sign-in. The user also gets `MAX_FAILED_STEPS` wrong tries across
  * all their sessions, then one every fifteen minutes, so signing in again with a
  * known password buys no more guesses at an authenticator code.
  */
@@ -73,25 +71,17 @@ export async function verifySession(
 		throw new AuthError('too_many_steps', 'Too many wrong tries. Try again in 15 minutes')
 	}
 
-	if (await checkProof(session, proof)) {
-		await mfaRepository.clearFailedSteps(userId)
-
-		await sessionRepository.passSecondStep(session.id)
-
-		return
-	}
-
-	reportEvent({
-		type: 'login_failed',
+	await checkTry(
+		session,
 		ip,
-		details: { user_id: userId, method: Object.keys(proof)[0] },
-	})
+		() => checkProof(session, proof),
+		new AuthError('code_rejected', 'That code or passkey was not accepted'),
+		Object.keys(proof)[0],
+	)
 
-	if (await sessionRepository.failSecondStep(session.id, MAX_FAILED_STEPS)) {
-		throw new AuthError('sign_in_expired', 'Too many tries. Sign in again')
-	}
+	await mfaRepository.clearFailedSteps(userId)
 
-	throw new AuthError('code_rejected', 'That code or passkey was not accepted')
+	await sessionRepository.passSecondStep(session.id)
 }
 
 async function checkProof(session: Session, proof: SecondFactorProof): Promise<boolean> {
@@ -192,10 +182,6 @@ export async function deleteTotp(userId: string): Promise<void> {
 	if (result === 'not_found') {
 		throw new AuthError('totp_not_found', 'No authenticator app is set up')
 	}
-}
-
-export function deleteStaleFailedSteps(): Promise<number> {
-	return mfaRepository.deleteStaleFailedSteps(FAILED_STEP_TTL_SECONDS)
 }
 
 const RECOVERY_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'

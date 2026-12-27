@@ -1,5 +1,5 @@
 export type { OAuthProvider } from '../lib/oauth-repository.js'
-export { deleteOldActivity, getActivity, recordActivity } from './activity.js'
+export { getActivity, recordActivity } from './activity.js'
 export {
 	addPassword,
 	changePassword,
@@ -10,9 +10,6 @@ export {
 export {
 	authenticateUser,
 	checkTurnstile,
-	deleteExpiredDevices,
-	deleteOldSignUps,
-	deleteStaleFailedLogins,
 	KNOWN_DEVICE_TTL_SECONDS,
 	registerUser,
 	rememberDevice,
@@ -20,11 +17,6 @@ export {
 } from './credentials.js'
 export {
 	confirmEmailChange,
-	deleteExpiredEmailChanges,
-	deleteExpiredEmailCodes,
-	deleteExpiredEmailReversals,
-	deleteExpiredEmailTokens,
-	deleteOldSentEmails,
 	requestPasswordReset,
 	resetPassword,
 	sendAccountDeletedEmail,
@@ -39,7 +31,6 @@ export { AuthError } from './errors.js'
 export {
 	checkMfaKey,
 	confirmTotp,
-	deleteStaleFailedSteps,
 	deleteTotp,
 	generateRecoveryCodes,
 	type SecondFactorProof,
@@ -49,7 +40,6 @@ export {
 } from './mfa.js'
 export {
 	completeOAuth,
-	deleteExpiredOAuthStates,
 	enabledProviders,
 	OAuthFailure,
 	safeReturnTo,
@@ -61,7 +51,6 @@ export {
 	createRegistrationOptions,
 	createSecondFactorOptions,
 	createSignInOptions,
-	deleteExpiredChallenges,
 	deletePasskey,
 	getPasskeys,
 	registerPasskey,
@@ -69,7 +58,6 @@ export {
 } from './passkeys.js'
 export {
 	createSession,
-	deleteExpiredSessions,
 	findSession,
 	SESSION_TTL_SECONDS,
 } from './sessions.js'

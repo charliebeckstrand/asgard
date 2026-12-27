@@ -1,5 +1,6 @@
-import { EventEmitter } from 'node:events'
-import type { Server } from 'node:net'
+import { EventEmitter, once } from 'node:events'
+import { Agent, createServer, get, type IncomingMessage } from 'node:http'
+import type { AddressInfo, Server } from 'node:net'
 import type { Logger } from 'pino'
 import { setupLifecycle } from '../../server/lifecycle.js'
 
@@ -95,6 +96,49 @@ describe('setupLifecycle', () => {
 		})
 
 		expect(server[Symbol.asyncDispose]).toHaveBeenCalledOnce()
+	})
+
+	it('closes the connection of a client that keeps sending requests', async () => {
+		vi.useRealTimers()
+
+		const server = createServer((_req, res) => res.end('ok')).listen(0)
+
+		const agent = new Agent({ keepAlive: true, maxSockets: 1 })
+
+		onTestFinished(() => {
+			agent.destroy()
+
+			server.close()
+		})
+
+		await once(server, 'listening')
+
+		setupLifecycle({ server, logger })
+
+		const { port } = server.address() as AddressInfo
+
+		const send = async () => {
+			const [res] = (await once(get({ port, agent }), 'response')) as [IncomingMessage]
+
+			res.resume()
+
+			await once(res, 'end')
+
+			return res.headers.connection
+		}
+
+		// The first request is still open when the shutdown starts, so its connection stays.
+		server.prependOnceListener('request', () => {
+			process.emit('SIGTERM')
+		})
+
+		expect(await send()).toBe('keep-alive')
+
+		expect(await send()).toBe('close')
+
+		await vi.waitFor(() => {
+			expect(process.exit).toHaveBeenCalledWith(0)
+		})
 	})
 
 	describe('when the port is in use', () => {

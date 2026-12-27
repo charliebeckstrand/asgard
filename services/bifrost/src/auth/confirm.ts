@@ -1,12 +1,12 @@
 import { verify } from '@node-rs/argon2'
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server'
-import { reportEvent } from 'vidar/client'
 import { sessionRepository, userRepository } from '../lib/repositories.js'
 import type { Session } from '../lib/schemas.js'
 import { hashNewPassword } from './credentials.js'
 import { AuthError } from './errors.js'
-import { MAX_FAILED_STEPS } from './mfa.js'
 import { verifyPasskey } from './passkeys.js'
+import { hashToken } from './sessions.js'
+import { checkTry } from './tries.js'
 
 export type SignInProof = { password: string } | { passkey: AuthenticationResponseJSON }
 
@@ -43,27 +43,37 @@ export async function confirmSession(
 
 /**
  * Changes the password of the session's user, who proves it is them with
- * `currentPassword`, and signs them out everywhere else.
+ * `currentPassword`, and signs them out everywhere else. The other browsers that
+ * signed in before are forgotten too, but not this one (`device`, the token of
+ * its `__Host-device` cookie).
  */
 export async function changePassword(
 	session: Session,
 	password: string,
 	currentPassword: string,
 	ip: string,
+	device?: string,
 ): Promise<void> {
 	const current = await checkPassword(session, currentPassword, ip)
 
-	await storePassword(session, password, current)
+	await storePassword(session, password, current, device)
 }
 
-/** Sets the first password of the session's user, and signs them out everywhere else. */
-export async function addPassword(session: Session, password: string): Promise<void> {
-	await storePassword(session, password, null)
+/** Sets the first password of the session's user, and ends other sign-ins as {@link changePassword} does. */
+export async function addPassword(
+	session: Session,
+	password: string,
+	device?: string,
+): Promise<void> {
+	await storePassword(session, password, null, device)
 }
 
-/** Removes the password of the session's user, and signs them out everywhere else. */
-export async function removePassword({ id, user }: Session): Promise<void> {
-	const result = await userRepository.removePassword(user.id, id)
+/** Removes the password of the session's user, and ends other sign-ins as {@link changePassword} does. */
+export async function removePassword({ id, user }: Session, device?: string): Promise<void> {
+	const result = await userRepository.removePassword(user.id, {
+		sessionId: id,
+		deviceId: device && hashToken(device),
+	})
 
 	if (result === 'not_found') {
 		throw new AuthError('password_not_found', 'Your account has no password')
@@ -79,11 +89,13 @@ async function storePassword(
 	{ id, user }: Session,
 	password: string,
 	current: string | null,
+	device: string | undefined,
 ): Promise<void> {
 	const stored = await userRepository.replacePassword(user.id, {
 		current,
 		hashedPassword: await hashNewPassword(password),
 		sessionId: id,
+		deviceId: device && hashToken(device),
 	})
 
 	if (stored) return
@@ -104,39 +116,4 @@ async function checkPassword(session: Session, password: string, ip: string): Pr
 	}
 
 	return checkTry(session, ip, check, wrongPassword())
-}
-
-/**
- * Returns what `check` gives, or throws `refusal` when it gives nothing. The try
- * counts before the check, so tries at the same time can't pass the limit, and
- * one that passes clears the count. The fifth wrong one ends the session, so
- * someone who holds a stolen session can't guess the password with it.
- */
-async function checkTry<T>(
-	{ id, user }: Session,
-	ip: string,
-	check: () => Promise<T | null | false>,
-	refusal: AuthError,
-): Promise<T> {
-	const expired = () => new AuthError('sign_in_expired', 'Too many tries. Sign in again')
-
-	const tries = await sessionRepository.countTry(id, MAX_FAILED_STEPS)
-
-	if (tries === null) throw expired()
-
-	const passed = await check()
-
-	if (passed) {
-		await sessionRepository.clearTries(id)
-
-		return passed
-	}
-
-	reportEvent({ type: 'login_failed', ip, details: { user_id: user.id } })
-
-	if (tries < MAX_FAILED_STEPS) throw refusal
-
-	await sessionRepository.deleteSession(id)
-
-	throw expired()
 }

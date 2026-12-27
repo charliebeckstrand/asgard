@@ -1,6 +1,7 @@
 import { type Db, type Queryable, sql } from 'saga'
 import type { User } from 'skuld'
 import { isEmailFree } from './free-email.js'
+import { forgetDevices } from './known-devices.js'
 import { lockSignInWays } from './sign-in-ways.js'
 
 export interface CredentialsRow {
@@ -17,11 +18,23 @@ const userColumns = sql`id, email, name, is_active, is_verified, roles, created_
 const network = (ip: string) =>
 	sql`network(set_masklen(${ip}::inet, CASE family(${ip}::inet) WHEN 6 THEN 64 ELSE 32 END))`
 
-/** Deletes the user's reset links and every session but `sessionId`. */
-async function endOtherSignIns(tx: Queryable, id: string, sessionId: string): Promise<void> {
+/** The browser that changes a password: its session, and its known-browser id if it has one. */
+interface CurrentBrowser {
+	sessionId: string
+	deviceId?: string
+}
+
+/** Deletes the user's reset links, and every session and known browser but the current one. */
+async function endOtherSignIns(
+	tx: Queryable,
+	id: string,
+	{ sessionId, deviceId }: CurrentBrowser,
+): Promise<void> {
 	await tx.exec(sql`DELETE FROM email_tokens WHERE user_id = ${id} AND purpose = 'reset_password'`)
 
 	await tx.exec(sql`DELETE FROM sessions WHERE user_id = ${id} AND id <> ${sessionId}`)
+
+	await forgetDevices(tx, id, deviceId)
 }
 
 export function createUserRepository(db: Db) {
@@ -88,16 +101,17 @@ export function createUserRepository(db: Db) {
 
 		/**
 		 * Replaces the password whose hash is `current`, null for none, and deletes
-		 * the user's reset links and every session but `sessionId`. Returns false,
-		 * and changes nothing, when the password is no longer that one.
+		 * the user's reset links, and every session and known browser but the
+		 * current one. Returns false, and changes nothing, when the password is no
+		 * longer that one.
 		 */
 		async replacePassword(
 			id: string,
 			{
 				current,
 				hashedPassword,
-				sessionId,
-			}: { current: string | null; hashedPassword: string; sessionId: string },
+				...browser
+			}: { current: string | null; hashedPassword: string } & CurrentBrowser,
 		) {
 			return db.tx(async (tx) => {
 				const replaced = await tx.exec(
@@ -109,7 +123,7 @@ export function createUserRepository(db: Db) {
 
 				if (replaced === 0) return false
 
-				await endOtherSignIns(tx, id, sessionId)
+				await endOtherSignIns(tx, id, browser)
 
 				return true
 			})
@@ -117,9 +131,9 @@ export function createUserRepository(db: Db) {
 
 		/**
 		 * Removes the password of a user who has a passkey, and deletes their reset
-		 * links and every session but `sessionId`.
+		 * links, and every session and known browser but the current one.
 		 */
-		async removePassword(id: string, sessionId: string) {
+		async removePassword(id: string, browser: CurrentBrowser) {
 			return db.tx(async (tx) => {
 				const ways = await lockSignInWays(tx, id)
 
@@ -129,7 +143,7 @@ export function createUserRepository(db: Db) {
 
 				await tx.exec(sql`UPDATE users SET hashed_password = NULL WHERE id = ${id}`)
 
-				await endOtherSignIns(tx, id, sessionId)
+				await endOtherSignIns(tx, id, browser)
 
 				return 'deleted' as const
 			})
@@ -231,8 +245,8 @@ export function createUserRepository(db: Db) {
 		},
 
 		/**
-		 * Remembers a browser of the user until `expiresAt`, and keeps only their
-		 * `limit` newest. Returns false, and changes nothing, when `id` is another
+		 * Remembers a browser of the user until `expiresAt`, and keeps only the
+		 * `limit` that signed in last. Returns false, and changes nothing, when `id` is another
 		 * user's browser.
 		 */
 		async rememberDevice(id: string, userId: string, expiresAt: Date, limit: number) {
@@ -252,7 +266,7 @@ export function createUserRepository(db: Db) {
 						WHERE user_id = ${userId} AND id NOT IN (
 							SELECT id FROM known_devices
 							WHERE user_id = ${userId}
-							ORDER BY created_at DESC, id
+							ORDER BY expires_at DESC, id
 							LIMIT ${limit}
 						)
 					`,

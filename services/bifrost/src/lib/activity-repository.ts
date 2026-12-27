@@ -22,8 +22,8 @@ export function createActivityRepository(db: Db) {
 			)
 		},
 
-		/** The user's latest entries, newest first. */
-		async listActivity(userId: string, limit: number) {
+		/** The user's entries, newest first: the latest `limit`, or all without one. */
+		async listActivity(userId: string, limit: number | null = null) {
 			return db.many<Activity>(
 				sql`
 					SELECT id, action, detail, actor_id, host(ip) AS ip, created_at

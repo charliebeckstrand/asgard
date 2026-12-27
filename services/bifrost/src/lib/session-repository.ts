@@ -53,7 +53,9 @@ export function createSessionRepository(db: Db) {
 		/**
 		 * Inserts the session, deletes `replacing` (the browser's previous session) and
 		 * keeps at most `limit` live sessions for the user, evicting the oldest. A
-		 * one-step session of a user who turned on emailed codes waits for its second step.
+		 * one-step session of a user who turned on emailed codes waits for its second
+		 * step. Sessions that wait have a `limit` of their own, so someone with only
+		 * the password can't push out the ones that passed.
 		 */
 		async createSession(
 			id: string,
@@ -85,10 +87,14 @@ export function createSessionRepository(db: Db) {
 						DELETE FROM sessions
 						WHERE user_id = ${userId} AND id <> ${id}
 						AND id NOT IN (
-							SELECT id FROM sessions
-							WHERE user_id = ${userId} AND id <> ${id} AND expires_at > now()
-							ORDER BY created_at DESC, id
-							LIMIT ${limit - 1}
+							SELECT id FROM (
+								SELECT id, row_number() OVER (
+									PARTITION BY pending ORDER BY id = ${id} DESC, created_at DESC, id
+								) AS place
+								FROM sessions
+								WHERE user_id = ${userId} AND expires_at > now()
+							) newest
+							WHERE place <= ${limit}
 						)
 					`,
 				)
@@ -119,9 +125,9 @@ export function createSessionRepository(db: Db) {
 		},
 
 		/**
-		 * Counts a try at a confirmation before it is checked. Returns how many
-		 * there are now, or null, and counts nothing, when `limit` are already in or
-		 * the session is gone.
+		 * Counts a try at a second step or a confirmation before it is checked.
+		 * Returns how many there are now, or null, and counts nothing, when `limit`
+		 * are already in or the session is gone.
 		 */
 		async countTry(id: string, limit: number) {
 			const row = await db.first<{ failed_steps: number }>(
@@ -137,25 +143,6 @@ export function createSessionRepository(db: Db) {
 
 		async clearTries(id: string) {
 			await db.exec(sql`UPDATE sessions SET failed_steps = 0 WHERE id = ${id}`)
-		},
-
-		/** Counts a wrong second step. The `limit`th ends the session; returns whether it did. */
-		async failSecondStep(id: string, limit: number) {
-			return db.tx(async (tx) => {
-				const row = await tx.first<{ failed_steps: number }>(
-					sql`
-						UPDATE sessions SET failed_steps = failed_steps + 1
-						WHERE id = ${id}
-						RETURNING failed_steps
-					`,
-				)
-
-				if (!row || row.failed_steps < limit) return false
-
-				await tx.exec(sql`DELETE FROM sessions WHERE id = ${id}`)
-
-				return true
-			})
 		},
 
 		async deleteSession(id: string) {
