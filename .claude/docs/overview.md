@@ -29,7 +29,7 @@ Services in `services/`. Each has `manifest.json`, `migrations/`, `src/index.ts`
 
 ## Environment
 
-Each service's `.env` is generated from its `manifest.json` and the secrets cache (`.secrets.json`, git-ignored). Change the manifest, never the `.env`. `pnpm env:init` writes the files, `pnpm env:rotate` makes every secret again, and `pnpm env:rotate MFA_ENCRYPTION_KEY` only the ones named. A new variable goes in both `manifest.json` and `src/lib/env.ts`.
+Each service's `.env` is generated from its `manifest.json` and the secrets cache (`.secrets.json`, git-ignored). Change the manifest, never the `.env`. `pnpm env:init` writes the files, `pnpm env:rotate` makes every secret again, and `pnpm env:rotate MFA_ENCRYPTION_KEY` only the ones named. `pnpm dev` and `pnpm db:migrate` run `env:init` once, for every service together, since the services share secrets. A new variable goes in both `manifest.json` and `src/lib/env.ts`.
 
 ## Deploy
 
@@ -43,8 +43,8 @@ Renovate's minor and patch updates of development tools and Node (`renovate.json
 
 - The SessionStart hook installs the Node in `.nvmrc` and the pinned pnpm. It runs only when the session's project directory is the repo; otherwise the container's older Node stays, and pnpm warns about the engine.
 - When turbo fails with "Exec format error" spawning tasks, run each task with `pnpm -r run <task>` (build first), or the per-package loop above.
-- There is no Docker, so `*.integration.test.ts` skip. A skip is not a pass: CI runs them.
-- For a real Postgres without Docker, `npm i @embedded-postgres/linux-x64` in a scratch directory gives PG 18 binaries. Run `initdb` and `pg_ctl` as `nobody` (root is refused).
+- Docker is installed but not running, so `*.integration.test.ts` skip. A skip is not a pass: start it with `(nohup dockerd >/tmp/dockerd.log 2>&1 &)` and run them, or leave them to CI.
+- When `dockerd` won't start, get a real Postgres without it: `npm i @embedded-postgres/linux-x64` in a scratch directory gives PG 18 binaries. Run `initdb` and `pg_ctl` as `nobody` (root is refused).
 - auth.ivoryimage.dev and docs.digitalocean.com are blocked. For App Platform spec values, read `apps.gen.go` in the digitalocean/godo repo.
 - pnpm refuses packages published less than a day ago. When a fresh release fails to install, pin the one before it.
 
