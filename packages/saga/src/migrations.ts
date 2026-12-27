@@ -40,6 +40,12 @@ const FILE_NAME = /^(\d{4})_[a-z0-9_]+\.sql$/
 /** Bytes of "saga" as an int32; every migration run in a database holds this lock. */
 const LOCK_KEY = 0x53616761
 
+/**
+ * How long a migration waits for a lock on a table. Every later query on the
+ * table queues behind a waiting `ALTER TABLE`, so a long wait stops the service.
+ */
+const LOCK_TIMEOUT = '5s'
+
 function checksum(sql: string): string {
 	return createHash('sha256').update(sql).digest('hex')
 }
@@ -117,7 +123,9 @@ async function readApplied(client: Client): Promise<AppliedMigration[]> {
 /**
  * Applies the pending migrations in `dir`, each in its own transaction, and
  * returns their names. One run at a time per database: a second waits for the
- * first. Refuses to start while an applied migration's file has changed.
+ * first. Refuses to start while an applied migration's file has changed. A
+ * migration that can't lock a table in five seconds fails, unless its file sets
+ * its own `SET LOCAL lock_timeout`.
  */
 export async function migrate(connection: ConnectionOptions, dir: string): Promise<string[]> {
 	const files = await readMigrations(dir)
@@ -126,6 +134,9 @@ export async function migrate(connection: ConnectionOptions, dir: string): Promi
 
 	try {
 		await client.query('SELECT pg_advisory_lock($1)', [LOCK_KEY])
+
+		// Set after the advisory lock, which waits for as long as another run takes.
+		await client.query(`SET lock_timeout = '${LOCK_TIMEOUT}'`)
 
 		await client.query('CREATE SCHEMA IF NOT EXISTS saga')
 

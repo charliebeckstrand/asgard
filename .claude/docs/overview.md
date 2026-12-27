@@ -35,7 +35,7 @@ Each service's `.env` is generated from its `manifest.json` and the secrets cach
 
 A push to `main` runs CI, then applies `.do/app.yaml` to the `asgard` app on DigitalOcean App Platform. The spec's comments explain each part. In short: bifrost, vidar and mimir run from the one Dockerfile (`SERVICE` build arg); a `PRE_DEPLOY` job per service runs `saga migrate` as the admin user; each service connects as its own user, which can read and write rows but not change the schema; logs go to Better Stack.
 
-Migrations run before the new code goes live, while the old code still serves, and a rollback doesn't undo them. So every migration must work with the code already running: drop or rename a column one deploy after the code stops using it. In the `places` database, Mimir's migration 0003 gives `places` the rows of each table that the admin user creates, because Midgard made that database and its first table, and so no default grant was in place.
+Migrations run before the new code goes live, while the old code still serves, and a rollback doesn't undo them. So every migration must work with the code already running: drop or rename a column one deploy after the code stops using it. A migration that can't lock a table within five seconds fails, which stops the deploy: deploy again, or give that file its own `SET LOCAL lock_timeout`. In the `places` database, Mimir's migration 0003 gives `places` the rows of each table that the admin user creates, because Midgard made that database and its first table, and so no default grant was in place.
 
 Renovate's minor and patch updates of development tools and Node (`renovate.json`) merge themselves once CI passes, so they deploy like any other push. Those of runtime dependencies wait for a review.
 
