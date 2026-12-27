@@ -179,6 +179,22 @@ describe('createMigration', () => {
 		expect(await readdir(tmp.path)).toEqual(['0001_init.sql'])
 	})
 
+	it('leaves out the numbers of the folders beside the files', async () => {
+		await tmp.writeFile('0002_second.sql', 'SELECT 2')
+
+		await tmp.writeFile('vinyl/0007_seventh.sql', 'SELECT 7')
+
+		expect(await createMigration(tmp.path, 'next')).toBe('0003_next.sql')
+	})
+
+	it('makes the folder of the first migration', async () => {
+		const dir = join(tmp.path, 'vinyl')
+
+		await createMigration(dir, 'create schema')
+
+		expect(await readdir(dir)).toEqual(['0001_create_schema.sql'])
+	})
+
 	it('slugifies the description', async () => {
 		const name = await createMigration(tmp.path, '  Add user names! ')
 

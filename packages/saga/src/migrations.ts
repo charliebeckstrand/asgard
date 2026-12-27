@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Client } from 'pg'
 import { type ConnectionOptions, connectionConfig } from './connection.ts'
@@ -222,7 +222,10 @@ export async function migrationStatus(
 	}
 }
 
-/** Writes an empty migration numbered after the last one and returns its file name. */
+/**
+ * Writes an empty migration to `dir`, numbered after the last one there, and
+ * returns its file name. Makes the folder for the first one.
+ */
 export async function createMigration(dir: string, description: string): Promise<string> {
 	const slug = description
 		.trim()
@@ -234,9 +237,12 @@ export async function createMigration(dir: string, description: string): Promise
 		throw new MigrationError('A migration needs a name, like "add_user_names"')
 	}
 
+	await mkdir(dir, { recursive: true })
+
 	const files = await readMigrations(dir)
 
-	const last = files.at(-1)?.name.slice(0, 4) ?? '0000'
+	// The folders in `dir` have numbers of their own.
+	const last = files.findLast(({ name }) => !name.includes('/'))?.name.slice(0, 4) ?? '0000'
 
 	const name = `${String(Number(last) + 1).padStart(4, '0')}_${slug}.sql`
 
