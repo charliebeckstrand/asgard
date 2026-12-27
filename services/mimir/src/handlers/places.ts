@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import type { Queryable } from 'saga'
 import { DataError } from '../lib/errors.js'
 import type { Place, PlaceDraft, StoredPlace, StoredVisit } from '../lib/schemas.js'
 import { readDocument } from './documents.js'
@@ -53,24 +52,21 @@ function draftPhotos(draft: PlaceDraft): string[] {
 }
 
 /**
- * Every stored place, newest visit first, leaving out any record that no longer
- * reads as one.
+ * Every place, newest visit first, with a URL for each photo. It leaves out any
+ * record that no longer reads as a place.
  *
  * The writes below don't start from this list. They change the matched record
  * and keep the others as they are, so a record a stricter schema can't read
  * stays in the document instead of disappearing on the next write.
  */
-export async function storedPlaces(userId: string, q?: Queryable): Promise<StoredPlace[]> {
-	const places = records(await readDocument(userId, 'places', q)).flatMap(
+export async function listPlaces(userId: string): Promise<Place[]> {
+	const places = records(await readDocument(userId, 'places')).flatMap(
 		(record) => readPlace(record) ?? [],
 	)
 
-	return places.sort((a, b) => lastVisit(b).localeCompare(lastVisit(a)))
-}
+	places.sort((a, b) => lastVisit(b).localeCompare(lastVisit(a)))
 
-/** Every place, newest visit first, with a URL for each photo. */
-export async function listPlaces(userId: string): Promise<Place[]> {
-	return Promise.all((await storedPlaces(userId)).map(presentPlace))
+	return Promise.all(places.map(presentPlace))
 }
 
 /** Adds one place. Refused where the user already keeps {@link MAX_PLACES}. */

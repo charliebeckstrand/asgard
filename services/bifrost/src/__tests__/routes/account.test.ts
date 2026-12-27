@@ -65,7 +65,7 @@ const headers = {
 
 const noFactors = { email: false, passkeys: 0, totp: false, recovery_codes: 0 }
 
-const appData = { places: [], visits: { states: ['Ohio'], countries: [] } }
+const appData = { places: [], trips: [] }
 
 const fetchMock = vi.fn()
 

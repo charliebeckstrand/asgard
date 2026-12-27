@@ -31,7 +31,7 @@ describe.skipIf(!dockerAvailable)('documents', () => {
 	})
 
 	it('reads a document that does not exist as undefined', async () => {
-		expect(await readDocument(USER, 'visits')).toBeUndefined()
+		expect(await readDocument(USER, 'trips')).toBeUndefined()
 	})
 
 	it('writes a document and reads it back', async () => {
@@ -41,9 +41,9 @@ describe.skipIf(!dockerAvailable)('documents', () => {
 	})
 
 	it('writes nothing when the change gives no value', async () => {
-		await changeDocument(USER, 'visits', () => ({ result: null }))
+		await changeDocument(USER, 'trips', () => ({ result: null }))
 
-		expect(await readDocument(USER, 'visits')).toBeUndefined()
+		expect(await readDocument(USER, 'trips')).toBeUndefined()
 	})
 
 	it('runs changes to one document one at a time', async () => {
@@ -110,7 +110,7 @@ describe.skipIf(!dockerAvailable)('documents', () => {
 	it("deletes every document of the user and no one else's", async () => {
 		const other = '00000000-0000-4000-8000-000000000003'
 
-		await changeDocument(USER, 'visits', () => ({ result: null, value: [] }))
+		await changeDocument(USER, 'trips', () => ({ result: null, value: [] }))
 
 		await changeDocument(other, 'places', () => ({ result: null, value: [] }))
 
@@ -118,7 +118,7 @@ describe.skipIf(!dockerAvailable)('documents', () => {
 
 		expect(await readDocument(USER, 'places')).toBeUndefined()
 
-		expect(await readDocument(USER, 'visits')).toBeUndefined()
+		expect(await readDocument(USER, 'trips')).toBeUndefined()
 
 		expect(await readDocument(other, 'places')).toEqual([])
 	})

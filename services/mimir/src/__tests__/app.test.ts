@@ -10,8 +10,6 @@ const {
 	mockAddPlace,
 	mockUpdatePlace,
 	mockRemovePlace,
-	mockListVisits,
-	mockSetVisit,
 	mockDeleteDocuments,
 	mockListPicks,
 	mockListAllPicks,
@@ -33,8 +31,6 @@ const {
 	mockAddPlace: vi.fn(),
 	mockUpdatePlace: vi.fn(),
 	mockRemovePlace: vi.fn(),
-	mockListVisits: vi.fn(),
-	mockSetVisit: vi.fn(),
 	mockDeleteDocuments: vi.fn(),
 	mockListPicks: vi.fn(),
 	mockListAllPicks: vi.fn(),
@@ -62,12 +58,6 @@ vi.mock('../handlers/places.js', () => ({
 	addPlace: (...args: unknown[]) => mockAddPlace(...args),
 	updatePlace: (...args: unknown[]) => mockUpdatePlace(...args),
 	removePlace: (...args: unknown[]) => mockRemovePlace(...args),
-}))
-
-vi.mock('../handlers/visits.js', () => ({
-	MAX_REGIONS: 1000,
-	listVisits: (...args: unknown[]) => mockListVisits(...args),
-	setVisit: (...args: unknown[]) => mockSetVisit(...args),
 }))
 
 vi.mock('../handlers/predictions.js', () => ({
@@ -225,8 +215,6 @@ describe('account', () => {
 	it("returns all of the user's data", async () => {
 		mockListPlaces.mockResolvedValue([place])
 
-		mockListVisits.mockResolvedValue({ states: ['Ohio'], countries: [] })
-
 		mockListAllPicks.mockResolvedValue({ 2026: { 1: { g1: { team: 't1', line: null } } } })
 
 		mockListTrips.mockResolvedValue([])
@@ -239,7 +227,6 @@ describe('account', () => {
 
 		expect(await res.json()).toEqual({
 			places: [place],
-			visits: { states: ['Ohio'], countries: [] },
 			trips: [],
 			predictions: { 2026: { 1: { g1: { team: 't1', line: null } } } },
 			numbers,
@@ -275,7 +262,6 @@ describe('writes', () => {
 		['POST', '/api/places'],
 		['PUT', '/api/places/place-1'],
 		['DELETE', '/api/places/place-1'],
-		['PUT', '/api/visits/states/Ohio'],
 		['POST', '/api/trips'],
 		['PUT', '/api/trips/trip-1'],
 		['PUT', '/api/trips/trip-1/order'],
@@ -407,44 +393,6 @@ describe('writes', () => {
 		expect(res.status).toBe(204)
 
 		expect(mockRemovePlace).toHaveBeenCalledWith(USER_ID, 'place-1')
-	})
-
-	it("lists the user's visited regions", async () => {
-		mockListVisits.mockResolvedValue({ states: ['Ohio'], countries: ['Canada'] })
-
-		const res = await app.request('/api/visits', { headers: headers() })
-
-		expect(res.status).toBe(200)
-
-		expect(await res.json()).toEqual({ states: ['Ohio'], countries: ['Canada'] })
-
-		expect(mockListVisits).toHaveBeenCalledWith(USER_ID)
-	})
-
-	it('marks a region visited', async () => {
-		mockSetVisit.mockResolvedValue({ states: ['New York'], countries: [] })
-
-		const res = await app.request('/api/visits/states/New%20York', {
-			method: 'PUT',
-			headers: headers(),
-			body: JSON.stringify({ visited: true }),
-		})
-
-		expect(res.status).toBe(200)
-
-		expect(mockSetVisit).toHaveBeenCalledWith(USER_ID, 'states', 'New York', true)
-	})
-
-	it('refuses an unknown scope', async () => {
-		const res = await app.request('/api/visits/cities/Paris', {
-			method: 'PUT',
-			headers: headers(),
-			body: JSON.stringify({ visited: true }),
-		})
-
-		expect(res.status).toBe(400)
-
-		expect(mockSetVisit).not.toHaveBeenCalled()
 	})
 })
 

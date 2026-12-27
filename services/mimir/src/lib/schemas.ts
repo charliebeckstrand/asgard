@@ -19,9 +19,6 @@ const MAX_PHOTOS = 12
 /** Visits to one place, so a place can't fill the document. */
 export const MAX_PLACE_VISITS = 200
 
-/** Longer than any country or state name, so a region can't carry a payload. */
-const MAX_REGION = 100
-
 /**
  * Whether Postgres can keep a string in a JSON document. It refuses a NUL, and
  * half of a surrogate pair, such as an emoji cut in two.
@@ -412,35 +409,6 @@ export const PhotoUploadSchema = z
 	})
 	.openapi('PhotoUpload')
 
-export const VisitScopeSchema = z
-	.enum(['states', 'countries'], { error: '`scope` must be `states` or `countries`.' })
-	.openapi({
-		description:
-			'The atlas a region is named by. Kept apart because names collide: Georgia is a state and a country.',
-	})
-
-export type VisitScope = z.infer<typeof VisitScopeSchema>
-
-export const VisitsSchema = z
-	.object({
-		states: z.array(z.string()),
-		countries: z.array(z.string()),
-	})
-	.openapi('Visits')
-
-export type Visits = z.infer<typeof VisitsSchema>
-
-export const RegionSchema = z
-	.string()
-	.trim()
-	.min(1, '`region` is required.')
-	.max(MAX_REGION, `\`region\` must be at most ${MAX_REGION} characters.`)
-	.refine(isStorable, `\`region\` ${NOT_STORABLE}`)
-
-export const SetVisitSchema = z
-	.object({ visited: z.boolean('`visited` must be a boolean.') })
-	.openapi('SetVisit')
-
 /** An id of the scoreboard feed, such as a game or a team. Short, so a pick can't carry a payload. */
 const FeedIdSchema = z
 	.string()
@@ -587,7 +555,6 @@ export type NumbersStats = z.infer<typeof NumbersStatsSchema>
 export const AccountDataSchema = z
 	.object({
 		places: PlaceListSchema,
-		visits: VisitsSchema,
 		trips: TripListSchema,
 		predictions: z.record(z.string(), SeasonPicksSchema).openapi({
 			description: 'The NFL picks, by season',
