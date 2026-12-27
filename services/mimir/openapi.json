@@ -864,6 +864,14 @@
 						"description": "The artists as a list sorts them",
 						"example": "Beatles, The"
 					},
+					"artists": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/VinylArtist"
+						},
+						"maxItems": 100,
+						"description": "The artists that `artist` names, in its order, so an app can list the records of one. A record typed by hand has none."
+					},
 					"year": {
 						"type": "integer",
 						"minimum": 1800,
@@ -909,6 +917,18 @@
 						"type": "integer",
 						"minimum": 1,
 						"maximum": 200
+					},
+					"color": {
+						"type": "string",
+						"maxLength": 2000,
+						"description": "The color of the vinyl, in words",
+						"example": "Transparent red, black marble"
+					},
+					"pressing": {
+						"type": "string",
+						"maxLength": 2000,
+						"description": "What else tells this pressing from the others of the album, in words",
+						"example": "Record Store Day 2019, gatefold"
 					},
 					"genres": {
 						"type": "array",
@@ -994,6 +1014,26 @@
 					"photos"
 				],
 				"description": "A record without its tracks"
+			},
+			"VinylArtist": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"description": "The artist in MusicBrainz"
+					},
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 2000,
+						"description": "The name as `artist` writes it"
+					}
+				},
+				"required": [
+					"id",
+					"name"
+				]
 			},
 			"VinylGrade": {
 				"type": "string",
@@ -1226,6 +1266,14 @@
 						"description": "The artists as a list sorts them",
 						"example": "Beatles, The"
 					},
+					"artists": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/VinylArtist"
+						},
+						"maxItems": 100,
+						"description": "The artists that `artist` names, in its order, so an app can list the records of one. A record typed by hand has none."
+					},
 					"year": {
 						"type": "integer",
 						"minimum": 1800,
@@ -1271,6 +1319,18 @@
 						"type": "integer",
 						"minimum": 1,
 						"maximum": 200
+					},
+					"color": {
+						"type": "string",
+						"maxLength": 2000,
+						"description": "The color of the vinyl, in words",
+						"example": "Transparent red, black marble"
+					},
+					"pressing": {
+						"type": "string",
+						"maxLength": 2000,
+						"description": "What else tells this pressing from the others of the album, in words",
+						"example": "Record Store Day 2019, gatefold"
 					},
 					"genres": {
 						"type": "array",

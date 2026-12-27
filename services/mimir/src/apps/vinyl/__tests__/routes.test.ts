@@ -70,6 +70,7 @@ describe('vinyl', () => {
 		const full = {
 			...recordDraft,
 			artistSort: 'Fleetwood Mac',
+			artists: [{ id: 'bd13909f-1c29-4c27-a874-d4aaf27c5b1a', name: 'Fleetwood Mac' }],
 			year: 1977,
 			releasedOn: '1977-02',
 			country: 'US',
@@ -78,6 +79,8 @@ describe('vinyl', () => {
 			barcode: '075992731317',
 			format: '12-inch',
 			discs: 1,
+			color: 'Transparent red',
+			pressing: 'Record Store Day 2019',
 			genres: ['rock'],
 			tracks: [{ position: 'A1', title: 'Second Hand News', seconds: 163 }],
 			releaseId: '0a8e8d55-4b83-4f8a-9732-fbb5ded9f344',
@@ -103,6 +106,11 @@ describe('vinyl', () => {
 
 	it.each([
 		['no artist', { artist: ' ' }, '`artist` is required.'],
+		[
+			'an artist id that is no id',
+			{ artists: [{ id: 'x', name: 'Can' }] },
+			'`artists.id` must be an id.',
+		],
 		['a year as text', { year: '1977' }, '`year` must be a whole number'],
 		['a date with a time', { releasedOn: '1977-02-04T00:00' }, '`releasedOn` must be a year'],
 		['a grade off the scale', { mediaCondition: 'A' }, 'A condition must be'],
