@@ -1,15 +1,18 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createTempDir } from 'vali/fixtures'
 import { discoverManifests, findWorkspaceRoot, getManifestPort } from '../../env/manifest.js'
 
+let tmp: Awaited<ReturnType<typeof createTempDir>>
+
+beforeEach(async () => {
+	tmp = await createTempDir('grid-manifest-')
+})
+
 describe('findWorkspaceRoot', () => {
 	it('walks up to a directory containing pnpm-workspace.yaml', async () => {
-		const tmp = await createTempDir('grid-workspace-')
+		await tmp.writeFile('pnpm-workspace.yaml', '')
 
-		onTestFinished(() => tmp.cleanup())
-
-		await writeFile(join(tmp.path, 'pnpm-workspace.yaml'), '')
 		await mkdir(join(tmp.path, 'a/b/c'), { recursive: true })
 
 		expect(findWorkspaceRoot(join(tmp.path, 'a/b/c'))).toBe(tmp.path)
@@ -22,21 +25,12 @@ describe('findWorkspaceRoot', () => {
 
 describe('discoverManifests', () => {
 	it('finds the manifest of each service', async () => {
-		const tmp = await createTempDir('grid-discover-')
-
-		onTestFinished(() => tmp.cleanup())
-
-		await mkdir(join(tmp.path, 'services/alpha'), { recursive: true })
-		await mkdir(join(tmp.path, 'services/beta'), { recursive: true })
-
-		await writeFile(
-			join(tmp.path, 'services/alpha/manifest.json'),
+		await tmp.writeFile(
+			'services/alpha/manifest.json',
 			JSON.stringify({ name: 'alpha', port: 4000 }),
 		)
-		await writeFile(
-			join(tmp.path, 'services/beta/manifest.json'),
-			JSON.stringify({ name: 'beta', port: 4001 }),
-		)
+
+		await tmp.writeFile('services/beta/manifest.json', JSON.stringify({ name: 'beta', port: 4001 }))
 
 		const found = discoverManifests(tmp.path)
 
@@ -48,32 +42,15 @@ describe('discoverManifests', () => {
 	})
 
 	it('names the problem in an invalid manifest', async () => {
-		const tmp = await createTempDir('grid-discover-')
-
-		onTestFinished(() => tmp.cleanup())
-
-		await mkdir(join(tmp.path, 'services/alpha'), { recursive: true })
-
-		await writeFile(
-			join(tmp.path, 'services/alpha/manifest.json'),
-			JSON.stringify({ name: 'alpha' }),
-		)
+		await tmp.writeFile('services/alpha/manifest.json', JSON.stringify({ name: 'alpha' }))
 
 		expect(() => discoverManifests(tmp.path)).toThrow(/Invalid manifest at [\s\S]*at port/)
 	})
 
 	it('skips entries without a manifest.json', async () => {
-		const tmp = await createTempDir('grid-discover-')
-
-		onTestFinished(() => tmp.cleanup())
-
-		await mkdir(join(tmp.path, 'services/with'), { recursive: true })
 		await mkdir(join(tmp.path, 'services/without'), { recursive: true })
 
-		await writeFile(
-			join(tmp.path, 'services/with/manifest.json'),
-			JSON.stringify({ name: 'with', port: 4000 }),
-		)
+		await tmp.writeFile('services/with/manifest.json', JSON.stringify({ name: 'with', port: 4000 }))
 
 		const found = discoverManifests(tmp.path)
 
@@ -81,10 +58,6 @@ describe('discoverManifests', () => {
 	})
 
 	it('returns an empty map when there is no services/ folder', async () => {
-		const tmp = await createTempDir('grid-discover-')
-
-		onTestFinished(() => tmp.cleanup())
-
 		const found = discoverManifests(tmp.path)
 
 		expect(found.size).toBe(0)

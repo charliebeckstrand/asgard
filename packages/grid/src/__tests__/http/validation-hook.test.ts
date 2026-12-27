@@ -29,67 +29,38 @@ const route = createRoute({
 
 app.openapi(route, (c) => c.json({ ok: true }, 200))
 
-type ErrorResponse = {
-	error: string
-	message: string
-	statusCode: number
+function post(body: object) {
+	return app.request('/test', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(body),
+	})
 }
 
 describe('validationHook', () => {
-	it('returns human-readable error for a single validation failure', async () => {
-		const res = await app.request('/test', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ email: 'user@example.com', password: 'short' }),
-		})
+	it('answers 400 with the message of the failure and a code to act on', async () => {
+		const res = await post({ email: 'user@example.com', password: 'short' })
 
 		expect(res.status).toBe(400)
 
-		const body = (await res.json()) as ErrorResponse
-
-		expect(body.error).toBe('Validation Error')
-
-		expect(body.message).toContain('Password must be at least 8 characters')
-
-		expect(body.statusCode).toBe(400)
+		expect(await res.json()).toEqual({
+			error: 'Validation Error',
+			message: 'Password must be at least 8 characters',
+			statusCode: 400,
+			code: 'invalid_request',
+		})
 	})
 
-	it('returns combined messages for multiple validation failures', async () => {
-		const res = await app.request('/test', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ email: 'not-an-email', password: 'short' }),
+	it('joins the messages of several failures', async () => {
+		const res = await post({ email: 'not-an-email', password: 'short' })
+
+		expect(await res.json()).toMatchObject({
+			message: 'Invalid email address; Password must be at least 8 characters',
 		})
-
-		expect(res.status).toBe(400)
-
-		const body = (await res.json()) as ErrorResponse
-
-		expect(body.error).toBe('Validation Error')
-
-		expect(body.message).toContain('Invalid email address')
-
-		expect(body.message).toContain('Password must be at least 8 characters')
-
-		expect(body.statusCode).toBe(400)
-	})
-
-	it('names the request invalid, for a client to act on', async () => {
-		const res = await app.request('/test', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ email: 'user@example.com', password: 'short' }),
-		})
-
-		expect(await res.json()).toMatchObject({ code: 'invalid_request' })
 	})
 
 	it('puts the field in front of a message that does not name it', async () => {
-		const res = await app.request('/test', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ email: 'not-an-email' }),
-		})
+		const res = await post({ email: 'not-an-email' })
 
 		expect(await res.json()).toMatchObject({
 			message:
@@ -98,16 +69,10 @@ describe('validationHook', () => {
 	})
 
 	it('passes through valid requests', async () => {
-		const res = await app.request('/test', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ email: 'user@example.com', password: 'validpassword123' }),
-		})
+		const res = await post({ email: 'user@example.com', password: 'validpassword123' })
 
 		expect(res.status).toBe(200)
 
-		const body = (await res.json()) as { ok: boolean }
-
-		expect(body.ok).toBe(true)
+		expect(await res.json()).toEqual({ ok: true })
 	})
 })

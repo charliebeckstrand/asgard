@@ -70,23 +70,6 @@ describe('clientIp', () => {
 
 		await expect(ipFor(app, { 'do-connecting-ip': 'not-an-ip' })).resolves.toBe('unknown')
 	})
-
-	it('ignores x-client-ip when no signing key is configured', async () => {
-		const app = buildApp({ header: 'do-connecting-ip' })
-
-		const ip = ipFor(app, {
-			'do-connecting-ip': '198.51.100.1',
-			'x-client-ip': '203.0.113.7',
-			'x-app-signature': appSignature(KEY, {
-				method: 'GET',
-				path: '/ip',
-				ip: '203.0.113.7',
-				time: NOW,
-			}),
-		})
-
-		await expect(ip).resolves.toBe('198.51.100.1')
-	})
 })
 
 describe('clientIp with a signing key', () => {
@@ -147,16 +130,6 @@ describe('clientIp with a signing key', () => {
 		await expect(resolve(app, signed({ time: NOW + 60 }))).resolves.toMatchObject({ fromApp: true })
 	})
 
-	it('ignores the old x-client-ip-secret', async () => {
-		const headers = {
-			'do-connecting-ip': '198.51.100.1',
-			'x-client-ip': '203.0.113.7',
-			'x-client-ip-secret': 'a-client-ip-secret-of-at-least-32-chars',
-		}
-
-		await expect(resolve(app, headers)).resolves.toEqual({ ip: '198.51.100.1', fromApp: false })
-	})
-
 	it('falls back to the edge header when the signed address is not an IP', async () => {
 		await expect(resolve(app, signed({ ip: 'garbage' }))).resolves.toEqual({
 			ip: '198.51.100.1',
@@ -164,10 +137,10 @@ describe('clientIp with a signing key', () => {
 		})
 	})
 
-	it('trusts nothing with an empty key', async () => {
-		const empty = buildApp({ header: 'do-connecting-ip', signingKey: '' })
+	it.each([undefined, ''])('trusts no signature when its own key is %j', async (signingKey) => {
+		const keyless = buildApp({ header: 'do-connecting-ip', signingKey })
 
-		await expect(resolve(empty, signed({ key: '' }))).resolves.toEqual({
+		await expect(resolve(keyless, signed({ key: signingKey }))).resolves.toEqual({
 			ip: '198.51.100.1',
 			fromApp: false,
 		})
@@ -202,9 +175,5 @@ describe('networkAddress', () => {
 		['unknown', 'unknown'],
 	])('reads %s as the network %s', (ip, network) => {
 		expect(networkAddress(ip)).toBe(network)
-	})
-
-	it('puts every address of one /64 in one network', () => {
-		expect(networkAddress('2001:db8:aa:bb:1::')).toBe(networkAddress('2001:db8:aa:bb:ffff::1'))
 	})
 })

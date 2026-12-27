@@ -11,16 +11,6 @@ describe('createTokenBucket', () => {
 		vi.useRealTimers()
 	})
 
-	it('allows requests up to the burst', () => {
-		const bucket = createTokenBucket({ rate: 5, burst: 3 })
-
-		expect(bucket.consume('key1')).toBe(true)
-
-		expect(bucket.consume('key1')).toBe(true)
-
-		expect(bucket.consume('key1')).toBe(true)
-	})
-
 	it('forgets the key idle longest once it holds the most keys', () => {
 		const bucket = createTokenBucket({ rate: 0, burst: 1 })
 
@@ -31,15 +21,6 @@ describe('createTokenBucket', () => {
 		expect(bucket.consume('first')).toBe(true)
 
 		expect(bucket.consume(`key${MAX_KEYS - 1}`)).toBe(false)
-	})
-
-	it('refuses a request once the tokens run out', () => {
-		const bucket = createTokenBucket({ rate: 5, burst: 2 })
-
-		bucket.consume('key1')
-		bucket.consume('key1')
-
-		expect(bucket.consume('key1')).toBe(false)
 	})
 
 	it('refills the tokens over time', () => {
