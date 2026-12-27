@@ -21,6 +21,8 @@ export interface StoredOAuthState {
 	return_to: string
 	/** The user who connects the account, or null for a sign-in. */
 	user_id: string | null
+	/** The session that connects the account, or null for a sign-in. The state goes when it ends. */
+	session_id: string | null
 }
 
 export interface LinkedIdentity {
@@ -34,10 +36,11 @@ export function createOAuthRepository(db: Db) {
 		async createState(id: string, state: StoredOAuthState, expiresAt: Date) {
 			await db.exec(
 				sql`
-					INSERT INTO oauth_states (id, provider, verifier, origin, return_to, user_id, expires_at)
+					INSERT INTO oauth_states
+						(id, provider, verifier, origin, return_to, user_id, session_id, expires_at)
 					VALUES (
 						${id}, ${state.provider}, ${state.verifier}, ${state.origin},
-						${state.return_to}, ${state.user_id}, ${expiresAt}
+						${state.return_to}, ${state.user_id}, ${state.session_id}, ${expiresAt}
 					)
 				`,
 			)
@@ -49,7 +52,7 @@ export function createOAuthRepository(db: Db) {
 				sql`
 					DELETE FROM oauth_states
 					WHERE id = ${id} AND expires_at > now()
-					RETURNING provider, verifier, origin, return_to, user_id
+					RETURNING provider, verifier, origin, return_to, user_id, session_id
 				`,
 			)
 		},
@@ -100,11 +103,28 @@ export function createOAuthRepository(db: Db) {
 		},
 
 		/**
-		 * Gives the identity to the user. `in_use` means another user has it, and
+		 * Gives the identity to the user of the session. `session_ended` means the
+		 * session is gone, `in_use` means another user has the identity, and
 		 * `provider_linked` means the user has another account of that provider.
 		 */
-		async linkIdentity(userId: string, { provider, subject, email }: OAuthIdentity) {
+		async linkIdentity(
+			{ userId, sessionId }: { userId: string; sessionId: string | null },
+			{ provider, subject, email }: OAuthIdentity,
+		) {
 			return db.tx(async (tx) => {
+				// A password reset locks the user before it ends the sessions and removes the
+				// identities, so it either ends this connect or removes what it adds.
+				await tx.exec(sql`SELECT 1 FROM users WHERE id = ${userId} FOR UPDATE`)
+
+				const session = await tx.first(
+					sql`
+						SELECT 1 FROM sessions
+						WHERE id = ${sessionId} AND user_id = ${userId} AND expires_at > now()
+					`,
+				)
+
+				if (!session) return 'session_ended' as const
+
 				const owner = await tx.first<{ user_id: string }>(
 					sql`
 						SELECT user_id FROM identities

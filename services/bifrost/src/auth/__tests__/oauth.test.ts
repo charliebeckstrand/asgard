@@ -9,7 +9,7 @@ vi.mock('vidar/client')
 import { createHash } from 'node:crypto'
 import { reportEvent } from 'vidar/client'
 import type { Mock } from 'vitest'
-import { makeUser, USER_ID } from '../../__tests__/fixtures.js'
+import { makeSession, makeUser, USER_ID } from '../../__tests__/fixtures.js'
 import type { StoredOAuthState } from '../../lib/oauth-repository.js'
 import * as repositories from '../../lib/repositories.js'
 import { emailDigest } from '../credentials.js'
@@ -35,6 +35,7 @@ const signInState: StoredOAuthState = {
 	origin: ORIGIN,
 	return_to: '/users',
 	user_id: null,
+	session_id: null,
 }
 
 const oauthRepository = vi.mocked(repositories.oauthRepository)
@@ -169,12 +170,13 @@ describe('startOAuth', () => {
 		})
 	})
 
-	it('binds the state to the user who connects an account', async () => {
-		await startOAuth('github', { origin: ORIGIN, returnTo: '/account', linkUserId: USER_ID })
+	it('binds the state to the user and the session that connect an account', async () => {
+		await startOAuth('github', { origin: ORIGIN, returnTo: '/account', linkTo: makeSession() })
 
 		expect(oauthRepository.createState.mock.calls[0]?.[1]).toMatchObject({
 			provider: 'github',
 			user_id: USER_ID,
+			session_id: 'session-hash',
 		})
 	})
 
@@ -357,6 +359,15 @@ describe('completeOAuth', () => {
 		})
 	})
 
+	it('fails as a sign-in when the user cancels at the provider', async () => {
+		await expect(completeOAuth('google', 'state', undefined, IP)).rejects.toMatchObject({
+			code: 'oauth_failed',
+			linking: false,
+		})
+
+		expect(oauthRepository.useState).toHaveBeenCalledWith(hashToken('state'))
+	})
+
 	it('gives up on a provider that does not answer', async () => {
 		googleAnswers({ sub: 'g-1', email: 'alice@example.com', email_verified: true })
 
@@ -373,6 +384,7 @@ describe('completeOAuth', () => {
 				...signInState,
 				return_to: '/account',
 				user_id: USER_ID,
+				session_id: 'session-hash',
 			})
 
 			googleAnswers({ sub: 'g-1', email: 'alice@example.com', email_verified: true })
@@ -383,11 +395,10 @@ describe('completeOAuth', () => {
 
 			expect(outcome).toEqual({ kind: 'linked', userId: USER_ID, returnTo: '/account' })
 
-			expect(oauthRepository.linkIdentity).toHaveBeenCalledWith(USER_ID, {
-				provider: 'google',
-				subject: 'g-1',
-				email: 'alice@example.com',
-			})
+			expect(oauthRepository.linkIdentity).toHaveBeenCalledWith(
+				{ userId: USER_ID, sessionId: 'session-hash' },
+				{ provider: 'google', subject: 'g-1', email: 'alice@example.com' },
+			)
 
 			expect(oauthRepository.createUserWithIdentity).not.toHaveBeenCalled()
 		})
@@ -402,6 +413,24 @@ describe('completeOAuth', () => {
 				code,
 				linking: true,
 			})
+		})
+
+		it('fails as a sign-in when the session ended', async () => {
+			oauthRepository.linkIdentity.mockResolvedValue('session_ended')
+
+			await expect(completeOAuth('google', 'state', 'code', IP)).rejects.toMatchObject({
+				code: 'oauth_failed',
+				linking: false,
+			})
+		})
+
+		it('marks a cancel at the provider as part of the connect', async () => {
+			await expect(completeOAuth('google', 'state', undefined, IP)).rejects.toMatchObject({
+				code: 'oauth_failed',
+				linking: true,
+			})
+
+			expect(fetchMock).not.toHaveBeenCalled()
 		})
 
 		it('marks a provider failure as part of the connect', async () => {

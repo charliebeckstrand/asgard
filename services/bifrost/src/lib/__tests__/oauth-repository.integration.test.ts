@@ -1,9 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { dockerAvailable } from 'vali/containers'
+import type { EmailTokenRepository } from '../email-token-repository.js'
+import { createEmailTokenRepository } from '../email-token-repository.js'
 import type { OAuthRepository, StoredOAuthState } from '../oauth-repository.js'
 import { createOAuthRepository } from '../oauth-repository.js'
 import type { PasskeyRepository } from '../passkey-repository.js'
 import { createPasskeyRepository } from '../passkey-repository.js'
+import type { SessionRepository } from '../session-repository.js'
+import { createSessionRepository } from '../session-repository.js'
 import type { UserRepository } from '../user-repository.js'
 import { createUserRepository } from '../user-repository.js'
 import { startTestDb, type TestDb } from './test-db.js'
@@ -11,6 +15,8 @@ import { startTestDb, type TestDb } from './test-db.js'
 let testDb: TestDb
 let users: UserRepository
 let passkeys: PasskeyRepository
+let sessions: SessionRepository
+let emailTokens: EmailTokenRepository
 let oauth: OAuthRepository
 
 const state: StoredOAuthState = {
@@ -19,9 +25,19 @@ const state: StoredOAuthState = {
 	origin: 'https://admin.ivoryimage.dev',
 	return_to: '/users',
 	user_id: null,
+	session_id: null,
 }
 
 const inAMinute = () => new Date(Date.now() + 60_000)
+
+/** Signs the user in, and returns the owner of a connect. */
+async function signIn(userId: string) {
+	const sessionId = randomUUID()
+
+	await sessions.createSession(sessionId, userId, inAMinute(), { limit: 10, twoStep: true })
+
+	return { userId, sessionId }
+}
 
 const insertUser = (email?: string) => testDb.insertUser({ email })
 
@@ -40,6 +56,10 @@ describe.skipIf(!dockerAvailable)('createOAuthRepository (integration)', () => {
 		users = createUserRepository(testDb.db)
 
 		passkeys = createPasskeyRepository(testDb.db)
+
+		sessions = createSessionRepository(testDb.db)
+
+		emailTokens = createEmailTokenRepository(testDb.db)
 
 		oauth = createOAuthRepository(testDb.db)
 	}, 60_000)
@@ -112,31 +132,67 @@ describe.skipIf(!dockerAvailable)('createOAuthRepository (integration)', () => {
 		const identity = { provider: 'google' as const, subject: 'g-1', email: 'erin@x.dev' }
 
 		it('gives the identity to the user, and again is a no-op', async () => {
-			const userId = await insertUser()
+			const owner = await signIn(await insertUser())
 
-			expect(await oauth.linkIdentity(userId, identity)).toBe('linked')
+			expect(await oauth.linkIdentity(owner, identity)).toBe('linked')
 
-			expect(await oauth.linkIdentity(userId, identity)).toBe('linked')
+			expect(await oauth.linkIdentity(owner, identity)).toBe('linked')
 
-			expect(await oauth.getIdentities(userId)).toEqual([
+			expect(await oauth.getIdentities(owner.userId)).toEqual([
 				{ provider: 'google', email: 'erin@x.dev', created_at: expect.anything() },
 			])
 		})
 
 		it('refuses an identity that another user has', async () => {
-			await oauth.linkIdentity(await insertUser(), identity)
+			await oauth.linkIdentity(await signIn(await insertUser()), identity)
 
-			expect(await oauth.linkIdentity(await insertUser(), identity)).toBe('in_use')
+			expect(await oauth.linkIdentity(await signIn(await insertUser()), identity)).toBe('in_use')
 		})
 
 		it('refuses a second account of the same provider', async () => {
-			const userId = await insertUser()
+			const owner = await signIn(await insertUser())
 
-			await oauth.linkIdentity(userId, identity)
+			await oauth.linkIdentity(owner, identity)
 
-			expect(await oauth.linkIdentity(userId, { ...identity, subject: 'g-2' })).toBe(
+			expect(await oauth.linkIdentity(owner, { ...identity, subject: 'g-2' })).toBe(
 				'provider_linked',
 			)
+		})
+
+		it('refuses a session that ended, and one of another user', async () => {
+			const { userId, sessionId } = await signIn(await insertUser())
+
+			const other = await signIn(await insertUser())
+
+			await sessions.deleteSession(sessionId)
+
+			for (const id of [sessionId, other.sessionId, null]) {
+				expect(await oauth.linkIdentity({ userId, sessionId: id }, identity)).toBe('session_ended')
+			}
+
+			expect(await oauth.findIdentityUser('google', 'g-1')).toBeNull()
+		})
+
+		it('lets no connect outlive a password reset', async () => {
+			const owner = await signIn(await insertUser())
+
+			await oauth.createState(
+				's1',
+				{ ...state, user_id: owner.userId, session_id: owner.sessionId },
+				inAMinute(),
+			)
+
+			await emailTokens.createToken('reset', owner.userId, 'reset_password', inAMinute(), {
+				interval: 60,
+				email: { to: 'erin@x.dev', verified: true },
+				limits: { kind: 'link', total: 10, unverified: 10, recipient: 10 },
+			})
+
+			await emailTokens.resetPassword('reset', 'new-hash', { removeSignIns: true })
+
+			expect(await oauth.useState('s1')).toBeNull()
+
+			expect(await oauth.linkIdentity(owner, identity)).toBe('session_ended')
 		})
 	})
 
@@ -144,7 +200,11 @@ describe.skipIf(!dockerAvailable)('createOAuthRepository (integration)', () => {
 		it('removes an identity from a user with a password', async () => {
 			const userId = await insertUser()
 
-			await oauth.linkIdentity(userId, { provider: 'github', subject: 'gh-1', email: null })
+			await oauth.linkIdentity(await signIn(userId), {
+				provider: 'github',
+				subject: 'gh-1',
+				email: null,
+			})
 
 			expect(await oauth.unlinkIdentity(userId, 'github')).toBe('deleted')
 
@@ -164,7 +224,11 @@ describe.skipIf(!dockerAvailable)('createOAuthRepository (integration)', () => {
 		it('lets a user without a password go when another identity or a passkey is left', async () => {
 			const userId = await makeSsoUser()
 
-			await oauth.linkIdentity(userId, { provider: 'google', subject: 'g-1', email: null })
+			await oauth.linkIdentity(await signIn(userId), {
+				provider: 'google',
+				subject: 'g-1',
+				email: null,
+			})
 
 			expect(await oauth.unlinkIdentity(userId, 'github')).toBe('deleted')
 
