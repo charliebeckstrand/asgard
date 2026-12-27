@@ -125,6 +125,24 @@ describe.skipIf(!dockerAvailable)('migrations (integration)', () => {
 			await expect(migrate(connection, tmp.path)).rejects.toThrow('0001_disconnect.sql failed')
 		})
 
+		it('fails after five seconds when another transaction holds the table', async () => {
+			await tmp.writeFile('0001_create_widgets.sql', 'CREATE TABLE widgets (id INT)')
+
+			await migrate(connection, tmp.path)
+
+			await tmp.writeFile('0002_add_name.sql', 'ALTER TABLE widgets ADD COLUMN name TEXT')
+
+			await db.tx(async (tx) => {
+				await tx.exec(sql`SELECT * FROM widgets`)
+
+				await expect(migrate(connection, tmp.path)).rejects.toThrow(
+					'0002_add_name.sql failed: canceling statement due to lock timeout',
+				)
+			})
+
+			expect((await recorded()).map((m) => m.name)).toEqual(['0001_create_widgets.sql'])
+		}, 15_000)
+
 		it('refuses to apply anything while an applied file has been edited', async () => {
 			await tmp.writeFile('0001_create_widgets.sql', 'CREATE TABLE widgets (id INT)')
 

@@ -1,7 +1,7 @@
 import { sql } from 'saga'
-import type { IngestEvent, SecurityEvent } from 'skuld'
 import { db } from '../lib/db.js'
 import { logger } from '../lib/log.js'
+import type { IngestEvent, SecurityEvent } from '../lib/schemas.js'
 import { evaluateRules } from './rules.js'
 
 export async function ingestEvent(event: IngestEvent): Promise<SecurityEvent> {

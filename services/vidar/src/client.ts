@@ -6,8 +6,6 @@ import { HTTPException } from 'hono/http-exception'
 import {
 	type BanList,
 	BanListSchema,
-	type CheckIpResponse,
-	CheckIpResponseSchema,
 	type Threat,
 	type ThreatList,
 	ThreatListSchema,
@@ -16,6 +14,7 @@ import {
 
 import type { VidarApp } from './app.js'
 import { type CircuitBreaker, createCircuitBreaker } from './circuit-breaker.js'
+import { type CheckIpResponse, CheckIpResponseSchema } from './lib/schemas.js'
 
 export interface VidarClientConfig {
 	vidarUrl?: string

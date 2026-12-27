@@ -217,5 +217,32 @@ describe.skipIf(!dockerAvailable)('createDb (integration)', () => {
 
 			expect(countAfter).toBe(countBefore)
 		})
+
+		it('rejects when the callback hides the error of a failed statement', async () => {
+			const result = db.tx(async (tx) => {
+				await tx.exec(sql`INSERT INTO users (name) VALUES (${'HiddenError'})`)
+
+				await tx.exec(sql`SELECT 1 / 0`).catch(() => {})
+			})
+
+			await expect(result).rejects.toThrow('Transaction rolled back')
+
+			expect(await db.first(sql`SELECT id FROM users WHERE name = ${'HiddenError'}`)).toBeNull()
+		})
+
+		// An unheard error event would fail the whole test run, as it would crash a service.
+		it('rejects when the connection is lost, and the next transaction gets a new one', async () => {
+			const lost = db.tx(async (tx) => {
+				const pid = await tx.val<number>(sql`SELECT pg_backend_pid()`)
+
+				await db.exec(sql`SELECT pg_terminate_backend(${pid})`)
+
+				await tx.exec(sql`SELECT pg_sleep(5)`)
+			})
+
+			await expect(lost).rejects.toThrow()
+
+			expect(await db.tx((tx) => tx.val<number>(sql`SELECT 1`))).toBe(1)
+		})
 	})
 })

@@ -35,7 +35,7 @@ Each service's `.env` is generated from its `manifest.json` and the secrets cach
 
 A push to `main` runs CI, then applies `.do/app.yaml` to the `asgard` app on DigitalOcean App Platform. The spec's comments explain each part. In short: bifrost, vidar and mimir run from the one Dockerfile (`SERVICE` build arg); a `PRE_DEPLOY` job per service runs `saga migrate` as the admin user; each service connects as its own user, which can read and write rows but not change the schema; logs go to Better Stack.
 
-Migrations run before the new code goes live, while the old code still serves, and a rollback doesn't undo them. So every migration must work with the code already running: drop or rename a column one deploy after the code stops using it. In the `places` database, Mimir's migration 0003 gives `places` the rows of each table that the admin user creates, because Midgard made that database and its first table, and so no default grant was in place.
+Migrations run before the new code goes live, while the old code still serves, and a rollback doesn't undo them. So every migration must work with the code already running: drop or rename a column one deploy after the code stops using it. A migration that can't lock a table within five seconds fails, which stops the deploy: deploy again, or give that file its own `SET LOCAL lock_timeout`. In the `places` database, Mimir's migration 0003 gives `places` the rows of each table that the admin user creates, because Midgard made that database and its first table, and so no default grant was in place.
 
 Renovate's minor and patch updates of development tools and Node (`renovate.json`) merge themselves once CI passes, so they deploy like any other push. Those of runtime dependencies wait for a review.
 
@@ -43,7 +43,7 @@ Renovate's minor and patch updates of development tools and Node (`renovate.json
 
 - The SessionStart hook installs the Node in `.nvmrc` and the pinned pnpm. It runs only when the session's project directory is the repo; otherwise the container's older Node stays, and pnpm warns about the engine.
 - When turbo fails with "Exec format error" spawning tasks, run each task with `pnpm -r run <task>` (build first), or the per-package loop above.
-- Docker is installed but not running, so `*.integration.test.ts` skip. A skip is not a pass: start it with `(nohup dockerd >/tmp/dockerd.log 2>&1 &)` and run them, or leave them to CI.
+- Docker is installed but not running, so `*.integration.test.ts` skip. A skip is not a pass: start it with `(nohup dockerd >/tmp/dockerd.log 2>&1 &)` and run them, or leave them to CI, where they fail rather than skip when Docker doesn't answer.
 - When `dockerd` won't start, get a real Postgres without it: `npm i @embedded-postgres/linux-x64` in a scratch directory gives PG 18 binaries. Run `initdb` and `pg_ctl` as `nobody` (root is refused).
 - auth.ivoryimage.dev and docs.digitalocean.com are blocked. For App Platform spec values, read `apps.gen.go` in the digitalocean/godo repo.
 - pnpm refuses packages published less than a day ago. When a fresh release fails to install, pin the one before it.

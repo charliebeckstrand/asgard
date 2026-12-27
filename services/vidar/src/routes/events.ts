@@ -1,7 +1,7 @@
 import { createRoute } from '@hono/zod-openapi'
 import { createRouter, errorResponse, jsonRequest, jsonResponse } from 'grid'
-import { IngestEventSchema, SecurityEventSchema } from 'skuld'
 import { ingestEvent } from '../handlers/events.js'
+import { IngestEventSchema, SecurityEventSchema } from '../lib/schemas.js'
 
 const ingestRoute = createRoute({
 	method: 'post',

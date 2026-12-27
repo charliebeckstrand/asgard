@@ -1,5 +1,16 @@
-import type { z } from '@hono/zod-openapi'
-import { ErrorSchema } from 'skuld'
+import { z } from '@hono/zod-openapi'
+
+const ErrorSchema = z
+	.object({
+		error: z.string(),
+		message: z.string(),
+		statusCode: z.number(),
+		code: z
+			.string()
+			.optional()
+			.openapi({ description: 'A stable name for the error, when the service gives one' }),
+	})
+	.openapi('Error')
 
 /**
  * Build a JSON request-body config for an OpenAPI route.
