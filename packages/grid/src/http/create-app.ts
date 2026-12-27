@@ -3,7 +3,6 @@ import { OpenAPIHono } from '@hono/zod-openapi'
 import type { Env } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { compress } from 'hono/compress'
-import { cors } from 'hono/cors'
 import { requestId } from 'hono/request-id'
 import { secureHeaders } from 'hono/secure-headers'
 import type { BlankEnv } from 'hono/types'
@@ -16,8 +15,6 @@ interface CreateAppOptions {
 	basePath: string
 	title: string
 	description?: string
-	/** Only for a service that browsers call. A private one sends no CORS headers. */
-	cors?: Parameters<typeof cors>[0]
 	/**
 	 * Service-scoped Pino logger, for structured access logs (JSON, with
 	 * `service`, `requestId`, method, path, status, and durationMs). Routes can
@@ -45,8 +42,6 @@ export function createApp<E extends Env = BlankEnv>(
 	// First, so every later middleware's errors are logged with the request ID.
 	app.use('*', requestId())
 	app.use('*', requestLogger(options.logger, { skipPath: `${options.basePath}/health` }))
-
-	if (options.cors) app.use('*', cors(options.cors))
 
 	app.use('*', secureHeaders())
 

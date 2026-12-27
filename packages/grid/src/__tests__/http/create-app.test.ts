@@ -115,7 +115,7 @@ describe('createApp', () => {
 		expect(res.status).toBe(200)
 	})
 
-	it('sends no CORS headers unless asked to', async () => {
+	it('sends no CORS headers', async () => {
 		const app = createApp({ basePath: '/test', title: 'Test', logger })
 
 		const res = await app.request('/test', { headers: { Origin: 'https://example.com' } })

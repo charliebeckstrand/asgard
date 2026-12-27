@@ -77,7 +77,6 @@ export function createBifrostApp() {
 		basePath: '/api',
 		title: 'Bifrost',
 		description: 'Accounts and sign-in for the Ivory Image apps.',
-		cors: { origin: env.APP_ORIGINS, credentials: true },
 		logger: logger(),
 	})
 
