@@ -1,3 +1,4 @@
+import { isRecord } from '../lib/is-record.js'
 import {
 	MAX_SCORE,
 	type NumbersMode,
@@ -16,10 +17,6 @@ import { changeDocument, readDocument } from './documents.js'
  * run. Vs CPU also counts the runs that came with an outcome and the runs of
  * those that beat the CPU. Every other stat comes from these on read.
  */
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 /** A mode with no runs yet. */
 function emptyMode(): StoredNumbersMode {

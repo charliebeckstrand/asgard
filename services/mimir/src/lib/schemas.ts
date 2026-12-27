@@ -22,15 +22,29 @@ export const MAX_PLACE_VISITS = 200
 /** Longer than any country or state name, so a region can't carry a payload. */
 const MAX_REGION = 100
 
+/**
+ * Whether Postgres can keep a string in a JSON document. It refuses a NUL, and
+ * half of a surrogate pair, such as an emoji cut in two.
+ */
+const isStorable = (value: string) => value.isWellFormed() && !value.includes('\0')
+
+const NOT_STORABLE = 'has a character that can’t be saved.'
+
 const text = (field: string) =>
 	z
 		.string(`\`${field}\` is required.`)
 		.trim()
 		.min(1, `\`${field}\` is required.`)
 		.max(MAX_TEXT, `\`${field}\` must be at most ${MAX_TEXT} characters.`)
+		.refine(isStorable, `\`${field}\` ${NOT_STORABLE}`)
 
 const optionalText = (field: string) =>
-	z.string().trim().max(MAX_TEXT, `\`${field}\` must be at most ${MAX_TEXT} characters.`).optional()
+	z
+		.string()
+		.trim()
+		.max(MAX_TEXT, `\`${field}\` must be at most ${MAX_TEXT} characters.`)
+		.refine(isStorable, `\`${field}\` ${NOT_STORABLE}`)
+		.optional()
 
 /**
  * Whether a string is an http or https address, or one typed without a scheme,
@@ -54,7 +68,10 @@ const webAddress = (field: string) =>
 		.string()
 		.trim()
 		.max(MAX_TEXT, `\`${field}\` must be at most ${MAX_TEXT} characters.`)
-		.refine(isWebAddress, `\`${field}\` must be a web address.`)
+		.refine(
+			(value) => isStorable(value) && isWebAddress(value),
+			`\`${field}\` must be a web address.`,
+		)
 
 const coordinate = (field: string, limit: number) =>
 	z
@@ -87,7 +104,11 @@ const day = (field: string) => z.iso.date(`\`${field}\` must be a YYYY-MM-DD day
 
 /** An id Mimir gave, of a place, visit or trip. */
 const id = (field: string) =>
-	z.string(`\`${field}\` is required.`).min(1, `\`${field}\` is required.`).max(64)
+	z
+		.string(`\`${field}\` is required.`)
+		.min(1, `\`${field}\` is required.`)
+		.max(64)
+		.refine(isStorable, `\`${field}\` ${NOT_STORABLE}`)
 
 const createdAt = z
 	.string()
@@ -408,6 +429,7 @@ export const RegionSchema = z
 	.trim()
 	.min(1, '`region` is required.')
 	.max(MAX_REGION, `\`region\` must be at most ${MAX_REGION} characters.`)
+	.refine(isStorable, `\`region\` ${NOT_STORABLE}`)
 
 export const SetVisitSchema = z
 	.object({ visited: z.boolean('`visited` must be a boolean.') })

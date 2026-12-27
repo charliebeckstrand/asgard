@@ -1,3 +1,4 @@
+import { isRecord } from '../lib/is-record.js'
 import { type SeasonPicks, type WeekPicks, WeekPicksSchema } from '../lib/schemas.js'
 import { changeDocument, readDocument } from './documents.js'
 
@@ -8,10 +9,6 @@ import { changeDocument, readDocument } from './documents.js'
  */
 
 type Predictions = Record<string, SeasonPicks>
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 /** The stored document, or none where it doesn't exist yet. */
 function predictions(document: unknown): Predictions {
@@ -47,13 +44,19 @@ export async function listAllPicks(userId: string): Promise<Predictions> {
 	)
 }
 
-/** Replaces the picks of one week, and answers with them. */
-export function savePicks(
+/** Replaces the picks of one week, and answers with them. Saving none deletes the week. */
+export async function savePicks(
 	userId: string,
 	season: number,
 	week: number,
 	picks: WeekPicks,
 ): Promise<WeekPicks> {
+	if (Object.keys(picks).length === 0) {
+		await deletePicks(userId, season, week)
+
+		return picks
+	}
+
 	return changeDocument(userId, 'predictions', (document) => {
 		const stored = predictions(document)
 

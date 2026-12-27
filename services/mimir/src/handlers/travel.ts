@@ -1,4 +1,5 @@
 import { DataError } from '../lib/errors.js'
+import { isRecord } from '../lib/is-record.js'
 import { logger } from '../lib/log.js'
 import {
 	type Photo,
@@ -33,7 +34,7 @@ export function records(document: unknown): unknown[] {
 
 /** Whether a stored record carries this id, whether or not the rest of it reads. */
 export function hasId(record: unknown, id: string): boolean {
-	return typeof record === 'object' && record !== null && (record as { id?: unknown }).id === id
+	return isRecord(record) && record.id === id
 }
 
 /** The stored place under a record, or `undefined` where the record doesn't read as one. */
@@ -48,6 +49,16 @@ export function readTrip(record: unknown): StoredTrip | undefined {
 	const parsed = StoredTripSchema.safeParse(record)
 
 	return parsed.success ? parsed.data : undefined
+}
+
+/** The stored place with this id, or `undefined` where there is none, or it doesn't read as one. */
+export function findPlace(places: unknown[], id: string): StoredPlace | undefined {
+	return readPlace(places.find((record) => hasId(record, id)))
+}
+
+/** The stored trip with this id, or `undefined` where there is none, or it doesn't read as one. */
+export function findTrip(trips: unknown[], id: string): StoredTrip | undefined {
+	return readTrip(trips.find((record) => hasId(record, id)))
 }
 
 /** Every photo key the places and trips use. */
@@ -82,9 +93,7 @@ function replaceKeys<V>(value: V, keys: Map<string, string>): V {
 }
 
 /** Deletes photos after a write, which stands either way: a photo left behind is only storage. */
-async function deleteUnused(userId: string, keys: Iterable<string>): Promise<void> {
-	const unused = [...new Set(keys)]
-
+async function deleteUnused(userId: string, unused: string[]): Promise<void> {
 	if (unused.length === 0) return
 
 	await deletePhotos(unused).catch((err: unknown) => {
@@ -113,6 +122,10 @@ async function heldPhotos(userId: string): Promise<Set<string>> {
  * runs before the write takes its lock and a connection. One at a time, so
  * the resizes of a save with many photos don't fill the memory. Keeping an
  * upload twice writes the same objects, so two saves of one upload agree.
+ *
+ * A save refused after this leaves what it kept. Deleting it could delete the
+ * photo of another save of the same upload, such as the corrected draft, and a
+ * photo left behind is only storage, which goes with the account.
  */
 async function keepUploads(userId: string, photos: string[]): Promise<Set<string>> {
 	const uploads = new Set(photos.filter(isUpload))
@@ -126,11 +139,7 @@ async function keepUploads(userId: string, photos: string[]): Promise<Set<string
 	for (const key of uploads) {
 		if (held.has(savedKey(key))) continue
 
-		if (!(await keepPhoto(key))) {
-			await deleteUnused(userId, kept)
-
-			throw photoMissing()
-		}
+		if (!(await keepPhoto(key))) throw photoMissing()
 
 		kept.add(savedKey(key))
 	}
@@ -147,8 +156,8 @@ async function keepUploads(userId: string, photos: string[]): Promise<Set<string
  * {@link keepUploads}), and stores that, so the result answers with saved keys.
  * Under the lock, a draft holds each photo by a key the documents hold, or by
  * an upload kept for it. A key that is neither is a photo gone since the
- * draft was opened, and the write is refused. Once it commits, deletes the photos no
- * place or trip holds anymore, and the kept uploads it didn't store.
+ * draft was opened, and the write is refused. Once it commits, deletes the photos
+ * that the documents held before it and no place or trip holds anymore.
  */
 export async function changeTravel<T>(
 	userId: string,
@@ -161,10 +170,10 @@ export async function changeTravel<T>(
 
 	let unused: string[] = []
 
-	let result: T
-
-	try {
-		result = await changeDocuments(userId, ['places', 'trips'], async ([placesDoc, tripsDoc]) => {
+	const result = await changeDocuments(
+		userId,
+		['places', 'trips'],
+		async ([placesDoc, tripsDoc]) => {
 			const places = records(placesDoc)
 
 			const trips = records(tripsDoc)
@@ -183,31 +192,14 @@ export async function changeTravel<T>(
 
 			const stored = new Set(saved.values())
 
-			unused = [...held, ...uploads].filter((key) => !stored.has(key))
+			unused = [...held].filter((key) => !stored.has(key))
 
 			return {
 				result: replaceKeys(changed.result, saved),
 				values: [replaceKeys(changed.places, saved), replaceKeys(changed.trips, saved)],
 			}
-		})
-	} catch (err) {
-		// The uploads kept for a write that didn't commit, unless another write
-		// stored them since. Without the documents, they stay: only storage.
-		if (uploads.size > 0) {
-			await heldPhotos(userId)
-				.then((held) =>
-					deleteUnused(
-						userId,
-						[...uploads].filter((key) => !held.has(key)),
-					),
-				)
-				.catch((cleanup: unknown) => {
-					logger().error({ err: cleanup, userId }, 'kept photos not cleaned up')
-				})
-		}
-
-		throw err
-	}
+		},
+	)
 
 	await deleteUnused(userId, unused)
 
@@ -234,7 +226,7 @@ export function checkVisitsOnTrips(
 	for (const visit of visits) {
 		if (visit.tripId === undefined) continue
 
-		const trip = trips.map(readTrip).find((stored) => stored?.id === visit.tripId)
+		const trip = findTrip(trips, visit.tripId)
 
 		if (trip === undefined || !onTrip(visit.visitedAt, trip)) {
 			throw new DataError('visit-outside-trip', 'A visit falls outside the days of its trip')

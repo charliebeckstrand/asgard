@@ -48,11 +48,12 @@ const VIEW_SIZE = 2048
 const VIEW_QUALITY = 80
 
 /**
- * The most pixels a photo may have for its view, 50 megapixels, well above any
- * phone camera's. A file that decodes to more, such as a small image made to
- * unpack into gigabytes, gets no view of its own.
+ * The most pixels a photo may have for its view, just above the 50 megapixels
+ * of a phone's full-resolution photo, which can be 8160 by 6144. A file that
+ * decodes to more, such as a small image made to unpack into gigabytes, gets no
+ * view of its own.
  */
-const MAX_INPUT_PIXELS = 50_000_000
+const MAX_INPUT_PIXELS = 51_000_000
 
 /**
  * The photos kept at once across the process. Each holds its original and its
@@ -63,6 +64,13 @@ const KEEPS_AT_ONCE = 2
 
 /** The deletes in flight at once, so removing a place with many photos isn't thousands of requests together. */
 const DELETES_AT_ONCE = 10
+
+/**
+ * How long a request to the bucket may wait to connect, and then with nothing
+ * sent or received. The client has no limit of its own, so a stalled request
+ * would hold its place among the {@link KEEPS_AT_ONCE} until Mimir restarts.
+ */
+const TIMEOUTS = { connectionTimeout: 3_000, socketTimeout: 10_000 }
 
 type Bucket = { client: S3Client; name: string }
 
@@ -97,6 +105,7 @@ function configuredBucket(): Bucket | null {
 			// upload URL, which a browser's plain PUT can't satisfy.
 			requestChecksumCalculation: 'WHEN_REQUIRED',
 			responseChecksumValidation: 'WHEN_REQUIRED',
+			requestHandler: TIMEOUTS,
 		}),
 		name: SPACES_BUCKET,
 	}

@@ -44,6 +44,14 @@ describe('predictions', () => {
 		expect(await listPicks(USER, 2026)).toEqual({ 2: { g2: pick('t2') } })
 	})
 
+	it('deletes a week saved with no picks', async () => {
+		await savePicks(USER, 2026, 1, { g1: pick('t1') })
+
+		expect(await savePicks(USER, 2026, 1, {})).toEqual({})
+
+		expect(await listPicks(USER, 2026)).toEqual({})
+	})
+
 	it('leaves out a stored week that does not read as picks', async () => {
 		documents.set(`${USER}:predictions`, {
 			2026: { 1: { g1: pick('t1') }, 2: 'broken', 3: { g1: 't1' } },

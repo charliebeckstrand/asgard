@@ -234,6 +234,31 @@ describe('places', () => {
 		expect(documents.has(`${USER}:places`)).toBe(false)
 	})
 
+	it('deletes no photo when it refuses a write, since another save can hold it', async () => {
+		// The corrected draft of the same upload is saved while the first save still runs.
+		mockKeepPhoto.mockImplementationOnce(async () => {
+			await addPlace(USER, {
+				...draft,
+				visits: [{ visitedAt: '2026-09-27', rating: 4, photos: [photo('a')] }],
+			})
+
+			return true
+		})
+
+		mockKeepPhoto.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+
+		await expect(
+			addPlace(USER, {
+				...draft,
+				visits: [{ visitedAt: '2026-09-27', rating: 4, photos: [photo('a'), photo('b')] }],
+			}),
+		).rejects.toMatchObject({ code: 'photo-missing' })
+
+		expect((await listPlaces(USER))[0]?.visits[0]?.photos).toEqual([read('a')])
+
+		expect(mockDeletePhotos).not.toHaveBeenCalled()
+	})
+
 	it("refuses another user's photo", async () => {
 		const other = 'users/00000000-0000-4000-8000-000000000002/a.jpg'
 
@@ -329,7 +354,7 @@ describe('places', () => {
 			})
 		})
 
-		it('deletes the uploads it kept for a write it refuses', async () => {
+		it('leaves the uploads it kept for a write it refuses', async () => {
 			const outside = {
 				...onDay('2026-09-24'),
 				visits: [{ visitedAt: '2026-09-24', rating: 4, photos: [photo('a')], tripId: 'trip-1' }],
@@ -337,7 +362,7 @@ describe('places', () => {
 
 			await expect(addPlace(USER, outside)).rejects.toMatchObject({ code: 'visit-outside-trip' })
 
-			expect(mockDeletePhotos).toHaveBeenCalledExactlyOnceWith([saved('a')])
+			expect(mockDeletePhotos).not.toHaveBeenCalled()
 
 			expect(documents.has(`${USER}:places`)).toBe(false)
 		})
