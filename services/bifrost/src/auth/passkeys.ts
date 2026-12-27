@@ -154,7 +154,7 @@ export async function authenticatePasskey(
 	const userId = await verifyPasskey(response)
 
 	if (!userId) {
-		reportEvent({ type: 'login_failed', ip, details: { passkey: response.id } })
+		reportEvent({ type: 'login_failed', ip })
 
 		throw new AuthError('invalid_credentials', 'Passkey not recognized')
 	}
