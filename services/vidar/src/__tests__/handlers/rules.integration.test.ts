@@ -1,16 +1,12 @@
-import { stubServiceEnv } from 'vali/env'
-
-stubServiceEnv({ VIDAR_API_KEY: 'test-vidar-api-key-that-is-at-least-32-chars' })
-
 import { sql } from 'saga'
 import { dockerAvailable } from 'vali/containers'
 import { evaluateRules } from '../../handlers/rules.js'
 import { db } from '../../lib/db.js'
-import { insertEvents, resetTables, startTestDb } from '../test-db.js'
+import { insertEvents, setupTestDb } from '../test-db.js'
 
 const IP = '203.0.113.42'
 
-let stopDb: (() => Promise<void>) | undefined
+setupTestDb()
 
 async function threats() {
 	return db.many<{ threat_type: string; action_taken: string | null }>(
@@ -27,18 +23,6 @@ async function ban() {
 }
 
 describe.skipIf(!dockerAvailable)('evaluateRules (integration)', () => {
-	beforeAll(async () => {
-		stopDb = await startTestDb()
-	}, 60_000)
-
-	afterAll(async () => {
-		await stopDb?.()
-	})
-
-	beforeEach(async () => {
-		await resetTables()
-	})
-
 	describe('brute_force', () => {
 		it('bans for an hour at ten failed sign-ins', async () => {
 			await insertEvents(IP, 'login_failed', 10, { email: () => 'a@example.com' })
@@ -116,6 +100,28 @@ describe.skipIf(!dockerAvailable)('evaluateRules (integration)', () => {
 
 			expect(await threats()).toHaveLength(1)
 		})
+	})
+
+	describe('rate_limit_abuse', () => {
+		it('bans for two hours at twenty limited requests', async () => {
+			await insertEvents(IP, 'rate_limited', 20)
+
+			await evaluateRules(IP, 'rate_limited')
+
+			expect(await threats()).toEqual([
+				{ threat_type: 'rate_limit_abuse', action_taken: 'Banned for 2h' },
+			])
+
+			expect(await ban()).toEqual({ rule_id: 'rate_limit_abuse', minutes_left: 120 })
+		})
+	})
+
+	it('does nothing for an event type that no rule watches', async () => {
+		await insertEvents(IP, 'unknown_event_type', 20)
+
+		await evaluateRules(IP, 'unknown_event_type')
+
+		expect(await threats()).toEqual([])
 	})
 
 	describe('credential_stuffing', () => {

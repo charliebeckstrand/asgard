@@ -1,31 +1,35 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { onTestFinished } from 'vitest'
 
 /**
- * Creates a temporary directory for test files and returns helpers.
- * Remove it when the test ends, even if the test fails:
+ * Creates a temporary directory for the running test, and removes it when the
+ * test ends, even if the test fails. Call it in a test or a `beforeEach`:
  *
  * @example
  * ```ts
  * const tmp = await createTempDir('my-test-')
  *
- * onTestFinished(() => tmp.cleanup())
- *
  * await tmp.writeFile('migration.sql', 'CREATE TABLE t (id INT)')
  * ```
  */
 export async function createTempDir(prefix = 'vali-') {
-	const dir = await mkdtemp(join(tmpdir(), prefix))
+	const path = await mkdtemp(join(tmpdir(), prefix))
+
+	onTestFinished(() => rm(path, { recursive: true }))
 
 	return {
 		/** The absolute path to the temporary directory */
-		path: dir,
+		path,
 
-		/** Write a file relative to the temp directory */
-		writeFile: (name: string, content: string) => writeFile(join(dir, name), content),
+		/** Writes a file at a path in the directory, and makes the folders on the way. */
+		async writeFile(name: string, content: string) {
+			const file = join(path, name)
 
-		/** Remove the temporary directory and all its contents */
-		cleanup: () => rm(dir, { recursive: true }),
+			await mkdir(dirname(file), { recursive: true })
+
+			await writeFile(file, content)
+		},
 	}
 }

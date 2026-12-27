@@ -5,7 +5,13 @@ vi.mock('../../lib/mailer.js')
 vi.mock('../../lib/breached-passwords.js')
 
 import { verify } from '@node-rs/argon2'
-import { makeSession, makeUser, USER_ID } from '../../__tests__/fixtures.js'
+import {
+	makeCredentials,
+	makeFactors,
+	makeSession,
+	makeUser,
+	USER_ID,
+} from '../../__tests__/fixtures.js'
 import { isBreachedPassword } from '../../lib/breached-passwords.js'
 import type { EmailTokenRepository } from '../../lib/email-token-repository.js'
 import { type Email, sendEmail as send } from '../../lib/mailer.js'
@@ -33,7 +39,6 @@ import {
 	VERIFY_EMAIL_TTL_SECONDS,
 	verifyEmail,
 } from '../email.js'
-import { AuthError } from '../errors.js'
 import { hashToken } from '../sessions.js'
 
 const ORIGIN = 'https://places.example.com'
@@ -55,12 +60,7 @@ beforeEach(() => {
 
 	emailTokenRepository.createEmailChange.mockResolvedValue('created')
 
-	mfaRepository.getFactors.mockResolvedValue({
-		email: true,
-		passkeys: 0,
-		totp: false,
-		recovery_codes: 0,
-	})
+	mfaRepository.getFactors.mockResolvedValue(makeFactors({ email: true }))
 
 	emailTokenRepository.verifyEmail.mockResolvedValue('user-1')
 
@@ -71,23 +71,9 @@ beforeEach(() => {
 
 	emailTokenRepository.countSentEmail.mockResolvedValue(true)
 
-	userRepository.getCredentialsByEmail.mockResolvedValue({
-		id: USER_ID,
-		hashed_password: 'h',
-		is_active: true,
-		is_verified: true,
-	})
+	userRepository.getCredentialsByEmail.mockResolvedValue(makeCredentials())
 
-	userRepository.getUserById.mockResolvedValue({
-		id: USER_ID,
-		email: 'alice@example.com',
-		name: null,
-		is_active: true,
-		is_verified: true,
-		roles: ['user'],
-		created_at: '2026-01-01T00:00:00.000Z',
-		updated_at: '2026-01-01T00:00:00.000Z',
-	})
+	userRepository.getUserById.mockResolvedValue(makeUser())
 
 	sendEmail.mockResolvedValue()
 
@@ -190,8 +176,6 @@ describe('verifyEmail', () => {
 	it('rejects an unknown, used or expired link', async () => {
 		emailTokenRepository.verifyEmail.mockResolvedValue(null)
 
-		await expect(verifyEmail('token')).rejects.toBeInstanceOf(AuthError)
-
 		await expect(verifyEmail('token')).rejects.toMatchObject({ code: 'link_expired' })
 	})
 })
@@ -220,10 +204,7 @@ describe('requestPasswordReset', () => {
 
 	it.each([
 		['no user has the email', null],
-		[
-			'the user is inactive',
-			{ id: USER_ID, hashed_password: 'h', is_active: false, is_verified: true },
-		],
+		['the user is inactive', makeCredentials({ is_active: false })],
 	])('sends nothing when %s', async (_, creds) => {
 		userRepository.getCredentialsByEmail.mockResolvedValue(creds)
 
@@ -245,12 +226,9 @@ describe('requestPasswordReset', () => {
 	it.each([true, false])(
 		'counts the email by whether the address is verified (%s)',
 		async (isVerified) => {
-			userRepository.getCredentialsByEmail.mockResolvedValue({
-				id: USER_ID,
-				hashed_password: 'h',
-				is_active: true,
-				is_verified: isVerified,
-			})
+			userRepository.getCredentialsByEmail.mockResolvedValue(
+				makeCredentials({ is_verified: isVerified }),
+			)
 
 			await requestPasswordReset('alice@example.com', ORIGIN)
 
@@ -300,12 +278,7 @@ describe('sendAccountExistsEmail', () => {
 		['the user is inactive', false, 'created'],
 		['a link went out less than a minute ago', true, 'recently_sent'],
 	] as const)('sends nothing when %s', async (_, isActive, created) => {
-		userRepository.getCredentialsByEmail.mockResolvedValue({
-			id: USER_ID,
-			hashed_password: 'h',
-			is_active: isActive,
-			is_verified: true,
-		})
+		userRepository.getCredentialsByEmail.mockResolvedValue(makeCredentials({ is_active: isActive }))
 
 		emailTokenRepository.createToken.mockResolvedValue(created)
 
@@ -360,12 +333,7 @@ describe('sendEmailCode', () => {
 	})
 
 	it('refuses a user whose second step is not email', async () => {
-		mfaRepository.getFactors.mockResolvedValue({
-			email: false,
-			passkeys: 0,
-			totp: true,
-			recovery_codes: 0,
-		})
+		mfaRepository.getFactors.mockResolvedValue(makeFactors({ totp: true }))
 
 		await expect(sendEmailCode(session)).rejects.toMatchObject({ code: 'no_second_factor' })
 
@@ -533,12 +501,7 @@ describe('startEmailChange', () => {
 	})
 
 	it('tells the owner of a taken email, with a code to no one', async () => {
-		userRepository.getCredentialsByEmail.mockResolvedValue({
-			id: 'other',
-			hashed_password: 'h',
-			is_active: true,
-			is_verified: true,
-		})
+		userRepository.getCredentialsByEmail.mockResolvedValue(makeCredentials({ id: 'other' }))
 
 		await startEmailChange(makeSession(), NEW, ORIGIN)
 

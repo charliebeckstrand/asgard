@@ -9,7 +9,7 @@ vi.mock('vidar/client')
 import { hash, verify } from '@node-rs/argon2'
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server'
 import { reportEvent } from 'vidar/client'
-import { makeSession, USER_ID } from '../../__tests__/fixtures.js'
+import { makeCredentials, makeSession, USER_ID } from '../../__tests__/fixtures.js'
 import { isBreachedPassword } from '../../lib/breached-passwords.js'
 import * as repositories from '../../lib/repositories.js'
 import { addPassword, changePassword, confirmSession, removePassword } from '../confirm.js'
@@ -33,12 +33,7 @@ beforeAll(async () => {
 })
 
 function storePassword(hashed_password: string | null) {
-	userRepository.getCredentialsByEmail.mockResolvedValue({
-		id: USER_ID,
-		hashed_password,
-		is_active: true,
-		is_verified: true,
-	})
+	userRepository.getCredentialsByEmail.mockResolvedValue(makeCredentials({ hashed_password }))
 }
 
 beforeEach(() => {

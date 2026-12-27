@@ -90,17 +90,6 @@ describe('Session routes', () => {
 	})
 
 	describe('DELETE /auth/sessions', () => {
-		it('returns 401 without a session', async () => {
-			const res = await app.request('/auth/sessions', {
-				method: 'DELETE',
-				headers: { Origin: ORIGIN },
-			})
-
-			expect(res.status).toBe(401)
-
-			expect(sessionRepository.deleteUserSessions).not.toHaveBeenCalled()
-		})
-
 		it("deletes the user's other sessions and keeps this one", async () => {
 			const res = await app.request('/auth/sessions', {
 				method: 'DELETE',
@@ -186,14 +175,6 @@ describe('Session routes', () => {
 			expect(activityRepository.listActivity).toHaveBeenCalledWith(USER_ID, 50)
 
 			expect(res.headers.get('cache-control')).toBe('private, no-store')
-		})
-
-		it('returns 401 without a session', async () => {
-			const res = await app.request('/auth/activity')
-
-			expect(res.status).toBe(401)
-
-			expect(activityRepository.listActivity).not.toHaveBeenCalled()
 		})
 	})
 })

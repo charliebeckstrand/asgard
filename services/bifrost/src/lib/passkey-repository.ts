@@ -112,5 +112,3 @@ export function createPasskeyRepository(db: Db) {
 		},
 	}
 }
-
-export type PasskeyRepository = ReturnType<typeof createPasskeyRepository>

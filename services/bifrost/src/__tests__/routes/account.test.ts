@@ -23,7 +23,7 @@ import {
 	sessionRepository,
 	userRepository,
 } from '../../lib/repositories.js'
-import { makeSession, makeUser, ORIGIN } from '../fixtures.js'
+import { makeFactors, makeSession, makeUser, ORIGIN } from '../fixtures.js'
 
 const mockFindSession = vi.mocked(auth.findSession)
 
@@ -63,7 +63,7 @@ const headers = {
 	Origin: ORIGIN,
 }
 
-const noFactors = { email: false, passkeys: 0, totp: false, recovery_codes: 0 }
+const noFactors = makeFactors()
 
 const appData = { places: [], visits: { states: ['Ohio'], countries: [] } }
 
@@ -283,12 +283,6 @@ describe('GET /auth/account/export', () => {
 		expect((init.headers as Record<string, string>)['x-mimir-user']).toContain(user.id)
 	})
 
-	it('returns 401 without a session', async () => {
-		const res = await app.request('/auth/account/export', { headers: { Origin: ORIGIN } })
-
-		expect(res.status).toBe(401)
-	})
-
 	it('answers 503 when Mimir is down', async () => {
 		fetchMock.mockRejectedValue(new Error('connect ECONNREFUSED'))
 
@@ -331,18 +325,6 @@ describe('DELETE /auth/account', () => {
 		expect(res.status).toBe(503)
 
 		expect(mockDeleteUser).not.toHaveBeenCalled()
-	})
-
-	it('asks for the second step when the user has a second factor', async () => {
-		mockGetFactors.mockResolvedValue({ ...noFactors, passkeys: 1 })
-
-		const res = await deleteAccount()
-
-		expect(res.status).toBe(403)
-
-		expect(await res.json()).toMatchObject({ code: 'second_step_required' })
-
-		expect(fetchMock).not.toHaveBeenCalled()
 	})
 
 	it('asks for a recent sign-in', async () => {

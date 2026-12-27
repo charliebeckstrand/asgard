@@ -52,10 +52,6 @@ describe.skipIf(!dockerAvailable)('migrations (integration)', () => {
 		connection = { url: container.getConnectionUri() }
 	})
 
-	afterEach(async () => {
-		await tmp.cleanup()
-	})
-
 	describe('migrate', () => {
 		it('applies the files in order and records each name and checksum', async () => {
 			const first = 'CREATE TABLE widgets (id SERIAL PRIMARY KEY)'
