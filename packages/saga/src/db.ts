@@ -131,6 +131,12 @@ function createPool({
 		}
 	})
 
+	// A connection can also drop during a transaction. The next query on it fails,
+	// which reports it, but the client raises its own error event too.
+	pool.on('connect', (client) => {
+		client.on('error', () => {})
+	})
+
 	return pool
 }
 
@@ -161,7 +167,13 @@ export function createDb(config: () => DbConfig): Db {
 
 				const result = await fn(createQueryable((query) => client.query(query)))
 
-				await client.query('COMMIT')
+				const { command } = await client.query('COMMIT')
+
+				// Postgres answers a COMMIT with ROLLBACK, not an error, when a statement
+				// failed, which `fn` hides if it catches that error.
+				if (command === 'ROLLBACK') {
+					throw new Error('Transaction rolled back, because a statement in it failed')
+				}
 
 				return result
 			} catch (err) {
