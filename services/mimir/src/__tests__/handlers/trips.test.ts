@@ -62,7 +62,12 @@ describe('trips', () => {
 	it('adds a trip with an id and when it was added', async () => {
 		const { trip, places } = await createTrip(USER, draft)
 
-		expect(trip).toEqual({ ...draft, id: expect.any(String), createdAt: expect.any(String) })
+		expect(trip).toEqual({
+			...draft,
+			id: expect.any(String),
+			createdAt: expect.any(String),
+			visitOrder: [],
+		})
 
 		expect(places).toEqual([])
 
@@ -179,6 +184,27 @@ describe('trips', () => {
 			})
 
 			expect(places[0]?.visits).toEqual([{ ...visit, rating: 5, tripId: trip.id }])
+		})
+
+		it('keeps the visits in the order of the stops', async () => {
+			const cafe = await addPlace(USER, { ...place, visits: [visitOn('2026-09-26')] })
+
+			const cafeVisit = cafe.visits[0]?.id ?? ''
+
+			const { trip, places } = await createTrip(USER, {
+				...draft,
+				stops: [
+					{ place: { ...place, name: 'Museum', visits: [visitOn('2026-09-26')] } },
+					{ placeId: cafe.id, visit: { ...visitOn('2026-09-26'), id: cafeVisit } },
+					{ place: { ...place, name: 'Diner', visits: [visitOn('2026-09-26')] } },
+				],
+			})
+
+			const visitAt = (name: string) => places.find((added) => added.name === name)?.visits[0]?.id
+
+			expect(trip.visitOrder).toEqual([visitAt('Museum'), cafeVisit, visitAt('Diner')])
+
+			expect(await listTrips(USER)).toEqual([trip])
 		})
 
 		it('refuses a stop outside the trip, and writes nothing', async () => {

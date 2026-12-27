@@ -65,6 +65,7 @@ export async function listTrips(userId: string): Promise<Trip[]> {
  * Adds a trip, and records each stop's visit on it: a new visit to a stored
  * place, or a new place. A stop's visit with the id of one of the place's
  * visits replaces that visit, which is how an earlier visit joins the trip.
+ * The trip keeps the order of the stops as the order of its visits.
  * Answers with the trip and the places the stops added or changed.
  */
 export async function createTrip(
@@ -82,7 +83,9 @@ export async function createTrip(
 
 		const now = new Date().toISOString()
 
-		const trip: StoredTrip = { ...draft, id: randomUUID(), createdAt: now }
+		const visitOrder: string[] = []
+
+		const trip: StoredTrip = { ...draft, id: randomUUID(), createdAt: now, visitOrder }
 
 		const added: StoredPlace[] = []
 
@@ -98,6 +101,8 @@ export async function createTrip(
 			}
 
 			const stored = { ...visit, id: visit.id ?? randomUUID(), tripId: trip.id }
+
+			visitOrder.push(stored.id)
 
 			if (!('placeId' in stop)) {
 				added.push({ ...stop.place, id: randomUUID(), createdAt: now, visits: [stored] })
