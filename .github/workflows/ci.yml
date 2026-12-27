@@ -95,8 +95,9 @@ jobs:
                   done
 
     # The only check that builds the services. App Platform builds this same
-    # Dockerfile at deploy, so a broken build fails here instead of after merge. Only on pull requests: on main the
-    # deploy builds the image itself right after.
+    # Dockerfile at deploy, so a broken build fails here instead of after merge.
+    # Only on pull requests: on main the deploy builds the image itself right
+    # after.
     # The "Require CI" ruleset on main requires each image's check by name, so
     # a new service here also goes into the ruleset.
     docker:
