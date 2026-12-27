@@ -20,6 +20,8 @@ const DATA_STATUS = {
 	'too-many-trips': 409,
 	'too-many-records': 409,
 	'too-many-folders': 409,
+	'too-many-photos': 409,
+	'too-much-data': 409,
 } as const
 
 type DataErrorCode = keyof typeof DATA_STATUS
@@ -33,4 +35,12 @@ export class DataError extends HTTPException {
 		this.code = code
 		this.name = 'DataError'
 	}
+}
+
+/** The refusal of a write that would keep more bytes than a user may. */
+export function tooMuchData(): DataError {
+	return new DataError(
+		'too-much-data',
+		'There is no room left to save this. Delete something first.',
+	)
 }

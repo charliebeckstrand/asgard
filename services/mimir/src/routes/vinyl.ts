@@ -146,7 +146,7 @@ const addRecordRoute = createRoute({
 		403: notAllowed,
 		404: noFolder,
 		409: errorResponse(
-			`Already keeping ${MAX_RECORDS} records (\`too-many-records\`), or a photo is no longer available (\`photo-missing\`)`,
+			`Already keeping ${MAX_RECORDS} records (\`too-many-records\`), no room is left for it (\`too-many-photos\`, \`too-much-data\`), or a photo is no longer available (\`photo-missing\`)`,
 		),
 	},
 })
@@ -212,7 +212,9 @@ const updateRecordRoute = createRoute({
 		401: notSignedIn,
 		403: notAllowed,
 		404: noRecord,
-		409: errorResponse('A photo is no longer available (`photo-missing`)'),
+		409: errorResponse(
+			'A photo is no longer available (`photo-missing`), or no room is left for it (`too-many-photos`, `too-much-data`)',
+		),
 	},
 })
 

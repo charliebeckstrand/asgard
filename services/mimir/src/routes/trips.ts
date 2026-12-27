@@ -51,7 +51,7 @@ const createTripRoute = createRoute({
 		401: errorResponse('Not signed in'),
 		403: errorResponse('No user role, or email not verified'),
 		409: errorResponse(
-			`Already keeping ${MAX_TRIPS} trips (\`too-many-trips\`), or as many places or visits as allowed (\`too-many-places\`, \`too-many-visits\`), or a photo is no longer available (\`photo-missing\`)`,
+			`Already keeping ${MAX_TRIPS} trips (\`too-many-trips\`), or as many places or visits as allowed (\`too-many-places\`, \`too-many-visits\`), no room is left for it (\`too-many-photos\`, \`too-much-data\`), or a photo is no longer available (\`photo-missing\`)`,
 		),
 	},
 })
@@ -74,7 +74,7 @@ const updateTripRoute = createRoute({
 		403: errorResponse('No user role, or email not verified'),
 		404: errorResponse('No trip with that id (`trip-not-found`)'),
 		409: errorResponse(
-			'The new days would leave out one of its visits (`trip-days-exclude-visits`), or a photo is no longer available (`photo-missing`)',
+			'The new days would leave out one of its visits (`trip-days-exclude-visits`), no room is left for it (`too-many-photos`, `too-much-data`), or a photo is no longer available (`photo-missing`)',
 		),
 	},
 })
@@ -97,6 +97,7 @@ const orderTripRoute = createRoute({
 		401: errorResponse('Not signed in'),
 		403: errorResponse('No user role, or email not verified'),
 		404: errorResponse('No trip with that id (`trip-not-found`)'),
+		409: errorResponse('No room is left for it (`too-much-data`)'),
 	},
 })
 

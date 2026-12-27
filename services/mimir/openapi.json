@@ -1714,7 +1714,7 @@
 						}
 					},
 					"409": {
-						"description": "Already keeping 1000 places (`too-many-places`), or a photo is no longer available (`photo-missing`)",
+						"description": "Already keeping 1000 places (`too-many-places`), no room is left for it (`too-many-photos`, `too-much-data`), or a photo is no longer available (`photo-missing`)",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1808,7 +1808,7 @@
 						}
 					},
 					"409": {
-						"description": "A photo is no longer available (`photo-missing`)",
+						"description": "A photo is no longer available (`photo-missing`), or no room is left for it (`too-many-photos`, `too-much-data`)",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -1962,7 +1962,7 @@
 						}
 					},
 					"409": {
-						"description": "Already keeping 1000 trips (`too-many-trips`), or as many places or visits as allowed (`too-many-places`, `too-many-visits`), or a photo is no longer available (`photo-missing`)",
+						"description": "Already keeping 1000 trips (`too-many-trips`), or as many places or visits as allowed (`too-many-places`, `too-many-visits`), no room is left for it (`too-many-photos`, `too-much-data`), or a photo is no longer available (`photo-missing`)",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -2056,7 +2056,7 @@
 						}
 					},
 					"409": {
-						"description": "The new days would leave out one of its visits (`trip-days-exclude-visits`), or a photo is no longer available (`photo-missing`)",
+						"description": "The new days would leave out one of its visits (`trip-days-exclude-visits`), no room is left for it (`too-many-photos`, `too-much-data`), or a photo is no longer available (`photo-missing`)",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -2196,6 +2196,16 @@
 					},
 					"404": {
 						"description": "No trip with that id (`trip-not-found`)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "No room is left for it (`too-much-data`)",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -2429,6 +2439,16 @@
 								}
 							}
 						}
+					},
+					"409": {
+						"description": "No room is left for it (`too-much-data`)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
 					}
 				}
 			},
@@ -2584,6 +2604,16 @@
 					},
 					"403": {
 						"description": "No user role, or email not verified",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "No room is left for it (`too-much-data`)",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -2991,7 +3021,7 @@
 						}
 					},
 					"409": {
-						"description": "Already keeping 5000 records (`too-many-records`), or a photo is no longer available (`photo-missing`)",
+						"description": "Already keeping 5000 records (`too-many-records`), no room is left for it (`too-many-photos`, `too-much-data`), or a photo is no longer available (`photo-missing`)",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -3255,7 +3285,7 @@
 						}
 					},
 					"409": {
-						"description": "A photo is no longer available (`photo-missing`)",
+						"description": "A photo is no longer available (`photo-missing`), or no room is left for it (`too-many-photos`, `too-much-data`)",
 						"content": {
 							"application/json": {
 								"schema": {

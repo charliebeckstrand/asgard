@@ -21,6 +21,7 @@ import {
 	PutObjectCommand,
 	S3Client,
 } from '@aws-sdk/client-s3'
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import sharp from 'sharp'
 import {
 	deletePhotos,
@@ -116,6 +117,30 @@ describe('storage', () => {
 		vi.setSystemTime(new Date('2026-10-10T12:30:00Z'))
 
 		expect(await photoUrl(KEY)).not.toBe(first)
+	})
+
+	it("signs a read as the SDK's own `getSignedUrl` does", async () => {
+		const now = new Date('2026-10-10T12:15:00Z')
+
+		vi.useFakeTimers({ now, toFake: ['Date'] })
+
+		const client = new S3Client({
+			region: 'nyc3',
+			endpoint: 'https://nyc3.digitaloceanspaces.com',
+			credentials: { accessKeyId: 'key', secretAccessKey: 'secret' },
+			requestChecksumCalculation: 'WHEN_REQUIRED',
+			responseChecksumValidation: 'WHEN_REQUIRED',
+		})
+
+		const command = new GetObjectCommand({ Bucket: 'ivory-photos', Key: KEY })
+
+		const expected = new URL(await getSignedUrl(client, command, { expiresIn: 3600 }))
+
+		const url = new URL(await photoUrl(KEY))
+
+		expect(`${url.origin}${url.pathname}`).toBe(`${expected.origin}${expected.pathname}`)
+
+		expect(Object.fromEntries(url.searchParams)).toEqual(Object.fromEntries(expected.searchParams))
 	})
 
 	it('keeps an upload in a folder of the same name, and a saved photo where it is', () => {

@@ -11,7 +11,7 @@ import {
 } from '../lib/schemas.ts'
 import { savedKey } from '../lib/storage.ts'
 import { changeDocuments, readDocument } from './documents.ts'
-import { checkKept, deleteUnused, keepUploads, presentPhotos } from './photos.ts'
+import { checkPhotos, deleteUnused, keepUploads, presentPhotos } from './photos.ts'
 
 /**
  * What places and trips share. A visit can name a trip, so a write of either
@@ -59,12 +59,12 @@ export function allVisits(places: unknown[]): StoredVisit[] {
 	return places.flatMap((record) => readPlace(record)?.visits ?? [])
 }
 
-/** Every photo key the places and trips use. */
-function photoKeys(places: unknown[], trips: unknown[]): Set<string> {
-	return new Set([
+/** Every photo key the places and trips hold, one that two records hold twice. */
+function photoKeys(places: unknown[], trips: unknown[]): string[] {
+	return [
 		...allVisits(places).flatMap((visit) => visit.photos),
 		...trips.flatMap((record) => readTrip(record)?.photos ?? []),
-	])
+	]
 }
 
 /** What a change of places and trips gives back: the result, and each new document. */
@@ -86,7 +86,7 @@ function replaceKeys<V>(value: V, keys: Map<string, string>): V {
 }
 
 /** Every photo key the user's places and trips hold now, read without the lock. */
-async function heldPhotos(userId: string): Promise<Set<string>> {
+async function heldPhotos(userId: string): Promise<string[]> {
 	const [places, trips] = await Promise.all([
 		readDocument(userId, 'places'),
 		readDocument(userId, 'trips'),
@@ -114,9 +114,9 @@ export async function changeTravel<T>(
 ): Promise<T> {
 	const kept = await keepUploads(userId, photos, () => heldPhotos(userId))
 
-	let held = new Set<string>()
+	let held: string[] = []
 
-	let stored = new Set<string>()
+	let stored: string[] = []
 
 	const result = await changeDocuments(userId, ['places', 'trips'], ([placesDoc, tripsDoc]) => {
 		const places = records(placesDoc)
@@ -129,11 +129,11 @@ export async function changeTravel<T>(
 
 		const drafted = photoKeys(changed.places ?? places, changed.trips ?? trips)
 
-		const saved = new Map([...drafted].map((key) => [key, savedKey(key)]))
+		const saved = new Map(drafted.map((key) => [key, savedKey(key)]))
 
-		stored = new Set(saved.values())
+		stored = drafted.map(savedKey)
 
-		checkKept(stored, held, kept)
+		checkPhotos(held, stored, kept)
 
 		return {
 			result: replaceKeys(changed.result, saved),

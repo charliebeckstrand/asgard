@@ -32,6 +32,7 @@ const recordResultRoute = createRoute({
 		400: errorResponse('Invalid result'),
 		401: errorResponse('Not signed in'),
 		403: errorResponse('No user role, or email not verified'),
+		409: errorResponse('No room is left for it (`too-much-data`)'),
 	},
 })
 

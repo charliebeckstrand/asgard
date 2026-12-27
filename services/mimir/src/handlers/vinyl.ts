@@ -1,6 +1,6 @@
 import { type Queryable, sql } from 'saga'
 import { db } from '../lib/db.ts'
-import { DataError } from '../lib/errors.ts'
+import { DataError, tooMuchData } from '../lib/errors.ts'
 import {
 	MAX_FOLDERS,
 	MAX_RECORDS,
@@ -15,12 +15,18 @@ import {
 	type VinylSummary,
 } from '../lib/schemas.ts'
 import { savedKey } from '../lib/storage.ts'
-import { checkKept, deleteUnused, keepUploads, presentPhoto, presentPhotos } from './photos.ts'
+import { checkPhotos, deleteUnused, keepUploads, presentPhoto, presentPhotos } from './photos.ts'
 
 /**
  * The vinyl collection of each user: a row for each record and each folder. A
  * record is in one folder or in none.
  */
+
+/**
+ * The most bytes of JSON the records of one user may take. A list or an export
+ * holds them all in memory. A full collection of ordinary records is about 7.5 MB.
+ */
+export const MAX_VINYL_BYTES = 10_000_000
 
 type RecordRow = { id: string; folder_id: string | null; value: unknown; created_at: string }
 
@@ -32,17 +38,20 @@ function noFolder(): DataError {
 	return new DataError('folder-not-found', 'No folder with that id')
 }
 
-/** The saved keys of every photo that the user's records hold, as covers and as photos. */
-async function heldPhotos(userId: string, q: Queryable = db): Promise<Set<string>> {
+/**
+ * The saved keys of every photo that the user's records hold, as covers and as
+ * photos, one that two records hold twice.
+ */
+async function heldPhotos(userId: string, q: Queryable = db): Promise<string[]> {
 	const rows = await q.many<{ key: string }>(sql`
 		SELECT value -> 'cover' ->> 'key' AS key FROM vinyl_records
 		WHERE user_id = ${userId} AND value -> 'cover' ? 'key'
-		UNION
+		UNION ALL
 		SELECT jsonb_array_elements_text(value -> 'photos') FROM vinyl_records
 		WHERE user_id = ${userId}
 	`)
 
-	return new Set(rows.map((row) => row.key))
+	return rows.map((row) => row.key)
 }
 
 /**
@@ -60,13 +69,23 @@ function changeVinyl<T>(userId: string, change: (tx: Queryable) => Promise<T>): 
 	})
 }
 
+/** Refuses a write that leaves the collection past {@link MAX_VINYL_BYTES}. */
+async function checkSize(userId: string, tx: Queryable): Promise<void> {
+	const size = await tx.val<number>(sql`
+		SELECT coalesce(sum(octet_length(value::text)), 0)::int FROM vinyl_records
+		WHERE user_id = ${userId}
+	`)
+
+	if (size > MAX_VINYL_BYTES) throw tooMuchData()
+}
+
 /**
- * Like {@link changeVinyl}, for a write that can add or drop photos. `photos`
- * are those of the draft, which the write stores by their saved keys. Two
- * records can hold one photo, such as after a save that was sent twice, so
+ * Like {@link changeVinyl}, for a write that changes what the records hold.
+ * `photos` are those of the draft, which the write stores by their saved keys.
+ * Two records can hold one photo, such as after a save that was sent twice, so
  * only a photo that no record holds anymore is deleted.
  */
-async function changePhotos<T>(
+async function changeRecords<T>(
 	userId: string,
 	photos: string[],
 	change: (tx: Queryable) => Promise<T>,
@@ -76,11 +95,13 @@ async function changePhotos<T>(
 	const { result, before, after } = await changeVinyl(userId, async (tx) => {
 		const before = await heldPhotos(userId, tx)
 
-		checkKept(photos.map(savedKey), before, kept)
-
 		const result = await change(tx)
 
-		return { result, before, after: await heldPhotos(userId, tx) }
+		const after = await heldPhotos(userId, tx)
+
+		checkPhotos(before, after, kept)
+
+		return { result, before, after }
 	})
 
 	await deleteUnused(userId, before, after)
@@ -182,7 +203,7 @@ export async function addRecord(
 ): Promise<VinylRecord> {
 	const value = storedValue(draft)
 
-	const row = await changePhotos(userId, draftPhotos(draft), async (tx) => {
+	const row = await changeRecords(userId, draftPhotos(draft), async (tx) => {
 		if (folderId !== undefined) await checkFolder(userId, folderId, tx)
 
 		const held = await tx.val<number>(
@@ -196,11 +217,15 @@ export async function addRecord(
 			)
 		}
 
-		return tx.one<RecordRow>(sql`
+		const added = await tx.one<RecordRow>(sql`
 			INSERT INTO vinyl_records (user_id, folder_id, value)
 			VALUES (${userId}, ${folderId ?? null}, ${sql.json(value)}::jsonb)
 			RETURNING id, folder_id, value, created_at
 		`)
+
+		await checkSize(userId, tx)
+
+		return added
 	})
 
 	return present(row, value)
@@ -214,7 +239,7 @@ export async function updateRecord(
 ): Promise<VinylRecord> {
 	const value = storedValue(draft)
 
-	const row = await changePhotos(userId, draftPhotos(draft), async (tx) => {
+	const row = await changeRecords(userId, draftPhotos(draft), async (tx) => {
 		const updated = await tx.first<RecordRow>(sql`
 			UPDATE vinyl_records SET value = ${sql.json(value)}::jsonb, updated_at = now()
 			WHERE user_id = ${userId} AND id = ${id}
@@ -222,6 +247,8 @@ export async function updateRecord(
 		`)
 
 		if (updated === null) throw noRecord()
+
+		await checkSize(userId, tx)
 
 		return updated
 	})
@@ -231,7 +258,7 @@ export async function updateRecord(
 
 /** Removes records and their photos. An id that names none is left out. */
 export async function removeRecords(userId: string, ids: string[]): Promise<void> {
-	await changePhotos(userId, [], (tx) =>
+	await changeRecords(userId, [], (tx) =>
 		tx.exec(sql`DELETE FROM vinyl_records WHERE user_id = ${userId} AND id = ANY(${ids}::uuid[])`),
 	)
 }
