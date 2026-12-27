@@ -2,6 +2,10 @@ packages:
   - "packages/*"
   - "services/*"
 
+# Refuses a release published with weaker proof of its origin than an earlier
+# one had, such as a package that loses its provenance when a token is stolen.
+trustPolicy: no-downgrade
+
 allowBuilds:
   lefthook: true
   cpu-features: false
