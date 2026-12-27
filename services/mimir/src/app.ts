@@ -3,7 +3,6 @@ import { rateLimit } from 'grid/middleware'
 import { bearerAuth } from 'hono/bearer-auth'
 import { except } from 'hono/combine'
 import { apps } from './apps/index.ts'
-import { currentPath } from './apps/moved-paths.ts'
 import { environment } from './lib/env.ts'
 import { logger } from './lib/log.ts'
 import { forwardedUser, type UserEnv, userKey } from './middleware/user.ts'
@@ -25,11 +24,6 @@ export function createMimirApp() {
 		description: 'App data, reached through bifrost',
 		logger: logger(),
 	})
-
-	// Assigned, because Hono takes this option only from an app with strict paths.
-	const { getPath } = app
-
-	Object.assign(app, { getPath: (request: Request) => currentPath(getPath(request)) })
 
 	// Per user, not per address: Midgard's server reads for its pages, so many
 	// users share its address. A page load reads a few lists, and each change is
