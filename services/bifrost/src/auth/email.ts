@@ -29,6 +29,13 @@ export const EMAIL_INTERVAL_SECONDS = 60
 export const LINK_LIMITS: EmailLimits = { kind: 'link', total: 80, unverified: 50, recipient: 5 }
 
 /**
+ * The limits of the code that goes to a new email. No one has proven that the
+ * address is theirs, so it counts as a link does, but apart from them: an email
+ * change must not use up the owner's reset links, or show how many went out.
+ */
+export const EMAIL_CHANGE_LIMITS: EmailLimits = { ...LINK_LIMITS, kind: 'email_change' }
+
+/**
  * The limits of notices about an account (a sign-in change, a deletion),
  * which only its signed-in owner can set off. They may use the whole quota.
  */
@@ -365,9 +372,8 @@ export async function startEmailChange(
 		},
 		{
 			interval: EMAIL_INTERVAL_SECONDS,
-			// No one has proven the new address is theirs, so it counts as a link does.
 			email: { to, verified: false },
-			limits: LINK_LIMITS,
+			limits: EMAIL_CHANGE_LIMITS,
 		},
 	)
 

@@ -1,8 +1,9 @@
 import { type Db, type Queryable, type SqlFragment, sql } from 'saga'
+import { isEmailFree } from './free-email.js'
 
 export type EmailPurpose = 'verify_email' | 'reset_password'
 
-type EmailKind = 'link' | 'notice' | 'code'
+type EmailKind = 'link' | 'notice' | 'code' | 'email_change'
 
 /** The most emails that can have gone out in a day for one of `kind` to still go. */
 export interface EmailLimits {
@@ -220,7 +221,7 @@ export function createEmailTokenRepository(db: Db) {
 
 		/**
 		 * Returns the email that the session asked to change to, or null when the
-		 * code is wrong or the change is not live. The `limit`th wrong try deletes
+		 * code is wrong, the change is not live, or someone else has the email. The `limit`th wrong try deletes
 		 * the change.
 		 */
 		async checkEmailChange(
@@ -239,7 +240,9 @@ export function createEmailTokenRepository(db: Db) {
 
 				if (!change) return null
 
-				if (change.code_hash === codeHash) return change.email
+				if (change.code_hash === codeHash) {
+					return (await isEmailFree(tx, change.email, userId)) ? change.email : null
+				}
 
 				await tx.exec(
 					change.failed_tries + 1 < limit
@@ -270,18 +273,13 @@ export function createEmailTokenRepository(db: Db) {
 					`,
 				)
 
-				if (live === 0) return false
+				if (live === 0 || !(await isEmailFree(tx, email, userId))) return false
 
 				const changed = await tx.first<{ old_email: string }>(
 					sql`
 						UPDATE users SET email = ${email}, is_verified = true
 						FROM (SELECT email FROM users WHERE id = ${userId}) old
 						WHERE id = ${userId}
-						AND NOT EXISTS (SELECT 1 FROM users WHERE email = ${email})
-						AND NOT EXISTS (
-							SELECT 1 FROM email_reversals
-							WHERE email = ${email} AND user_id <> ${userId} AND expires_at > now()
-						)
 						RETURNING old.email AS old_email
 					`,
 				)

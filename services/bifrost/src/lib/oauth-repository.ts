@@ -1,4 +1,5 @@
 import { type Db, sql } from 'saga'
+import { isEmailFree } from './free-email.js'
 import { isLastSignIn, lockSignInWays } from './sign-in-ways.js'
 
 export type OAuthProvider = 'github' | 'google'
@@ -74,13 +75,12 @@ export function createOAuthRepository(db: Db) {
 		 */
 		async createUserWithIdentity({ provider, subject, email }: OAuthIdentity & { email: string }) {
 			return db.tx(async (tx) => {
+				if (!(await isEmailFree(tx, email))) return 'email_exists' as const
+
 				const user = await tx.first<{ id: string }>(
 					sql`
 						INSERT INTO users (email, hashed_password, is_verified)
-						SELECT ${email}, NULL, true
-						WHERE NOT EXISTS (
-							SELECT 1 FROM email_reversals WHERE email = ${email} AND expires_at > now()
-						)
+						VALUES (${email}, NULL, true)
 						ON CONFLICT (email) DO NOTHING
 						RETURNING id
 					`,

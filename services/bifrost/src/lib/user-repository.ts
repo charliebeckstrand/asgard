@@ -1,5 +1,6 @@
 import { type Db, type Queryable, sql } from 'saga'
 import type { User } from 'skuld'
+import { isEmailFree } from './free-email.js'
 import { lockSignInWays } from './sign-in-ways.js'
 
 export interface CredentialsRow {
@@ -30,17 +31,18 @@ export function createUserRepository(db: Db) {
 		 * it until a change that they can still undo.
 		 */
 		async insertUser(email: string, hashedPassword: string, name: string | null = null) {
-			return db.first<User>(
-				sql`
-					INSERT INTO users (email, hashed_password, name)
-					SELECT ${email}, ${hashedPassword}, ${name}
-					WHERE NOT EXISTS (
-						SELECT 1 FROM email_reversals WHERE email = ${email} AND expires_at > now()
-					)
-					ON CONFLICT (email) DO NOTHING
-					RETURNING ${userColumns}
-				`,
-			)
+			return db.tx(async (tx) => {
+				if (!(await isEmailFree(tx, email))) return null
+
+				return tx.first<User>(
+					sql`
+						INSERT INTO users (email, hashed_password, name)
+						VALUES (${email}, ${hashedPassword}, ${name})
+						ON CONFLICT (email) DO NOTHING
+						RETURNING ${userColumns}
+					`,
+				)
+			})
 		},
 
 		async getCredentialsByEmail(email: string) {
