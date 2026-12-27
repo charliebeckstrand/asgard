@@ -149,6 +149,10 @@ const recordFields = {
 		description: 'The color of the vinyl, in words',
 		example: 'Transparent red, black marble',
 	}),
+	pressing: optionalText('pressing').openapi({
+		description: 'What else tells this pressing from the others of the album, in words',
+		example: 'Record Store Day 2019, gatefold',
+	}),
 	genres: z.array(text('genres')).max(MAX_GENRES, `A record holds at most ${MAX_GENRES} genres.`),
 	releaseId: uuid('releaseId').optional().openapi({
 		description: 'The MusicBrainz release it was added from. A record typed by hand has none.',

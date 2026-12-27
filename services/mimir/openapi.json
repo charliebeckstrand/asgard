@@ -924,6 +924,12 @@
 						"description": "The color of the vinyl, in words",
 						"example": "Transparent red, black marble"
 					},
+					"pressing": {
+						"type": "string",
+						"maxLength": 2000,
+						"description": "What else tells this pressing from the others of the album, in words",
+						"example": "Record Store Day 2019, gatefold"
+					},
 					"genres": {
 						"type": "array",
 						"items": {
@@ -1319,6 +1325,12 @@
 						"maxLength": 2000,
 						"description": "The color of the vinyl, in words",
 						"example": "Transparent red, black marble"
+					},
+					"pressing": {
+						"type": "string",
+						"maxLength": 2000,
+						"description": "What else tells this pressing from the others of the album, in words",
+						"example": "Record Store Day 2019, gatefold"
 					},
 					"genres": {
 						"type": "array",

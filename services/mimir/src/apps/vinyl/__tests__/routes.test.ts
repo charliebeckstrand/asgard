@@ -80,6 +80,7 @@ describe('vinyl', () => {
 			format: '12-inch',
 			discs: 1,
 			color: 'Transparent red',
+			pressing: 'Record Store Day 2019',
 			genres: ['rock'],
 			tracks: [{ position: 'A1', title: 'Second Hand News', seconds: 163 }],
 			releaseId: '0a8e8d55-4b83-4f8a-9732-fbb5ded9f344',
