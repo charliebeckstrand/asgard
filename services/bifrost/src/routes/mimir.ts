@@ -103,12 +103,8 @@ async function forward(c: Context<SessionEnv>): Promise<Response> {
 // sign-in.
 const FORWARDED = ['places', 'picks', 'numbers', 'vinyl', 'photos']
 
-// From before each path started with its app, and still answered by Mimir (its
-// `apps/moved-paths.ts`). They go once Midgard calls none of them.
-const MOVED = ['trips', 'predictions', 'games']
-
 const mimirRoutes = new Hono<SessionEnv>()
 
-for (const name of [...FORWARDED, ...MOVED]) mimirRoutes.all(`/${name}/*`, forward)
+for (const name of FORWARDED) mimirRoutes.all(`/${name}/*`, forward)
 
 export { mimirRoutes }

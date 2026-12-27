@@ -56,10 +56,6 @@ describe('Mimir routes', () => {
 		['GET', '/api/vinyl'],
 		['PUT', '/api/vinyl/folders/order'],
 		['POST', '/api/photos/uploads'],
-		// Until Midgard calls none of these.
-		['GET', '/api/trips'],
-		['PUT', '/api/predictions/2026/5'],
-		['POST', '/api/games/numbers/results'],
 	])('forwards %s %s to the same path on Mimir', async (method, path) => {
 		await app.request(path, { method, headers, body: method === 'GET' ? undefined : '{}' })
 
