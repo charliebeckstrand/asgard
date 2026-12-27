@@ -1,5 +1,5 @@
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import { validationHook } from '../../http/validation-hook.js'
+import { validationHook } from '../../http/validation-hook.ts'
 
 const app = new OpenAPIHono({ defaultHook: validationHook })
 

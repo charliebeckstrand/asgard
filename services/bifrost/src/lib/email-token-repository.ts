@@ -1,6 +1,6 @@
 import { type Db, type Queryable, type SqlFragment, sql } from 'saga'
-import { isEmailFree } from './free-email.js'
-import { forgetDevices } from './known-devices.js'
+import { isEmailFree } from './free-email.ts'
+import { forgetDevices } from './known-devices.ts'
 
 export type EmailPurpose = 'verify_email' | 'reset_password'
 

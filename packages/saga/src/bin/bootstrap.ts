@@ -1,6 +1,5 @@
-#!/usr/bin/env tsx
 import { discoverManifests, findWorkspaceRoot } from 'grid/manifest'
-import { bootstrapDatabases, type DatabaseSpec } from '../bootstrap.js'
+import { bootstrapDatabases, type DatabaseSpec } from '../bootstrap.ts'
 
 const adminUrl = process.env.POSTGRES_ADMIN_URL
 

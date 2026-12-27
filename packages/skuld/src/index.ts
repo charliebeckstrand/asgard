@@ -3,7 +3,7 @@ export {
 	createListSchema,
 	MessageSchema,
 	toList,
-} from './composites.js'
+} from './composites.ts'
 
 // Primitives — reusable atomic schema building blocks
 export {
@@ -11,7 +11,7 @@ export {
 	IdSchema,
 	IpAddressSchema,
 	TimestampSchema,
-} from './primitives.js'
+} from './primitives.ts'
 
 // Security — threats and IP bans
 export {
@@ -24,7 +24,7 @@ export {
 	type ThreatList,
 	ThreatListSchema,
 	ThreatSchema,
-} from './security.js'
+} from './security.ts'
 
 // User — the user account and its roles
-export { type Role, type User, UserSchema } from './user.js'
+export { type Role, type User, UserSchema } from './user.ts'

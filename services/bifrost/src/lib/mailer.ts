@@ -1,5 +1,5 @@
-import { environment } from './env.js'
-import { logger } from './log.js'
+import { environment } from './env.ts'
+import { logger } from './log.ts'
 
 /** A plain-text email. */
 export interface Email {

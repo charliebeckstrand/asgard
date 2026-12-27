@@ -1,19 +1,19 @@
-export type { OAuthProvider } from '../lib/oauth-repository.js'
-export { turnstileSiteKey } from '../lib/turnstile.js'
+export type { OAuthProvider } from '../lib/oauth-repository.ts'
+export { turnstileSiteKey } from '../lib/turnstile.ts'
 export {
 	addPassword,
 	changePassword,
 	confirmSession,
 	removePassword,
 	type SignInProof,
-} from './confirm.js'
+} from './confirm.ts'
 export {
 	authenticateUser,
 	checkTurnstile,
 	KNOWN_DEVICE_TTL_SECONDS,
 	registerUser,
 	rememberDevice,
-} from './credentials.js'
+} from './credentials.ts'
 export {
 	confirmEmailChange,
 	requestPasswordReset,
@@ -25,8 +25,8 @@ export {
 	sendVerificationEmail,
 	startEmailChange,
 	verifyEmail,
-} from './email.js'
-export { AuthError } from './errors.js'
+} from './email.ts'
+export { AuthError } from './errors.ts'
 export {
 	checkMfaKey,
 	confirmTotp,
@@ -36,7 +36,7 @@ export {
 	type SecondFactorProof,
 	startTotpSetup,
 	verifySession,
-} from './mfa.js'
+} from './mfa.ts'
 export {
 	completeOAuth,
 	enabledProviders,
@@ -45,7 +45,7 @@ export {
 	safeReturnTo,
 	startOAuth,
 	unlinkIdentity,
-} from './oauth.js'
+} from './oauth.ts'
 export {
 	authenticatePasskey,
 	createAuthenticationOptions,
@@ -54,9 +54,9 @@ export {
 	getPasskeys,
 	registerPasskey,
 	renamePasskey,
-} from './passkeys.js'
+} from './passkeys.ts'
 export {
 	createSession,
 	findSession,
 	SESSION_TTL_SECONDS,
-} from './sessions.js'
+} from './sessions.ts'

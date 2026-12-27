@@ -1,7 +1,7 @@
 import { reportEvent } from 'vidar/client'
-import { sessionRepository } from '../lib/repositories.js'
-import type { Session } from '../lib/schemas.js'
-import { AuthError } from './errors.js'
+import { sessionRepository } from '../lib/repositories.ts'
+import type { Session } from '../lib/schemas.ts'
+import { AuthError } from './errors.ts'
 
 /** The wrong passwords, passkeys and codes a session gets. The last one ends it. */
 export const MAX_SESSION_TRIES = 5

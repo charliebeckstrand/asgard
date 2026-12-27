@@ -6,7 +6,7 @@ import {
 	discoverManifests,
 	findWorkspaceRoot,
 	type ManifestVar,
-} from './manifest.js'
+} from './manifest.ts'
 
 export interface SyncEnvOptions {
 	/**

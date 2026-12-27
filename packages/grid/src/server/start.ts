@@ -1,6 +1,6 @@
 import { type ServerType, serve } from '@hono/node-server'
-import type { Logger } from '../log/logger.js'
-import { setupLifecycle } from './lifecycle.js'
+import type { Logger } from '../log/logger.ts'
+import { setupLifecycle } from './lifecycle.ts'
 
 interface ServiceOptions {
 	/** What the start-up log line calls the service. */

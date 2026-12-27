@@ -1,1 +1,1 @@
-export { default } from './src/config.js'
+export { default } from './src/config.ts'

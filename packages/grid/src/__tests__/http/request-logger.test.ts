@@ -1,8 +1,8 @@
 import { Hono } from 'hono'
 import { requestId } from 'hono/request-id'
 import { pino } from 'pino'
-import { type RequestLoggerEnv, requestLogger } from '../../http/request-logger.js'
-import { CaptureStream, flush } from '../capture-stream.js'
+import { type RequestLoggerEnv, requestLogger } from '../../http/request-logger.ts'
+import { CaptureStream, flush } from '../capture-stream.ts'
 
 function createTestApp() {
 	const dest = new CaptureStream()

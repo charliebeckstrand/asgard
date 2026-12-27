@@ -1,5 +1,5 @@
-import { environment } from './env.js'
-import { logger } from './log.js'
+import { environment } from './env.ts'
+import { logger } from './log.ts'
 
 /**
  * The key that the sign-up page shows Cloudflare Turnstile with. Null without

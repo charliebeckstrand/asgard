@@ -4,35 +4,15 @@
 	"description": "The service kit: the Hono app with OpenAPI docs, errors, logging, health, environment and lifecycle",
 	"type": "module",
 	"exports": {
-		".": {
-			"types": "./src/index.ts",
-			"default": "./dist/index.js"
-		},
-		"./log": {
-			"types": "./src/entry/log.ts",
-			"default": "./dist/log.js"
-		},
-		"./middleware": {
-			"types": "./src/entry/middleware.ts",
-			"default": "./dist/middleware.js"
-		},
-		"./environment": {
-			"types": "./src/entry/environment.ts",
-			"default": "./dist/environment.js"
-		},
-		"./manifest": {
-			"types": "./src/entry/manifest.ts",
-			"default": "./dist/manifest.js"
-		},
-		"./server": {
-			"types": "./src/entry/server.ts",
-			"default": "./dist/server.js"
-		}
+		".": "./src/index.ts",
+		"./log": "./src/entry/log.ts",
+		"./middleware": "./src/entry/middleware.ts",
+		"./environment": "./src/entry/environment.ts",
+		"./manifest": "./src/entry/manifest.ts",
+		"./server": "./src/entry/server.ts"
 	},
 	"scripts": {
-		"build": "tsup",
-		"dev": "tsup --watch",
-		"sync-env": "tsx src/bin/sync-env.ts",
+		"sync-env": "node src/bin/sync-env.ts",
 		"lint": "biome check .",
 		"lint:fix": "biome check --write .",
 		"test": "vitest run",
@@ -52,8 +32,6 @@
 		"@biomejs/biome": "^2.6.12",
 		"@types/node": "^26.6.12",
 		"pino-pretty": "^13.2.0",
-		"tsup": "^9.0.0",
-		"tsx": "^4.23.15",
 		"typescript": "^7.0.2",
 		"vali": "workspace:*",
 		"vitest": "^5.1.2"

@@ -1,10 +1,10 @@
 import { getIpAddress } from 'grid/middleware'
 import type { Context } from 'hono'
-import { sendSecurityNotice } from '../auth/index.js'
-import { appOrigin } from './app-origin.js'
-import { logger } from './log.js'
-import { activityRepository } from './repositories.js'
-import type { Activity, ActivityAction } from './schemas.js'
+import { sendSecurityNotice } from '../auth/index.ts'
+import { appOrigin } from './app-origin.ts'
+import { logger } from './log.ts'
+import { activityRepository } from './repositories.ts'
+import type { Activity, ActivityAction } from './schemas.ts'
 
 const RECENT_ACTIVITY_LIMIT = 50
 

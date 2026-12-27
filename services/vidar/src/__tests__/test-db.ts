@@ -2,7 +2,7 @@ import { resolve } from 'node:path'
 import { migrate, sql } from 'saga'
 import { type StartedPostgreSqlContainer, startPostgres } from 'vali/containers'
 import { stubServiceEnv } from 'vali/env'
-import { db } from '../lib/db.js'
+import { db } from '../lib/db.ts'
 
 const migrationsDir = resolve(import.meta.dirname, '../../migrations')
 

@@ -1,4 +1,4 @@
-import { safeEqual } from '../../auth/safe-equal.js'
+import { safeEqual } from '../../auth/safe-equal.ts'
 
 describe('safeEqual', () => {
 	it('matches equal strings', () => {

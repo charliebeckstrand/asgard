@@ -10,21 +10,21 @@ const { mockListThreats, mockResolveThreat, mockListBans, mockRemoveBan } = vi.h
 	mockRemoveBan: vi.fn(),
 }))
 
-vi.mock('../../auth/index.js', { spy: true })
+vi.mock('../../auth/index.ts', { spy: true })
 
 vi.mock('vidar/client', async () => ({
-	...(await import('../vidar-client-mock.js')),
+	...(await import('../vidar-client-mock.ts')),
 	listThreats: (...args: unknown[]) => mockListThreats(...args),
 	resolveThreat: (...args: unknown[]) => mockResolveThreat(...args),
 	listBans: (...args: unknown[]) => mockListBans(...args),
 	removeBan: (...args: unknown[]) => mockRemoveBan(...args),
 }))
 
-vi.mock('../../lib/db.js', () => import('../db-mock.js'))
+vi.mock('../../lib/db.ts', () => import('../db-mock.ts'))
 
-import { createBifrostApp } from '../../app.js'
-import * as auth from '../../auth/index.js'
-import { ADMIN_ID, makeSession, makeUser, ORIGIN } from '../fixtures.js'
+import { createBifrostApp } from '../../app.ts'
+import * as auth from '../../auth/index.ts'
+import { ADMIN_ID, makeSession, makeUser, ORIGIN } from '../fixtures.ts'
 
 const mockFindSession = vi.mocked(auth.findSession)
 

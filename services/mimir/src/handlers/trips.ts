@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { DataError } from '../lib/errors.js'
+import { DataError } from '../lib/errors.ts'
 import {
 	MAX_PLACE_VISITS,
 	type NewTrip,
@@ -10,9 +10,9 @@ import {
 	type Trip,
 	type TripDraft,
 	type TripStop,
-} from '../lib/schemas.js'
-import { readDocument } from './documents.js'
-import { MAX_PLACES, newestFirst, tooManyPlaces } from './places.js'
+} from '../lib/schemas.ts'
+import { readDocument } from './documents.ts'
+import { MAX_PLACES, newestFirst, tooManyPlaces } from './places.ts'
 import {
 	allVisits,
 	changeTravel,
@@ -26,7 +26,7 @@ import {
 	readTrip,
 	records,
 	replaceRecord,
-} from './travel.js'
+} from './travel.ts'
 
 /**
  * The trips of each user, in one document beside their places. A trip is a

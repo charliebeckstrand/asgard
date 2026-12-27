@@ -3,11 +3,11 @@ const { env, log } = vi.hoisted(() => ({
 	log: { warn: vi.fn() },
 }))
 
-vi.mock('../env.js', () => ({ environment: () => env }))
+vi.mock('../env.ts', () => ({ environment: () => env }))
 
-vi.mock('../log.js', () => ({ logger: () => log }))
+vi.mock('../log.ts', () => ({ logger: () => log }))
 
-import { sendEmail } from '../mailer.js'
+import { sendEmail } from '../mailer.ts'
 
 const email = { to: 'alice@example.com', subject: 'Verify your email', text: 'https://link' }
 

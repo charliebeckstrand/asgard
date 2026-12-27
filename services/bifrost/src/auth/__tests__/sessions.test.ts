@@ -1,15 +1,15 @@
-vi.mock('../../lib/repositories.js')
+vi.mock('../../lib/repositories.ts')
 
 import { createHash } from 'node:crypto'
-import { makeSession, USER_ID } from '../../__tests__/fixtures.js'
-import { sessionRepository } from '../../lib/repositories.js'
+import { makeSession, USER_ID } from '../../__tests__/fixtures.ts'
+import { sessionRepository } from '../../lib/repositories.ts'
 import {
 	createSession,
 	findSession,
 	hashToken,
 	MAX_SESSIONS_PER_USER,
 	SESSION_TTL_SECONDS,
-} from '../sessions.js'
+} from '../sessions.ts'
 
 const session = makeSession()
 

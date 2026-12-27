@@ -4,32 +4,32 @@ const API_KEY = 'test-mimir-api-key-that-is-at-least-32-chars'
 
 stubServiceEnv({ MIMIR_API_KEY: API_KEY })
 
-vi.mock('../lib/db.js')
+vi.mock('../lib/db.ts')
 
-vi.mock('../handlers/documents.js')
+vi.mock('../handlers/documents.ts')
 
-vi.mock('../handlers/numbers.js')
+vi.mock('../handlers/numbers.ts')
 
-vi.mock('../handlers/places.js')
+vi.mock('../handlers/places.ts')
 
-vi.mock('../handlers/predictions.js')
+vi.mock('../handlers/predictions.ts')
 
-vi.mock('../handlers/trips.js')
+vi.mock('../handlers/trips.ts')
 
-vi.mock('../handlers/vinyl.js')
+vi.mock('../handlers/vinyl.ts')
 
-vi.mock('../lib/storage.js', async (importOriginal) => ({
-	...(await importOriginal<typeof import('../lib/storage.js')>()),
+vi.mock('../lib/storage.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('../lib/storage.ts')>()),
 	uploadUrl: vi.fn(),
 	deleteUserPhotos: vi.fn(),
 }))
 
-import { createMimirApp } from '../app.js'
-import { deleteDocuments } from '../handlers/documents.js'
-import { listNumbers, readNumbersStats, recordNumbersResult } from '../handlers/numbers.js'
-import { addPlace, listPlaces, removePlace, updatePlace } from '../handlers/places.js'
-import { deletePicks, listAllPicks, listPicks, savePicks } from '../handlers/predictions.js'
-import { createTrip, listTrips, orderTrip, removeTrip, updateTrip } from '../handlers/trips.js'
+import { createMimirApp } from '../app.ts'
+import { deleteDocuments } from '../handlers/documents.ts'
+import { listNumbers, readNumbersStats, recordNumbersResult } from '../handlers/numbers.ts'
+import { addPlace, listPlaces, removePlace, updatePlace } from '../handlers/places.ts'
+import { deletePicks, listAllPicks, listPicks, savePicks } from '../handlers/predictions.ts'
+import { createTrip, listTrips, orderTrip, removeTrip, updateTrip } from '../handlers/trips.ts'
 import {
 	addFolder,
 	addRecord,
@@ -44,11 +44,11 @@ import {
 	removeRecords,
 	renameFolder,
 	updateRecord,
-} from '../handlers/vinyl.js'
-import { db } from '../lib/db.js'
-import { DataError } from '../lib/errors.js'
-import type { Place, PlaceDraft, VinylDraft, VinylRecord } from '../lib/schemas.js'
-import { deleteUserPhotos, uploadUrl } from '../lib/storage.js'
+} from '../handlers/vinyl.ts'
+import { db } from '../lib/db.ts'
+import { DataError } from '../lib/errors.ts'
+import type { Place, PlaceDraft, VinylDraft, VinylRecord } from '../lib/schemas.ts'
+import { deleteUserPhotos, uploadUrl } from '../lib/storage.ts'
 
 // Each test gets a new app, so the rate limit of one user starts full in each.
 let app = createMimirApp()

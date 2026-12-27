@@ -1,6 +1,6 @@
 import { createRoute, z } from '@hono/zod-openapi'
-import { createRouter } from './create-app.js'
-import { jsonResponse } from './responses.js'
+import { createRouter } from './create-app.ts'
+import { jsonResponse } from './responses.ts'
 
 const HealthStatusSchema = z
 	.enum(['healthy', 'degraded', 'unhealthy'])

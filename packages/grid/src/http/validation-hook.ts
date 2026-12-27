@@ -1,5 +1,5 @@
 import type { Context, Env } from 'hono'
-import { errorBody } from './error-handler.js'
+import { errorBody } from './error-handler.ts'
 
 interface Issue {
 	message: string

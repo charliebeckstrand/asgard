@@ -1,7 +1,7 @@
-import { eachAtOnce } from '../lib/each-at-once.js'
-import { DataError } from '../lib/errors.js'
-import { logger } from '../lib/log.js'
-import type { Photo } from '../lib/schemas.js'
+import { eachAtOnce } from '../lib/each-at-once.ts'
+import { DataError } from '../lib/errors.ts'
+import { logger } from '../lib/log.ts'
+import type { Photo } from '../lib/schemas.ts'
 import {
 	deletePhotos,
 	isOwnPhoto,
@@ -10,7 +10,7 @@ import {
 	photoUrl,
 	savedKey,
 	viewKey,
-} from '../lib/storage.js'
+} from '../lib/storage.ts'
 
 /**
  * What every write that holds photos does with them. Before its lock, the write

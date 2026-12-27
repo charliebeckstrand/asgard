@@ -1,6 +1,6 @@
 import { z } from '@hono/zod-openapi'
-import { createListSchema } from './composites.js'
-import { IdSchema, IpAddressSchema, TimestampSchema } from './primitives.js'
+import { createListSchema } from './composites.ts'
+import { IdSchema, IpAddressSchema, TimestampSchema } from './primitives.ts'
 
 const BanSchema = z
 	.object({

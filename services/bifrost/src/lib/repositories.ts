@@ -1,11 +1,11 @@
-import { createActivityRepository } from './activity-repository.js'
-import { db } from './db.js'
-import { createEmailTokenRepository } from './email-token-repository.js'
-import { createMfaRepository } from './mfa-repository.js'
-import { createOAuthRepository } from './oauth-repository.js'
-import { createPasskeyRepository } from './passkey-repository.js'
-import { createSessionRepository } from './session-repository.js'
-import { createUserRepository } from './user-repository.js'
+import { createActivityRepository } from './activity-repository.ts'
+import { db } from './db.ts'
+import { createEmailTokenRepository } from './email-token-repository.ts'
+import { createMfaRepository } from './mfa-repository.ts'
+import { createOAuthRepository } from './oauth-repository.ts'
+import { createPasskeyRepository } from './passkey-repository.ts'
+import { createSessionRepository } from './session-repository.ts'
+import { createUserRepository } from './user-repository.ts'
 
 // The service's repositories, on its database. Tests of the rules in auth/ mock
 // this module; the repositories' own tests build them on a test database.

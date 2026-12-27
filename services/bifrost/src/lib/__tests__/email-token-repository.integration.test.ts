@@ -1,10 +1,10 @@
 import { sql } from 'saga'
 import { dockerAvailable } from 'vali/containers'
-import type { EmailLimits } from '../email-token-repository.js'
-import { createEmailTokenRepository } from '../email-token-repository.js'
-import { createOAuthRepository } from '../oauth-repository.js'
-import { createUserRepository } from '../user-repository.js'
-import { setupTestDb } from './test-db.js'
+import type { EmailLimits } from '../email-token-repository.ts'
+import { createEmailTokenRepository } from '../email-token-repository.ts'
+import { createOAuthRepository } from '../oauth-repository.ts'
+import { createUserRepository } from '../user-repository.ts'
+import { setupTestDb } from './test-db.ts'
 
 const { db, insertSession, insertUser } = setupTestDb()
 

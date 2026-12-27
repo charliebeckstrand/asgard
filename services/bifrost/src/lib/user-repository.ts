@@ -1,9 +1,9 @@
 import { networkAddress } from 'grid/middleware'
 import { type Db, type Queryable, sql } from 'saga'
 import type { User } from 'skuld'
-import { isEmailFree } from './free-email.js'
-import { forgetDevices } from './known-devices.js'
-import { lockSignInWays } from './sign-in-ways.js'
+import { isEmailFree } from './free-email.ts'
+import { forgetDevices } from './known-devices.ts'
+import { lockSignInWays } from './sign-in-ways.ts'
 
 export interface CredentialsRow {
 	id: string

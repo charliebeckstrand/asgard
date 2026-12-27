@@ -1,9 +1,9 @@
 const { log } = vi.hoisted(() => ({ log: { warn: vi.fn() } }))
 
-vi.mock('../log.js', () => ({ logger: () => log }))
+vi.mock('../log.ts', () => ({ logger: () => log }))
 
 import { createHash } from 'node:crypto'
-import { isBreachedPassword } from '../breached-passwords.js'
+import { isBreachedPassword } from '../breached-passwords.ts'
 
 // SHA-1 of 'password123', split the way the range API splits it.
 const hash = createHash('sha1').update('password123').digest('hex').toUpperCase()

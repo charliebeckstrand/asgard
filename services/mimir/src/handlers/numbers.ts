@@ -1,4 +1,4 @@
-import { isRecord } from '../lib/is-record.js'
+import { isRecord } from '../lib/is-record.ts'
 import {
 	MAX_SCORE,
 	type NumbersMode,
@@ -8,8 +8,8 @@ import {
 	type StoredNumbers,
 	type StoredNumbersMode,
 	StoredNumbersModeSchema,
-} from '../lib/schemas.js'
-import { changeDocument, readDocument } from './documents.js'
+} from '../lib/schemas.ts'
+import { changeDocument, readDocument } from './documents.ts'
 
 /**
  * The results of the numbers app of each user, in one document. For each mode,

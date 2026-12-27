@@ -1,14 +1,14 @@
 import { createRoute } from '@hono/zod-openapi'
 import { createRouter, errorResponse, jsonResponse } from 'grid'
-import { deleteDocuments } from '../handlers/documents.js'
-import { listNumbers } from '../handlers/numbers.js'
-import { listPlaces } from '../handlers/places.js'
-import { listAllPicks } from '../handlers/predictions.js'
-import { listTrips } from '../handlers/trips.js'
-import { deleteVinyl, exportRecords, listFolders } from '../handlers/vinyl.js'
-import { AccountDataSchema } from '../lib/schemas.js'
-import { deleteUserPhotos } from '../lib/storage.js'
-import { requireUser, type UserEnv } from '../middleware/user.js'
+import { deleteDocuments } from '../handlers/documents.ts'
+import { listNumbers } from '../handlers/numbers.ts'
+import { listPlaces } from '../handlers/places.ts'
+import { listAllPicks } from '../handlers/predictions.ts'
+import { listTrips } from '../handlers/trips.ts'
+import { deleteVinyl, exportRecords, listFolders } from '../handlers/vinyl.ts'
+import { AccountDataSchema } from '../lib/schemas.ts'
+import { deleteUserPhotos } from '../lib/storage.ts'
+import { requireUser, type UserEnv } from '../middleware/user.ts'
 
 // Bifrost calls these itself when a user exports or deletes their account. It
 // doesn't forward `/api/account`, so no app reaches them.

@@ -1,9 +1,9 @@
 import { type Queryable, sql } from 'saga'
 import type { RuleSeverity } from 'skuld'
-import { db } from '../lib/db.js'
-import { logger } from '../lib/log.js'
-import { banForAtLeast } from './bans.js'
-import { createThreat } from './threats.js'
+import { db } from '../lib/db.ts'
+import { logger } from '../lib/log.ts'
+import { banForAtLeast } from './bans.ts'
+import { createThreat } from './threats.ts'
 
 interface Rule {
 	id: string

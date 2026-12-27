@@ -1,8 +1,8 @@
 import { createRoute, z } from '@hono/zod-openapi'
 import { createRouter, errorResponse, jsonResponse } from 'grid'
 import { IpAddressSchema } from 'skuld'
-import { isIpBanned } from '../handlers/bans.js'
-import { CheckIpResponseSchema } from '../lib/schemas.js'
+import { isIpBanned } from '../handlers/bans.ts'
+import { CheckIpResponseSchema } from '../lib/schemas.ts'
 
 const checkIpRoute = createRoute({
 	method: 'get',

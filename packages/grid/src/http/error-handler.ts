@@ -2,7 +2,7 @@ import { STATUS_CODES } from 'node:http'
 import type { Context, Env } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
-import type { RequestLoggerEnv } from './request-logger.js'
+import type { RequestLoggerEnv } from './request-logger.ts'
 
 interface ErrorNames {
 	/** What went wrong, in words. Defaults to the name of the status. */

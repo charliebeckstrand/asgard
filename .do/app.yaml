@@ -325,7 +325,7 @@ jobs:
     instance_size_slug: apps-s-1vcpu-0.5gb
     # Plain node, not pnpm: pnpm checks the install before running a command and
     # tries to reinstall the image's production-only dependencies, which fails.
-    run_command: node packages/saga/bin/saga.js migrate --dir services/bifrost/migrations
+    run_command: node packages/saga/src/bin/saga.ts migrate --dir services/bifrost/migrations
     envs:
       - key: SERVICE
         scope: BUILD_TIME
@@ -344,7 +344,7 @@ jobs:
       deploy_on_push: false
     dockerfile_path: Dockerfile
     instance_size_slug: apps-s-1vcpu-0.5gb
-    run_command: node packages/saga/bin/saga.js migrate --dir services/vidar/migrations
+    run_command: node packages/saga/src/bin/saga.ts migrate --dir services/vidar/migrations
     envs:
       - key: SERVICE
         scope: BUILD_TIME
@@ -363,7 +363,7 @@ jobs:
       deploy_on_push: false
     dockerfile_path: Dockerfile
     instance_size_slug: apps-s-1vcpu-0.5gb
-    run_command: node packages/saga/bin/saga.js migrate --dir services/mimir/migrations
+    run_command: node packages/saga/src/bin/saga.ts migrate --dir services/mimir/migrations
     envs:
       - key: SERVICE
         scope: BUILD_TIME

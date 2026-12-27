@@ -4,8 +4,8 @@ import {
 	changeDocuments,
 	deleteDocuments,
 	readDocument,
-} from '../../handlers/documents.js'
-import { setupTestDb } from '../test-db.js'
+} from '../../handlers/documents.ts'
+import { setupTestDb } from '../test-db.ts'
 
 const USER = '00000000-0000-4000-8000-000000000001'
 

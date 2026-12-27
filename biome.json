@@ -11,13 +11,16 @@
 	},
 	"linter": {
 		"rules": {
+			"correctness": {
+				"useImportExtensions": "error"
+			},
 			"nursery": {
 				"noFloatingPromises": "error"
 			}
 		}
 	},
 	"files": {
-		"includes": ["**/*.ts", "**/*.tsx", "!**/dist"],
+		"includes": ["**/*.ts", "**/*.tsx"],
 		"ignoreUnknown": true
 	}
 }

@@ -4,14 +4,9 @@
 	"description": "The Zod schemas more than one package or service uses",
 	"type": "module",
 	"exports": {
-		".": {
-			"types": "./src/index.ts",
-			"default": "./dist/index.js"
-		}
+		".": "./src/index.ts"
 	},
 	"scripts": {
-		"build": "tsup",
-		"dev": "tsup --watch",
 		"lint": "biome check .",
 		"lint:fix": "biome check --write .",
 		"test": "vitest run",
@@ -26,7 +21,6 @@
 	"devDependencies": {
 		"@biomejs/biome": "^2.6.12",
 		"@types/node": "^26.6.12",
-		"tsup": "^9.0.0",
 		"typescript": "^7.0.2",
 		"vali": "workspace:*",
 		"vitest": "^5.1.2"

@@ -21,7 +21,7 @@ const TEST_SERVICE_ENV = {
  *
  * stubServiceEnv({ APP_ORIGINS: 'http://localhost:4000' })
  *
- * import { createBifrostApp } from '../app.js'
+ * import { createBifrostApp } from '../app.ts'
  * ```
  */
 export function stubServiceEnv(overrides: Record<string, string | null> = {}): void {

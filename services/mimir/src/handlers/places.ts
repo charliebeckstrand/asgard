@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { DataError } from '../lib/errors.js'
-import type { Place, PlaceDraft, StoredPlace, StoredVisit } from '../lib/schemas.js'
-import { readDocument } from './documents.js'
+import { DataError } from '../lib/errors.ts'
+import type { Place, PlaceDraft, StoredPlace, StoredVisit } from '../lib/schemas.ts'
+import { readDocument } from './documents.ts'
 import {
 	changeTravel,
 	checkVisitsOnTrips,
@@ -11,7 +11,7 @@ import {
 	readPlace,
 	records,
 	replaceRecord,
-} from './travel.js'
+} from './travel.ts'
 
 /** The most places one user keeps, so no account can fill the database. */
 export const MAX_PLACES = 1000

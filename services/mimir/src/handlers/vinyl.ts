@@ -1,6 +1,6 @@
 import { type Queryable, sql } from 'saga'
-import { db } from '../lib/db.js'
-import { DataError } from '../lib/errors.js'
+import { db } from '../lib/db.ts'
+import { DataError } from '../lib/errors.ts'
 import {
 	MAX_FOLDERS,
 	MAX_RECORDS,
@@ -13,9 +13,9 @@ import {
 	type VinylFolder,
 	type VinylRecord,
 	type VinylSummary,
-} from '../lib/schemas.js'
-import { savedKey } from '../lib/storage.js'
-import { checkKept, deleteUnused, keepUploads, presentPhoto, presentPhotos } from './photos.js'
+} from '../lib/schemas.ts'
+import { savedKey } from '../lib/storage.ts'
+import { checkKept, deleteUnused, keepUploads, presentPhoto, presentPhotos } from './photos.ts'
 
 /**
  * The vinyl collection of each user: a row for each record and each folder. A

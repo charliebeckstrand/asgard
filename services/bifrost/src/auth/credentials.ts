@@ -1,12 +1,12 @@
 import { hash, verify } from '@node-rs/argon2'
 import type { User } from 'skuld'
 import { reportEvent } from 'vidar/client'
-import { isBreachedPassword } from '../lib/breached-passwords.js'
-import { userRepository } from '../lib/repositories.js'
-import { normalizeEmail } from '../lib/schemas.js'
-import { turnstileSiteKey, verifyTurnstile } from '../lib/turnstile.js'
-import { AuthError } from './errors.js'
-import { expiresIn, hashToken, randomToken } from './sessions.js'
+import { isBreachedPassword } from '../lib/breached-passwords.ts'
+import { userRepository } from '../lib/repositories.ts'
+import { normalizeEmail } from '../lib/schemas.ts'
+import { turnstileSiteKey, verifyTurnstile } from '../lib/turnstile.ts'
+import { AuthError } from './errors.ts'
+import { expiresIn, hashToken, randomToken } from './sessions.ts'
 
 // Pre-compute a dummy hash for timing-safe login.
 // Ensures argon2 always runs even when the user is not found,

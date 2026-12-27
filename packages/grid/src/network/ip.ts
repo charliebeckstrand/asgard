@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto'
 import { isIP, isIPv6 } from 'node:net'
 import { getConnInfo } from '@hono/node-server/conninfo'
 import type { Context, MiddlewareHandler } from 'hono'
-import { safeEqual } from '../auth/safe-equal.js'
+import { safeEqual } from '../auth/safe-equal.ts'
 
 export interface ClientIpEnv {
 	Variables: {

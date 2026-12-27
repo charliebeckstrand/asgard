@@ -1,8 +1,8 @@
 import { createRoute } from '@hono/zod-openapi'
 import { createRouter, errorResponse, jsonRequest, jsonResponse } from 'grid'
-import { readNumbersStats, recordNumbersResult } from '../handlers/numbers.js'
-import { NumbersResultSchema, NumbersStatsSchema } from '../lib/schemas.js'
-import { requireRole, requireUser, type UserEnv } from '../middleware/user.js'
+import { readNumbersStats, recordNumbersResult } from '../handlers/numbers.ts'
+import { NumbersResultSchema, NumbersStatsSchema } from '../lib/schemas.ts'
+import { requireRole, requireUser, type UserEnv } from '../middleware/user.ts'
 
 const getStatsRoute = createRoute({
 	method: 'get',

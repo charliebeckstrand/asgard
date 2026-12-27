@@ -1,6 +1,6 @@
 import { Pool, type QueryConfig, type QueryResult, type QueryResultRow, types } from 'pg'
-import { type ConnectionOptions, connectionConfig } from './connection.js'
-import type { SqlFragment } from './sql.js'
+import { type ConnectionOptions, connectionConfig } from './connection.ts'
+import type { SqlFragment } from './sql.ts'
 
 export class NoRowsError extends Error {
 	constructor(query: string) {

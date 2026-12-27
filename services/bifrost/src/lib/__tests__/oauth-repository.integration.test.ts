@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { dockerAvailable } from 'vali/containers'
-import { createEmailTokenRepository } from '../email-token-repository.js'
-import type { StoredOAuthState } from '../oauth-repository.js'
-import { createOAuthRepository } from '../oauth-repository.js'
-import { createPasskeyRepository } from '../passkey-repository.js'
-import { createSessionRepository } from '../session-repository.js'
-import { createUserRepository } from '../user-repository.js'
-import { setupTestDb } from './test-db.js'
+import { createEmailTokenRepository } from '../email-token-repository.ts'
+import type { StoredOAuthState } from '../oauth-repository.ts'
+import { createOAuthRepository } from '../oauth-repository.ts'
+import { createPasskeyRepository } from '../passkey-repository.ts'
+import { createSessionRepository } from '../session-repository.ts'
+import { createUserRepository } from '../user-repository.ts'
+import { setupTestDb } from './test-db.ts'
 
 const { db, insertUser } = setupTestDb()
 

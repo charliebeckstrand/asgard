@@ -1,12 +1,12 @@
 import { verify } from '@node-rs/argon2'
 import type { AuthenticationResponseJSON } from '@simplewebauthn/server'
-import { sessionRepository, userRepository } from '../lib/repositories.js'
-import type { Session } from '../lib/schemas.js'
-import { hashNewPassword } from './credentials.js'
-import { AuthError } from './errors.js'
-import { verifyPasskey } from './passkeys.js'
-import { hashToken } from './sessions.js'
-import { checkTry } from './tries.js'
+import { sessionRepository, userRepository } from '../lib/repositories.ts'
+import type { Session } from '../lib/schemas.ts'
+import { hashNewPassword } from './credentials.ts'
+import { AuthError } from './errors.ts'
+import { verifyPasskey } from './passkeys.ts'
+import { hashToken } from './sessions.ts'
+import { checkTry } from './tries.ts'
 
 export type SignInProof = { password: string } | { passkey: AuthenticationResponseJSON }
 

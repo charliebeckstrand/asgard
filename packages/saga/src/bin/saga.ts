@@ -1,6 +1,7 @@
+#!/usr/bin/env node
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { createMigration, MigrationError, migrate, migrationStatus } from '../migrations.js'
+import { createMigration, MigrationError, migrate, migrationStatus } from '../migrations.ts'
 
 const usage = `Usage: saga <command> [options]
 

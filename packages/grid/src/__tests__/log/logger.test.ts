@@ -1,5 +1,5 @@
-import { createLogger, serviceLogger } from '../../log/logger.js'
-import { CaptureStream, flush } from '../capture-stream.js'
+import { createLogger, serviceLogger } from '../../log/logger.ts'
+import { CaptureStream, flush } from '../capture-stream.ts'
 
 describe('createLogger', () => {
 	it('emits a JSON line per log call with service binding', async () => {

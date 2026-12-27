@@ -2,7 +2,6 @@
 # and secrets out of it. App Platform builds from a clean checkout either way.
 .git
 **/node_modules
-**/dist
 **/coverage
 **/.turbo
 **/.env

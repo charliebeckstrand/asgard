@@ -9,11 +9,11 @@ import {
 	type OAuthProvider,
 	rememberDevice,
 	SESSION_TTL_SECONDS,
-} from '../auth/index.js'
-import { record } from '../lib/activity.js'
-import { deleteHostCookie, getHostCookie, setHostCookie } from '../lib/cookies.js'
-import { mfaRepository } from '../lib/repositories.js'
-import type { Session } from '../lib/schemas.js'
+} from '../auth/index.ts'
+import { record } from '../lib/activity.ts'
+import { deleteHostCookie, getHostCookie, setHostCookie } from '../lib/cookies.ts'
+import { mfaRepository } from '../lib/repositories.ts'
+import type { Session } from '../lib/schemas.ts'
 
 export type SessionEnv = {
 	Variables: {

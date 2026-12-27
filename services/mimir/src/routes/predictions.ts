@@ -1,14 +1,14 @@
 import { createRoute, z } from '@hono/zod-openapi'
 import { createRouter, errorResponse, jsonRequest, jsonResponse } from 'grid'
-import { deletePicks, listPicks, savePicks } from '../handlers/predictions.js'
+import { deletePicks, listPicks, savePicks } from '../handlers/predictions.ts'
 import {
 	SavePicksSchema,
 	SeasonPicksSchema,
 	SeasonSchema,
 	WeekPicksSchema,
 	WeekSchema,
-} from '../lib/schemas.js'
-import { requireRole, requireUser, type UserEnv } from '../middleware/user.js'
+} from '../lib/schemas.ts'
+import { requireRole, requireUser, type UserEnv } from '../middleware/user.ts'
 
 const weekParams = z.object({ season: SeasonSchema, week: WeekSchema })
 

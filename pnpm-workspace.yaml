@@ -9,7 +9,6 @@ trustPolicy: no-downgrade
 allowBuilds:
   lefthook: true
   cpu-features: false
-  esbuild: false
   protobufjs: false
   sharp: false
   ssh2: false

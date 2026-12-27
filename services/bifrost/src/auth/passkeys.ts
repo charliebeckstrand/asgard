@@ -10,11 +10,11 @@ import {
 } from '@simplewebauthn/server'
 import type { User } from 'skuld'
 import { reportEvent } from 'vidar/client'
-import { environment } from '../lib/env.js'
-import { passkeyRepository, userRepository } from '../lib/repositories.js'
-import type { Passkey } from '../lib/schemas.js'
-import { AuthError } from './errors.js'
-import { expiresIn } from './sessions.js'
+import { environment } from '../lib/env.ts'
+import { passkeyRepository, userRepository } from '../lib/repositories.ts'
+import type { Passkey } from '../lib/schemas.ts'
+import { AuthError } from './errors.ts'
+import { expiresIn } from './sessions.ts'
 
 export const CHALLENGE_TTL_SECONDS = 5 * 60
 

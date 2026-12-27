@@ -1,6 +1,6 @@
 // The documents as a map, for tests of what the handlers do with a document.
 // documents.integration.test.ts covers the database. Use it with
-// `vi.mock('../../handlers/documents.js', () => import('./documents-mock.js'))`.
+// `vi.mock('../../handlers/documents.ts', () => import('./documents-mock.ts'))`.
 
 export const documents = new Map<string, unknown>()
 

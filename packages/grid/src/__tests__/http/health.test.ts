@@ -1,4 +1,4 @@
-import { createHealthRoute } from '../../http/health.js'
+import { createHealthRoute } from '../../http/health.ts'
 
 type HealthResponse = {
 	status: string
@@ -30,7 +30,7 @@ describe('createHealthRoute', () => {
 
 		vi.resetModules()
 
-		const { createHealthRoute } = await import('../../http/health.js')
+		const { createHealthRoute } = await import('../../http/health.ts')
 
 		const res = await createHealthRoute({}).request('/health')
 

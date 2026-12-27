@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { sql } from 'saga'
 import { dockerAvailable } from 'vali/containers'
-import { demote, promote } from '../admins.js'
-import { createPasskeyRepository } from '../passkey-repository.js'
-import { createUserRepository } from '../user-repository.js'
-import { setupTestDb } from './test-db.js'
+import { demote, promote } from '../admins.ts'
+import { createPasskeyRepository } from '../passkey-repository.ts'
+import { createUserRepository } from '../user-repository.ts'
+import { setupTestDb } from './test-db.ts'
 
 const { db, insertSession, insertUser, makeAdmin } = setupTestDb()
 

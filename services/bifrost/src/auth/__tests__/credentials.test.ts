@@ -1,17 +1,17 @@
-vi.mock('../../lib/repositories.js')
+vi.mock('../../lib/repositories.ts')
 
-vi.mock('../../lib/turnstile.js')
+vi.mock('../../lib/turnstile.ts')
 
-vi.mock('../../lib/breached-passwords.js')
+vi.mock('../../lib/breached-passwords.ts')
 
 vi.mock('vidar/client')
 
 import { hash } from '@node-rs/argon2'
 import { reportEvent } from 'vidar/client'
-import { makeCredentials, makeUser } from '../../__tests__/fixtures.js'
-import { isBreachedPassword } from '../../lib/breached-passwords.js'
-import { userRepository } from '../../lib/repositories.js'
-import { turnstileSiteKey, verifyTurnstile } from '../../lib/turnstile.js'
+import { makeCredentials, makeUser } from '../../__tests__/fixtures.ts'
+import { isBreachedPassword } from '../../lib/breached-passwords.ts'
+import { userRepository } from '../../lib/repositories.ts'
+import { turnstileSiteKey, verifyTurnstile } from '../../lib/turnstile.ts'
 import {
 	authenticateUser,
 	checkTurnstile,
@@ -22,8 +22,8 @@ import {
 	MAX_KNOWN_DEVICES,
 	registerUser,
 	rememberDevice,
-} from '../credentials.js'
-import { hashToken } from '../sessions.js'
+} from '../credentials.ts'
+import { hashToken } from '../sessions.ts'
 
 const IP = '203.0.113.1'
 

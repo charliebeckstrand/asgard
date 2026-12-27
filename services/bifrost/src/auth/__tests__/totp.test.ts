@@ -6,7 +6,7 @@ import {
 	TOTP_STEP_SECONDS,
 	totpCode,
 	totpUri,
-} from '../totp.js'
+} from '../totp.ts'
 
 // The SHA-1 secret of the RFC 6238 test vectors.
 const secret = Buffer.from('12345678901234567890')

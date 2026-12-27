@@ -1,5 +1,5 @@
-import { DataError } from '../lib/errors.js'
-import { isRecord } from '../lib/is-record.js'
+import { DataError } from '../lib/errors.ts'
+import { isRecord } from '../lib/is-record.ts'
 import {
 	type Place,
 	type StoredPlace,
@@ -8,10 +8,10 @@ import {
 	StoredTripSchema,
 	type StoredVisit,
 	type Trip,
-} from '../lib/schemas.js'
-import { savedKey } from '../lib/storage.js'
-import { changeDocuments, readDocument } from './documents.js'
-import { checkKept, deleteUnused, keepUploads, presentPhotos } from './photos.js'
+} from '../lib/schemas.ts'
+import { savedKey } from '../lib/storage.ts'
+import { changeDocuments, readDocument } from './documents.ts'
+import { checkKept, deleteUnused, keepUploads, presentPhotos } from './photos.ts'
 
 /**
  * What places and trips share. A visit can name a trip, so a write of either

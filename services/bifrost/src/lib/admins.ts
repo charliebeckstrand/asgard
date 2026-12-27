@@ -1,6 +1,6 @@
 import { type Db, type Queryable, sql } from 'saga'
-import { deleteUnusedRecoveryCodes } from './mfa-repository.js'
-import { type ActivityAction, normalizeEmail } from './schemas.js'
+import { deleteUnusedRecoveryCodes } from './mfa-repository.ts'
+import { type ActivityAction, normalizeEmail } from './schemas.ts'
 
 // Admins are made and unmade by the operator from the command line, never through
 // the API, so a compromised admin can't make more admins.

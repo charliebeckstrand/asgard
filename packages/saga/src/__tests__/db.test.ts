@@ -14,8 +14,8 @@ vi.mock('pg', async (importOriginal) => ({
 	Pool,
 }))
 
-import { createDb, type DbConfig } from '../db.js'
-import { sql } from '../sql.js'
+import { createDb, type DbConfig } from '../db.ts'
+import { sql } from '../sql.ts'
 
 const url = 'postgres://user:pass@host:5432/db'
 

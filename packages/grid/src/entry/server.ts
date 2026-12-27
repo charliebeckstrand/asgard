@@ -1,1 +1,1 @@
-export { startService } from '../server/start.js'
+export { startService } from '../server/start.ts'

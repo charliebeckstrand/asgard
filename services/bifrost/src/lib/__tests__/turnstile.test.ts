@@ -7,11 +7,11 @@ const { env, log } = vi.hoisted(() => ({
 	log: { error: vi.fn() },
 }))
 
-vi.mock('../env.js', () => ({ environment: () => env }))
+vi.mock('../env.ts', () => ({ environment: () => env }))
 
-vi.mock('../log.js', () => ({ logger: () => log }))
+vi.mock('../log.ts', () => ({ logger: () => log }))
 
-import { turnstileSiteKey, verifyTurnstile } from '../turnstile.js'
+import { turnstileSiteKey, verifyTurnstile } from '../turnstile.ts'
 
 const HOST = 'places.ivoryimage.dev'
 

@@ -59,7 +59,6 @@ jobs:
               with:
                   task: test
 
-            # Builds the workspace packages the tests import from dist/ first.
             - run: pnpm turbo run test:coverage
 
             # Coverage is a report, not a gate: a failed upload passes, and
@@ -125,6 +124,6 @@ jobs:
             # starts. With no database set it should stop at that check.
             - name: Check the migrate command runs
               run: |
-                  output=$(docker run --rm asgard-${{ matrix.service }} node packages/saga/bin/saga.js migrate 2>&1 || true)
+                  output=$(docker run --rm asgard-${{ matrix.service }} node packages/saga/src/bin/saga.ts migrate 2>&1 || true)
                   echo "$output"
                   grep -q 'DATABASE_URL is not set' <<< "$output"

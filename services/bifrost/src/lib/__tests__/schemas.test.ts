@@ -1,4 +1,4 @@
-import { LoginPasswordSchema, normalizeEmail, PasswordSchema } from '../schemas.js'
+import { LoginPasswordSchema, normalizeEmail, PasswordSchema } from '../schemas.ts'
 
 describe('PasswordSchema', () => {
 	it.each([8, 128])('accepts %i characters', (length) => {

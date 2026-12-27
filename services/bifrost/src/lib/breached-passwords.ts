@@ -1,5 +1,5 @@
 import { hash } from 'node:crypto'
-import { logger } from './log.js'
+import { logger } from './log.ts'
 
 /**
  * Whether a new password is on Have I Been Pwned's list of breached passwords.

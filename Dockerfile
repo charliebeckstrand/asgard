@@ -20,19 +20,6 @@ COPY packages/ ./packages/
 RUN find services packages -mindepth 2 -maxdepth 2 -name 'package.json' -exec sh -c \
     'for f; do mkdir -p "/tmp/manifests/$(dirname "$f")" && cp "$f" "/tmp/manifests/$f"; done' _ {} +
 
-# --- Build stage ---
-FROM base AS build
-ARG SERVICE
-WORKDIR /app
-COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
-COPY --from=manifests /tmp/manifests/services/ ./services/
-COPY --from=manifests /tmp/manifests/packages/ ./packages/
-RUN pnpm install --frozen-lockfile --ignore-scripts --filter ${SERVICE}...
-COPY tsup.config.ts tsconfig.base.json ./
-COPY services/ ./services/
-COPY packages/ ./packages/
-RUN pnpm --filter ${SERVICE}... build
-
 # --- Production stage ---
 FROM base AS production
 ARG SERVICE
@@ -41,8 +28,8 @@ COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
 COPY --from=manifests /tmp/manifests/services/ ./services/
 COPY --from=manifests /tmp/manifests/packages/ ./packages/
 RUN pnpm install --frozen-lockfile --prod --ignore-scripts --filter ${SERVICE}...
-COPY --from=build /app/services/ ./services/
-COPY --from=build /app/packages/ ./packages/
+COPY services/ ./services/
+COPY packages/ ./packages/
 
 ENV NODE_ENV=production
 ENV PORT=8000
@@ -53,4 +40,5 @@ EXPOSE 8000
 # owning them.
 USER node
 
-CMD node services/${SERVICE}/dist/index.js
+# Node runs the TypeScript as it is, so there is no build.
+CMD node services/${SERVICE}/src/index.ts

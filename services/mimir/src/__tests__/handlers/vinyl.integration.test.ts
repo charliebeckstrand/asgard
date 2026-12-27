@@ -1,6 +1,6 @@
-vi.mock('../../lib/storage.js', async (importOriginal) => ({
-	...(await importOriginal<typeof import('../../lib/storage.js')>()),
-	...(await import('./storage-mock.js')),
+vi.mock('../../lib/storage.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('../../lib/storage.ts')>()),
+	...(await import('./storage-mock.ts')),
 }))
 
 import { sql } from 'saga'
@@ -19,12 +19,12 @@ import {
 	removeRecords,
 	renameFolder,
 	updateRecord,
-} from '../../handlers/vinyl.js'
-import { db } from '../../lib/db.js'
-import { MAX_FOLDERS, MAX_RECORDS, type VinylDraft } from '../../lib/schemas.js'
-import { setupTestDb } from '../test-db.js'
-import { photo, read, saved, USER } from './photo-keys.js'
-import { deletePhotos, keepPhoto } from './storage-mock.js'
+} from '../../handlers/vinyl.ts'
+import { db } from '../../lib/db.ts'
+import { MAX_FOLDERS, MAX_RECORDS, type VinylDraft } from '../../lib/schemas.ts'
+import { setupTestDb } from '../test-db.ts'
+import { photo, read, saved, USER } from './photo-keys.ts'
+import { deletePhotos, keepPhoto } from './storage-mock.ts'
 
 const OTHER_USER = '00000000-0000-4000-8000-000000000002'
 

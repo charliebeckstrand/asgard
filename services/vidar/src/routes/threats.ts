@@ -1,7 +1,7 @@
 import { createRoute, z } from '@hono/zod-openapi'
 import { createRouter, errorResponse, HTTPException, jsonRequest, jsonResponse } from 'grid'
 import { IdSchema, ResolveThreatSchema, ThreatListSchema, ThreatSchema } from 'skuld'
-import { listThreats, setThreatResolved } from '../handlers/threats.js'
+import { listThreats, setThreatResolved } from '../handlers/threats.ts'
 
 const listThreatsRoute = createRoute({
 	method: 'get',

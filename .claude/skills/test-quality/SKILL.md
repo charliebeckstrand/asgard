@@ -33,7 +33,7 @@ Apply these rules every time a test file is authored or modified. They reflect t
 
 - Colocate tests under `src/__tests__/` (or `src/<area>/__tests__/`) mirroring the source path.
 - Naming: `<source>.test.ts` for unit/route tests, `<source>.integration.test.ts` for tests that need a real Postgres testcontainer.
-- Import source with relative paths ending in `.js` (`../../handlers/rules.js`).
+- Import source with relative paths ending in `.ts` (`../../handlers/rules.ts`).
 
 ## Reuse vali utilities — do not rebuild
 
@@ -60,10 +60,10 @@ import { stubServiceEnv } from 'vali/env'
 
 stubServiceEnv()
 
-vi.mock('../handlers/places.js') // each function becomes a `vi.fn()`; constants keep their values
+vi.mock('../handlers/places.ts') // each function becomes a `vi.fn()`; constants keep their values
 
-import { createMimirApp } from '../app.js'
-import { listPlaces } from '../handlers/places.js'
+import { createMimirApp } from '../app.ts'
+import { listPlaces } from '../handlers/places.ts'
 
 vi.mocked(listPlaces).mockResolvedValue([])
 ```
@@ -93,22 +93,22 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 Bifrost's app tests share these modules in `services/bifrost/src/__tests__/`. Use them instead of writing the factory again:
 
 ```ts
-vi.mock('vidar/client', () => import('../vidar-client-mock.js')) // the ban check lets every request through
+vi.mock('vidar/client', () => import('../vidar-client-mock.ts')) // the ban check lets every request through
 
-vi.mock('../../lib/db.js', () => import('../db-mock.js')) // `db.ping` resolves true
+vi.mock('../../lib/db.ts', () => import('../db-mock.ts')) // `db.ping` resolves true
 
 // Records each request that a rate limit saw in `limited`, and lets it through.
 vi.mock('grid/middleware', async (importOriginal) => ({
     ...(await importOriginal<typeof import('grid/middleware')>()),
-    ...(await import('../rate-limit-mock.js')),
+    ...(await import('../rate-limit-mock.ts')),
 }))
 
-import { makeSession, makeUser, ORIGIN, USER_ID } from '../fixtures.js'
+import { makeSession, makeUser, ORIGIN, USER_ID } from '../fixtures.ts'
 
 const session = makeSession({ two_step: true, user: makeUser({ is_verified: false }) })
 ```
 
-`makeUser()` is a verified user with the `user` role and `makeSession()` a one-step session of it. `makeCredentials()` is what a sign-in reads about that user, and `makeFactors()` the second factors of a user who has none. Pass only the fields the test depends on. A test that also needs Vidar's admin calls spreads the mock: `vi.mock('vidar/client', async () => ({ ...(await import('../vidar-client-mock.js')), listBans: ... }))`. Unit tests of `src/auth/` automock the client with `vi.mock('vidar/client')`.
+`makeUser()` is a verified user with the `user` role and `makeSession()` a one-step session of it. `makeCredentials()` is what a sign-in reads about that user, and `makeFactors()` the second factors of a user who has none. Pass only the fields the test depends on. A test that also needs Vidar's admin calls spreads the mock: `vi.mock('vidar/client', async () => ({ ...(await import('../vidar-client-mock.ts')), listBans: ... }))`. Unit tests of `src/auth/` automock the client with `vi.mock('vidar/client')`.
 
 ## Integration tests (testcontainers)
 

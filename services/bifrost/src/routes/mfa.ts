@@ -6,15 +6,15 @@ import {
 	generateRecoveryCodes,
 	hasSecondFactor,
 	startTotpSetup,
-} from '../auth/index.js'
-import { recordChange } from '../lib/activity.js'
-import { mfaRepository, sessionRepository } from '../lib/repositories.js'
+} from '../auth/index.ts'
+import { recordChange } from '../lib/activity.ts'
+import { mfaRepository, sessionRepository } from '../lib/repositories.ts'
 import {
 	authorizeSignInChange,
 	requireAnySession,
 	type SessionEnv,
 	sessionRequired,
-} from '../middleware/session.js'
+} from '../middleware/session.ts'
 
 // A user manages only their own second factors. Passkeys have their own routes
 // under `/auth/passkeys`.

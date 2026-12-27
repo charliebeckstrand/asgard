@@ -7,7 +7,7 @@ import {
 	orderTrip,
 	removeTrip,
 	updateTrip,
-} from '../handlers/trips.js'
+} from '../handlers/trips.ts'
 import {
 	CreatedTripSchema,
 	NewTripSchema,
@@ -15,8 +15,8 @@ import {
 	TripListSchema,
 	TripOrderSchema,
 	TripSchema,
-} from '../lib/schemas.js'
-import { requireRole, requireUser, type UserEnv } from '../middleware/user.js'
+} from '../lib/schemas.ts'
+import { requireRole, requireUser, type UserEnv } from '../middleware/user.ts'
 
 const params = z.object({ id: z.string().min(1).openapi({ description: 'The id of the trip' }) })
 

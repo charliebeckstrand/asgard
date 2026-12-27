@@ -1,6 +1,6 @@
 import { type Db, sql } from 'saga'
 import type { User } from 'skuld'
-import type { Session } from './schemas.js'
+import type { Session } from './schemas.ts'
 
 interface SessionRow extends Omit<Session, 'user'>, Omit<User, 'id' | 'created_at' | 'updated_at'> {
 	user_id: string

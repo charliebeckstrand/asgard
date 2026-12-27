@@ -5,7 +5,7 @@ vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }))
 async function loadDockerAvailable(): Promise<boolean> {
 	vi.resetModules()
 
-	const { dockerAvailable } = await import('../containers.js')
+	const { dockerAvailable } = await import('../containers.ts')
 
 	return dockerAvailable
 }

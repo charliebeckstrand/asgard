@@ -1,8 +1,8 @@
 import { sql } from 'saga'
 import { dockerAvailable } from 'vali/containers'
-import { evaluateRules } from '../../handlers/rules.js'
-import { db } from '../../lib/db.js'
-import { insertEvents, setupTestDb } from '../test-db.js'
+import { evaluateRules } from '../../handlers/rules.ts'
+import { db } from '../../lib/db.ts'
+import { insertEvents, setupTestDb } from '../test-db.ts'
 
 const IP = '203.0.113.42'
 

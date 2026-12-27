@@ -1,7 +1,7 @@
-vi.mock('../../handlers/documents.js', () => import('./documents-mock.js'))
+vi.mock('../../handlers/documents.ts', () => import('./documents-mock.ts'))
 
-import { deletePicks, listAllPicks, listPicks, savePicks } from '../../handlers/predictions.js'
-import { documents } from './documents-mock.js'
+import { deletePicks, listAllPicks, listPicks, savePicks } from '../../handlers/predictions.ts'
+import { documents } from './documents-mock.ts'
 
 const USER = 'user-1'
 

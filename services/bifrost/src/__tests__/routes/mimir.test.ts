@@ -6,15 +6,15 @@ const MIMIR_API_KEY = 'test-mimir-api-key-that-is-at-least-32-chars'
 
 stubServiceEnv({ MIMIR_URL, MIMIR_API_KEY })
 
-vi.mock('../../auth/index.js', { spy: true })
+vi.mock('../../auth/index.ts', { spy: true })
 
-vi.mock('vidar/client', () => import('../vidar-client-mock.js'))
+vi.mock('vidar/client', () => import('../vidar-client-mock.ts'))
 
-vi.mock('../../lib/db.js', () => import('../db-mock.js'))
+vi.mock('../../lib/db.ts', () => import('../db-mock.ts'))
 
-import { createBifrostApp } from '../../app.js'
-import * as auth from '../../auth/index.js'
-import { makeSession, makeUser, ORIGIN } from '../fixtures.js'
+import { createBifrostApp } from '../../app.ts'
+import * as auth from '../../auth/index.ts'
+import { makeSession, makeUser, ORIGIN } from '../fixtures.ts'
 
 const mockFindSession = vi.mocked(auth.findSession)
 

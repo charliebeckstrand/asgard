@@ -12,7 +12,7 @@ import {
 	removeRecords,
 	renameFolder,
 	updateRecord,
-} from '../handlers/vinyl.js'
+} from '../handlers/vinyl.ts'
 import {
 	FolderDraftSchema,
 	FolderListSchema,
@@ -27,8 +27,8 @@ import {
 	VinylDraftSchema,
 	VinylListSchema,
 	VinylRecordSchema,
-} from '../lib/schemas.js'
-import { requireRole, requireUser, type UserEnv } from '../middleware/user.js'
+} from '../lib/schemas.ts'
+import { requireRole, requireUser, type UserEnv } from '../middleware/user.ts'
 
 const tags = ['Vinyl']
 

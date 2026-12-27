@@ -1,4 +1,4 @@
-import { bootstrapDatabases } from '../bootstrap.js'
+import { bootstrapDatabases } from '../bootstrap.ts'
 
 describe('bootstrapDatabases', () => {
 	it('rejects when postgres is unreachable within the connect timeout', async () => {

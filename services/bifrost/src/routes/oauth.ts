@@ -11,19 +11,19 @@ import {
 	safeReturnTo,
 	startOAuth,
 	unlinkIdentity,
-} from '../auth/index.js'
-import { recordChange } from '../lib/activity.js'
-import { requireAppOrigin } from '../lib/app-origin.js'
-import { deleteHostCookie, getHostCookie, setHostCookie } from '../lib/cookies.js'
-import { logger } from '../lib/log.js'
-import { OAUTH_PROVIDERS } from '../lib/oauth-repository.js'
-import { oauthRepository } from '../lib/repositories.js'
+} from '../auth/index.ts'
+import { recordChange } from '../lib/activity.ts'
+import { requireAppOrigin } from '../lib/app-origin.ts'
+import { deleteHostCookie, getHostCookie, setHostCookie } from '../lib/cookies.ts'
+import { logger } from '../lib/log.ts'
+import { OAUTH_PROVIDERS } from '../lib/oauth-repository.ts'
+import { oauthRepository } from '../lib/repositories.ts'
 import {
 	authorizeSignInChange,
 	requireSession,
 	type SessionEnv,
 	signIn,
-} from '../middleware/session.js'
+} from '../middleware/session.ts'
 
 // GitHub and Google sign-in. The browser goes to `/start`, then to the provider,
 // then back to `/callback`. Both answer with redirects, not JSON, since the

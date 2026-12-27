@@ -1,5 +1,5 @@
 import { Client } from 'pg'
-import { type ConnectionOptions, connectionConfig } from '../connection.js'
+import { type ConnectionOptions, connectionConfig } from '../connection.ts'
 
 /** The settings node-postgres ends up with, which is what the config is for. */
 function resolve(options: ConnectionOptions) {
