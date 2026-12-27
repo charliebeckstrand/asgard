@@ -13,8 +13,8 @@ export interface RateLimitOptions {
 	 * address, or an IPv6 /64), which needs the clientIp middleware.
 	 */
 	key?: (c: Context) => string
-	/** Called with the key each time a request is turned away */
-	onLimited?: (key: string) => void
+	/** Called with the key and the request each time one is turned away */
+	onLimited?: (key: string, c: Context) => void
 }
 
 interface TokenBucket {
@@ -110,7 +110,7 @@ export function rateLimit({
 		const id = key(c)
 
 		if (!bucket.consume(id)) {
-			onLimited?.(id)
+			onLimited?.(id, c)
 
 			throw new HTTPException(429, {
 				message: 'Too many requests',

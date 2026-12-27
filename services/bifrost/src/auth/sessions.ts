@@ -53,7 +53,3 @@ export async function createSession(
 export function findSession(token: string): Promise<Session | null> {
 	return sessionRepository.findSession(hashToken(token))
 }
-
-export function deleteExpiredSessions(): Promise<number> {
-	return sessionRepository.deleteExpiredSessions()
-}

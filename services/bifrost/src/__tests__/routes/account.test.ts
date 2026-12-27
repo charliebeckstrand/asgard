@@ -17,6 +17,7 @@ vi.mock('../../lib/db.js', () => import('../db-mock.js'))
 import { createBifrostApp } from '../../app.js'
 import * as auth from '../../auth/index.js'
 import {
+	activityRepository,
 	mfaRepository,
 	oauthRepository,
 	sessionRepository,
@@ -32,7 +33,7 @@ const mockGetPasskeys = vi.mocked(auth.getPasskeys)
 
 const mockGetIdentities = vi.mocked(oauthRepository.getIdentities)
 
-const mockGetActivity = vi.mocked(auth.getActivity)
+const mockListActivity = vi.mocked(activityRepository.listActivity)
 
 const mockDeleteUserSessions = vi.mocked(sessionRepository.deleteUserSessions)
 
@@ -58,7 +59,7 @@ const session = makeSession({ created_at: new Date().toISOString(), user })
 
 const headers = {
 	'Content-Type': 'application/json',
-	Cookie: '__Host-session=token',
+	Cookie: '__Host-session=token; __Host-device=device-token',
 	Origin: ORIGIN,
 }
 
@@ -81,7 +82,7 @@ beforeEach(() => {
 
 	mockGetIdentities.mockResolvedValue([])
 
-	mockGetActivity.mockResolvedValue([])
+	mockListActivity.mockResolvedValue([])
 
 	mockDeleteUser.mockResolvedValue(user)
 
@@ -142,6 +143,7 @@ describe('PUT /auth/account/password', () => {
 			'a-new-password',
 			'correct-password',
 			expect.any(String),
+			'device-token',
 		)
 
 		expect(mockRecordActivity).toHaveBeenCalledWith(
@@ -186,7 +188,7 @@ describe('PUT /auth/account/password', () => {
 
 		expect(res.status).toBe(204)
 
-		expect(auth.addPassword).toHaveBeenCalledWith(session, 'a-new-password')
+		expect(auth.addPassword).toHaveBeenCalledWith(session, 'a-new-password', 'device-token')
 
 		expect(mockRecordActivity).toHaveBeenCalledWith(
 			expect.objectContaining({ action: 'password_added' }),
@@ -210,7 +212,7 @@ describe('DELETE /auth/account/password', () => {
 
 		expect(res.status).toBe(204)
 
-		expect(auth.removePassword).toHaveBeenCalledWith(session)
+		expect(auth.removePassword).toHaveBeenCalledWith(session, 'device-token')
 
 		expect(mockRecordActivity).toHaveBeenCalledWith(
 			expect.objectContaining({ action: 'password_removed' }),
@@ -240,7 +242,18 @@ describe('GET /auth/account/export', () => {
 
 		mockGetIdentities.mockResolvedValue([])
 
-		mockGetActivity.mockResolvedValue([])
+		const activity = Array.from({ length: 60 }, (_, i) => ({
+			id: `activity-${i}`,
+			action: 'signed_in' as const,
+			detail: 'password',
+			actor_id: user.id,
+			ip: '203.0.113.7',
+			created_at: '2026-01-02T00:00:00.000Z',
+		}))
+
+		mockListActivity.mockResolvedValue(activity)
+
+		mockGetFactors.mockResolvedValue({ ...noFactors, email: true })
 
 		fetchMock.mockResolvedValue(Response.json(appData))
 
@@ -253,9 +266,13 @@ describe('GET /auth/account/export', () => {
 			passkeys: [{ id: 'pk' }],
 			connected_accounts: [],
 			authenticator_app: false,
-			activity: [],
+			email_codes: true,
+			activity,
 			app_data: appData,
 		})
+
+		// With no limit, unlike the activity page.
+		expect(mockListActivity).toHaveBeenCalledWith(user.id)
 
 		expect(res.headers.get('cache-control')).toBe('private, no-store')
 

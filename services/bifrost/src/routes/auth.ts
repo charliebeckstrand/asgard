@@ -246,8 +246,9 @@ const verifyRoute = createRoute({
 	},
 	responses: {
 		200: jsonResponse(SessionSchema, 'Session verified'),
-		400: errorResponse('Code or passkey not accepted, or no second factor'),
+		400: errorResponse('Code or passkey not accepted'),
 		401: errorResponse('Not authenticated'),
+		409: errorResponse('No second factor'),
 		410: errorResponse('Too many tries; the session ended'),
 		429: errorResponse('Too many wrong tries for this user; try again in 15 minutes'),
 	},
@@ -502,6 +503,7 @@ export const authRoutes = createRouter<SessionEnv>()
 
 		const { userId, emailRestored } = await resetPassword(token, password, {
 			removeSignIns: remove_sign_ins,
+			device: getDeviceToken(c),
 		})
 
 		if (emailRestored) {

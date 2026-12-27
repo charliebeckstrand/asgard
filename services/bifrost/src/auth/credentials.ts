@@ -37,9 +37,6 @@ export const KNOWN_DEVICE_TTL_SECONDS = 365 * 24 * 60 * 60
 /** The known browsers each user keeps. */
 export const MAX_KNOWN_DEVICES = 20
 
-/** How long an email's wrong passwords are remembered. */
-const FAILED_LOGIN_TTL_SECONDS = 24 * 60 * 60
-
 /**
  * Checks the credentials and returns the user's id. Each email gets
  * `MAX_FAILED_LOGINS` wrong passwords, then one try a minute, from any address.
@@ -111,18 +108,6 @@ export async function rememberDevice(userId: string, current?: string): Promise<
 	if (!stored && current) return rememberDevice(userId)
 
 	return token
-}
-
-export function deleteExpiredDevices(): Promise<number> {
-	return userRepository.deleteExpiredDevices()
-}
-
-export function deleteStaleFailedLogins(): Promise<number> {
-	return userRepository.deleteStaleFailedLogins(FAILED_LOGIN_TTL_SECONDS)
-}
-
-export function deleteOldSignUps(): Promise<number> {
-	return userRepository.deleteOldSignUps()
 }
 
 /**

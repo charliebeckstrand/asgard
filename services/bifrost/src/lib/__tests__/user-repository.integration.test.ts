@@ -176,6 +176,10 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 				await testDb.db.exec(
 					sql`INSERT INTO sessions (id, user_id, expires_at) VALUES (${id}, ${userId}, now() + interval '1 day')`,
 				)
+
+				await testDb.db.exec(
+					sql`INSERT INTO known_devices (id, user_id, expires_at) VALUES (${`d-${id}`}, ${userId}, now() + interval '1 year')`,
+				)
 			}
 
 			for (const purpose of ['reset_password', 'verify_email']) {
@@ -189,18 +193,27 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 
 		const sessionIds = () => ids(testDb.db.many(sql`SELECT id FROM sessions ORDER BY id`))
 
+		const deviceIds = () => ids(testDb.db.many(sql`SELECT id FROM known_devices ORDER BY id`))
+
 		it('replaces the password, and ends the other sessions and the reset links', async () => {
 			const userId = await testDb.insertUser({ email: 'alice@x.dev', hashedPassword: 'old' })
 
 			await addSignIns(userId)
 
-			const change = { current: 'old', hashedPassword: 'new', sessionId: 'this' }
+			const change = {
+				current: 'old',
+				hashedPassword: 'new',
+				sessionId: 'this',
+				deviceId: 'd-this',
+			}
 
 			expect(await repo.replacePassword(userId, change)).toBe(true)
 
 			expect((await repo.getCredentialsByEmail('alice@x.dev'))?.hashed_password).toBe('new')
 
 			expect(await sessionIds()).toEqual(['this'])
+
+			expect(await deviceIds()).toEqual(['d-this'])
 
 			expect(await ids(testDb.db.many(sql`SELECT id FROM email_tokens`))).toEqual(['verify_email'])
 		})
@@ -228,15 +241,19 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 				sql`INSERT INTO passkeys (id, user_id, public_key) VALUES ('p1', ${userId}, '\\x01')`,
 			)
 
-			expect(await repo.removePassword(userId, 'this')).toBe('deleted')
+			expect(await repo.removePassword(userId, { sessionId: 'this', deviceId: 'd-this' })).toBe(
+				'deleted',
+			)
 
 			expect((await repo.getCredentialsByEmail('alice@x.dev'))?.hashed_password).toBeNull()
 
 			expect(await sessionIds()).toEqual(['this'])
 
+			expect(await deviceIds()).toEqual(['d-this'])
+
 			expect(await ids(testDb.db.many(sql`SELECT id FROM email_tokens`))).toEqual(['verify_email'])
 
-			expect(await repo.removePassword(userId, 'this')).toBe('not_found')
+			expect(await repo.removePassword(userId, { sessionId: 'this' })).toBe('not_found')
 		})
 
 		it('keeps the password of a user with only a connected account', async () => {
@@ -248,7 +265,7 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 				sql`INSERT INTO identities (user_id, provider, subject) VALUES (${userId}, 'github', 'gh-1')`,
 			)
 
-			expect(await repo.removePassword(userId, 'this')).toBe('passkey_needed')
+			expect(await repo.removePassword(userId, { sessionId: 'this' })).toBe('passkey_needed')
 
 			expect((await repo.getCredentialsByEmail('alice@x.dev'))?.hashed_password).toBe('old')
 
@@ -421,18 +438,17 @@ describe.skipIf(!dockerAvailable)('createUserRepository (integration)', () => {
 			expect(await repo.isKnownDevice('d1', 'bob@example.com')).toBe(false)
 		})
 
-		it('keeps only the newest browsers of a user', async () => {
+		it('keeps only the browsers of a user that signed in last', async () => {
 			const alice = await testDb.insertUser({ email: 'alice@example.com' })
 
-			for (const id of ['d1', 'd2', 'd3']) {
-				await repo.rememberDevice(id, alice, inAYear(), 2)
-
-				await testDb.db.exec(
-					sql`UPDATE known_devices SET created_at = created_at - interval '1 minute'`,
-				)
+			// The first browser signs in again after the second.
+			for (const [minute, id] of ['d1', 'd2', 'd1', 'd3'].entries()) {
+				await repo.rememberDevice(id, alice, new Date(inAYear().getTime() + minute * 60_000), 2)
 			}
 
-			expect(await repo.isKnownDevice('d1', 'alice@example.com')).toBe(false)
+			expect(await repo.isKnownDevice('d1', 'alice@example.com')).toBe(true)
+
+			expect(await repo.isKnownDevice('d2', 'alice@example.com')).toBe(false)
 
 			expect(await repo.isKnownDevice('d3', 'alice@example.com')).toBe(true)
 		})

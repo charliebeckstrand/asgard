@@ -19,10 +19,14 @@ import { passkeysRoutes } from './routes/passkeys.js'
 import { securityRoutes } from './routes/security.js'
 import { usersRoutes } from './routes/users.js'
 
+// Any site can make its visitor's browser send these to an app, such as with an
+// image tag. `csrf` and the preflight stop its writes.
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
+
 /**
  * Limits each address to `burst` requests, refilled at `rate` a second. Vidar,
- * once configured, bans addresses that keep hitting a limit; without it, both
- * the ban check and the report do nothing.
+ * once configured, bans addresses that keep hitting a limit with writes;
+ * without it, both the ban check and the report do nothing.
  */
 function limit(route: string, { rate, burst }: { rate: number; burst: number }): MiddlewareHandler {
 	return every(
@@ -30,7 +34,11 @@ function limit(route: string, { rate, burst }: { rate: number; burst: number }):
 		rateLimit({
 			rate,
 			burst,
-			onLimited: (ip) => reportEvent({ type: 'rate_limited', ip, details: { route } }),
+			onLimited: (ip, c) => {
+				if (SAFE_METHODS.has(c.req.method)) return
+
+				reportEvent({ type: 'rate_limited', ip, details: { route } })
+			},
 		}),
 	)
 }

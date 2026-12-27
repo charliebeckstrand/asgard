@@ -14,6 +14,7 @@ import { isBreachedPassword } from '../../lib/breached-passwords.js'
 import * as repositories from '../../lib/repositories.js'
 import { addPassword, changePassword, confirmSession, removePassword } from '../confirm.js'
 import { verifyPasskey } from '../passkeys.js'
+import { hashToken } from '../sessions.js'
 
 const IP = '203.0.113.1'
 
@@ -144,13 +145,17 @@ describe('confirmSession', () => {
 
 describe('changePassword', () => {
 	it('replaces the password it checked', async () => {
-		await changePassword(session, 'a-new-password', 'correct-password', IP)
+		await changePassword(session, 'a-new-password', 'correct-password', IP, 'device-token')
 
 		const [userId, change] = userRepository.replacePassword.mock.calls[0] ?? []
 
 		expect(userId).toBe(USER_ID)
 
-		expect(change).toMatchObject({ current: hashed, sessionId: 'session-hash' })
+		expect(change).toMatchObject({
+			current: hashed,
+			sessionId: 'session-hash',
+			deviceId: hashToken('device-token'),
+		})
 
 		await expect(verify(change?.hashedPassword ?? '', 'a-new-password')).resolves.toBe(true)
 	})
@@ -194,12 +199,15 @@ describe('addPassword', () => {
 })
 
 describe('removePassword', () => {
-	it("removes the user's password and keeps this session", async () => {
+	it("removes the user's password and keeps this browser signed in", async () => {
 		userRepository.removePassword.mockResolvedValue('deleted')
 
-		await removePassword(session)
+		await removePassword(session, 'device-token')
 
-		expect(userRepository.removePassword).toHaveBeenCalledWith(USER_ID, 'session-hash')
+		expect(userRepository.removePassword).toHaveBeenCalledWith(USER_ID, {
+			sessionId: 'session-hash',
+			deviceId: hashToken('device-token'),
+		})
 	})
 
 	it.each([

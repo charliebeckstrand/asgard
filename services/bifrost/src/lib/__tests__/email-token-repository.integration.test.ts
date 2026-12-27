@@ -89,6 +89,20 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 			expect(await tokenIds(userId)).toEqual(['t2'])
 		})
 
+		it('sends another at once when the last one was forgotten', async () => {
+			const userId = await insertUser()
+
+			await tokens.createToken('t1', userId, 'verify_email', inAnHour(), link)
+
+			await tokens.deleteToken('t1')
+
+			expect(await tokens.createToken('t2', userId, 'verify_email', inAnHour(), link)).toBe(
+				'created',
+			)
+
+			expect(await tokenIds(userId)).toEqual(['t2'])
+		})
+
 		it('keeps one link of each purpose', async () => {
 			const userId = await insertUser()
 
@@ -206,6 +220,25 @@ describe.skipIf(!dockerAvailable)('createEmailTokenRepository (integration)', ()
 			const failed = await testDb.db.many(sql`SELECT 1 FROM failed_logins WHERE email = ${email}`)
 
 			expect(failed).toHaveLength(0)
+		})
+
+		it.each([
+			['the one that resets', 'd1', ['d1']],
+			['none when a new browser resets', undefined, []],
+		])('keeps %s of the known browsers', async (_, deviceId, kept) => {
+			const userId = await insertUser()
+
+			const inAYear = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
+
+			for (const id of ['d1', 'd2']) await users.rememberDevice(id, userId, inAYear, 20)
+
+			await tokens.createToken('t1', userId, 'reset_password', inAnHour(), link)
+
+			await tokens.resetPassword('t1', 'new-hash', { deviceId })
+
+			const rows = await testDb.db.many(sql`SELECT id FROM known_devices WHERE user_id = ${userId}`)
+
+			expect(rows.map((row) => row.id)).toEqual(kept)
 		})
 
 		it('keeps the other ways to sign in, or removes them all when asked', async () => {
