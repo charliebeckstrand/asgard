@@ -14,11 +14,10 @@ import { placesRoutes } from './routes/places.js'
 import { predictionsRoutes } from './routes/predictions.js'
 import { tripsRoutes } from './routes/trips.js'
 import { vinylRoutes } from './routes/vinyl.js'
-import { visitsRoutes } from './routes/visits.js'
 
-// The same base path as bifrost, which forwards `/api/places`, `/api/visits`,
-// `/api/trips`, `/api/photos`, `/api/predictions`, `/api/games` and `/api/vinyl`
-// here unchanged, so the paths in this spec are the ones apps call.
+// The same base path as bifrost, which forwards `/api/places`, `/api/trips`,
+// `/api/photos`, `/api/predictions`, `/api/games` and `/api/vinyl` here
+// unchanged, so the paths in this spec are the ones apps call.
 const BASE_PATH = '/api'
 const HEALTH_PATH = `${BASE_PATH}/health`
 
@@ -52,7 +51,6 @@ export function createMimirApp() {
 		.route(BASE_PATH, health)
 		.route(BASE_PATH, accountRoutes)
 		.route(BASE_PATH, placesRoutes)
-		.route(BASE_PATH, visitsRoutes)
 		.route(BASE_PATH, tripsRoutes)
 		.route(BASE_PATH, photosRoutes)
 		.route(BASE_PATH, predictionsRoutes)

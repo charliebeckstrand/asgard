@@ -684,6 +684,18 @@
 					"name"
 				]
 			},
+			"PasskeyRemoved": {
+				"type": "object",
+				"properties": {
+					"rp_id": {
+						"type": "string",
+						"description": "The domain that the passkey was for"
+					}
+				},
+				"required": [
+					"rp_id"
+				]
+			},
 			"Factors": {
 				"type": "object",
 				"properties": {
@@ -2356,8 +2368,15 @@
 					}
 				],
 				"responses": {
-					"204": {
-						"description": "Passkey removed"
+					"200": {
+						"description": "Passkey removed",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PasskeyRemoved"
+								}
+							}
+						}
 					},
 					"401": {
 						"description": "Not authenticated",

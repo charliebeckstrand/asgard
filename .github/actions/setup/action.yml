@@ -24,11 +24,6 @@ runs:
               key: turbo-${{ runner.os }}-${{ inputs.task }}-${{ github.sha }}
               restore-keys: turbo-${{ runner.os }}-${{ inputs.task }}-
 
-        # Keep the saved cache from growing without bound.
-        - name: Prune the turbo cache
-          shell: bash
-          run: mkdir -p .turbo/cache && find .turbo/cache -type f -mtime +7 -delete
-
         - name: Install dependencies
           shell: bash
           run: pnpm install --frozen-lockfile

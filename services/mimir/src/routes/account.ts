@@ -6,7 +6,6 @@ import { listPlaces } from '../handlers/places.js'
 import { listAllPicks } from '../handlers/predictions.js'
 import { listTrips } from '../handlers/trips.js'
 import { deleteVinyl, exportRecords, listFolders } from '../handlers/vinyl.js'
-import { listVisits } from '../handlers/visits.js'
 import { AccountDataSchema } from '../lib/schemas.js'
 import { deleteUserPhotos } from '../lib/storage.js'
 import { requireUser, type UserEnv } from '../middleware/user.js'
@@ -44,9 +43,8 @@ const accountRoutes = createRouter<UserEnv>()
 accountRoutes.openapi(getAccountDataRoute, async (c) => {
 	const { id } = requireUser(c)
 
-	const [places, visits, trips, predictions, numbers, folders, records] = await Promise.all([
+	const [places, trips, predictions, numbers, folders, records] = await Promise.all([
 		listPlaces(id),
-		listVisits(id),
 		listTrips(id),
 		listAllPicks(id),
 		listNumbers(id),
@@ -54,7 +52,7 @@ accountRoutes.openapi(getAccountDataRoute, async (c) => {
 		exportRecords(id),
 	])
 
-	return c.json({ places, visits, trips, predictions, numbers, vinyl: { folders, records } }, 200)
+	return c.json({ places, trips, predictions, numbers, vinyl: { folders, records } }, 200)
 })
 
 accountRoutes.openapi(deleteAccountDataRoute, async (c) => {

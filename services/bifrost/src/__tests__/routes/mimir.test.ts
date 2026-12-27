@@ -52,8 +52,6 @@ describe('Mimir routes', () => {
 		['POST', '/api/places'],
 		['PUT', '/api/places/abc'],
 		['DELETE', '/api/places/abc'],
-		['GET', '/api/visits'],
-		['PUT', '/api/visits/states/Ohio'],
 		['GET', '/api/trips'],
 		['POST', '/api/trips'],
 		['PUT', '/api/trips/abc'],
@@ -187,7 +185,7 @@ describe('Mimir routes', () => {
 	it.each([401, 500])('returns 503 when Mimir answers %i', async (status) => {
 		fetchMock.mockResolvedValue(new Response(null, { status }))
 
-		const res = await app.request('/api/visits', { headers })
+		const res = await app.request('/api/places', { headers })
 
 		expect(res.status).toBe(503)
 	})
