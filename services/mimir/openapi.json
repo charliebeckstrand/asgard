@@ -1427,6 +1427,54 @@
 					"photos"
 				]
 			},
+			"ImportedVinylRecords": {
+				"type": "object",
+				"properties": {
+					"ids": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						},
+						"description": "The id of each record, in the order they were sent"
+					}
+				},
+				"required": [
+					"ids"
+				]
+			},
+			"ImportVinylRecords": {
+				"type": "object",
+				"properties": {
+					"records": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/ImportedVinylRecord"
+						},
+						"maxItems": 5000
+					}
+				},
+				"required": [
+					"records"
+				]
+			},
+			"ImportedVinylRecord": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/NewVinylRecord"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"createdAt": {
+								"type": "string",
+								"format": "date-time",
+								"description": "When the user added it to the collection it comes from, in UTC. Now, where it is left out or still to come.",
+								"example": "2019-03-12T08:21:33Z"
+							}
+						}
+					}
+				]
+			},
 			"MoveVinylRecords": {
 				"type": "object",
 				"properties": {
@@ -2950,7 +2998,88 @@
 						}
 					},
 					"409": {
-						"description": "Already keeping 5000 records (`too-many-records`), no room is left for it (`too-many-photos`, `too-much-data`), or a photo is no longer available (`photo-missing`)",
+						"description": "A user keeps at most 5000 records (`too-many-records`), no room is left for it (`too-many-photos`, `too-much-data`), or a photo is no longer available (`photo-missing`)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/vinyl/import": {
+			"post": {
+				"tags": [
+					"Vinyl"
+				],
+				"summary": "Add records from another collection",
+				"description": "All in one change: a refused import adds none.",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/ImportVinylRecords"
+							}
+						}
+					}
+				},
+				"responses": {
+					"201": {
+						"description": "Records added",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/ImportedVinylRecords"
+								}
+							}
+						}
+					},
+					"400": {
+						"description": "Invalid record, or another user’s photo (`photo-not-yours`)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "No user role, or email not verified",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No folder with that id (`folder-not-found`)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "A user keeps at most 5000 records (`too-many-records`), no room is left for them (`too-many-photos`, `too-much-data`), or a photo is no longer available (`photo-missing`)",
 						"content": {
 							"application/json": {
 								"schema": {

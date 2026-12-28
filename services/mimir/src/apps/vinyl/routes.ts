@@ -6,6 +6,8 @@ import {
 	FolderListSchema,
 	FolderOrderSchema,
 	FolderSchema,
+	ImportedVinylSchema,
+	ImportVinylSchema,
 	MAX_FOLDERS,
 	MAX_RECORDS,
 	MoveVinylSchema,
@@ -19,6 +21,7 @@ import {
 import {
 	addFolder,
 	addRecord,
+	addRecords,
 	listFolders,
 	listRecords,
 	moveRecords,
@@ -42,6 +45,11 @@ const notAllowed = errorResponse('No user role, or email not verified')
 const noRecord = errorResponse('No record with that id (`record-not-found`)')
 
 const noFolder = errorResponse('No folder with that id (`folder-not-found`)')
+
+const noRoom = (added: 'it' | 'them') =>
+	errorResponse(
+		`A user keeps at most ${MAX_RECORDS} records (\`too-many-records\`), no room is left for ${added} (\`too-many-photos\`, \`too-much-data\`), or a photo is no longer available (\`photo-missing\`)`,
+	)
 
 const listFoldersRoute = createRoute({
 	method: 'get',
@@ -145,9 +153,25 @@ const addRecordRoute = createRoute({
 		401: notSignedIn,
 		403: notAllowed,
 		404: noFolder,
-		409: errorResponse(
-			`Already keeping ${MAX_RECORDS} records (\`too-many-records\`), no room is left for it (\`too-many-photos\`, \`too-much-data\`), or a photo is no longer available (\`photo-missing\`)`,
-		),
+		409: noRoom('it'),
+	},
+})
+
+const importRecordsRoute = createRoute({
+	method: 'post',
+	path: '/import',
+	tags,
+	summary: 'Add records from another collection',
+	description: 'All in one change: a refused import adds none.',
+	middleware: [requireRole('user')] as const,
+	request: { body: jsonRequest(ImportVinylSchema) },
+	responses: {
+		201: jsonResponse(ImportedVinylSchema, 'Records added'),
+		400: errorResponse('Invalid record, or another user’s photo (`photo-not-yours`)'),
+		401: notSignedIn,
+		403: notAllowed,
+		404: noFolder,
+		409: noRoom('them'),
 	},
 })
 
@@ -251,6 +275,12 @@ vinylRoutes.openapi(listRecordsRoute, async (c) => {
 
 vinylRoutes.openapi(addRecordRoute, async (c) => {
 	return c.json(await addRecord(requireUser(c).id, c.req.valid('json')), 201)
+})
+
+vinylRoutes.openapi(importRecordsRoute, async (c) => {
+	const ids = await addRecords(requireUser(c).id, c.req.valid('json').records)
+
+	return c.json({ ids }, 201)
 })
 
 vinylRoutes.openapi(moveRecordsRoute, async (c) => {

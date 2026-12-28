@@ -5,6 +5,7 @@ import type { VinylDraft, VinylRecord } from '../schemas.ts'
 import {
 	addFolder,
 	addRecord,
+	addRecords,
 	listFolders,
 	listRecords,
 	moveRecords,
@@ -126,6 +127,36 @@ describe('vinyl', () => {
 		expect(((await res.json()) as { message: string }).message).toContain(message)
 
 		expect(addRecord).not.toHaveBeenCalled()
+	})
+
+	it('imports records, and answers their ids', async () => {
+		vi.mocked(addRecords).mockResolvedValue([RECORD_ID])
+
+		const records = [{ ...recordDraft, folderId: FOLDER_ID, createdAt: '2019-03-12T08:21:33Z' }]
+
+		const res = await send('POST', '/api/vinyl/import', { records })
+
+		expect(res.status).toBe(201)
+
+		expect(await res.json()).toEqual({ ids: [RECORD_ID] })
+
+		expect(addRecords).toHaveBeenCalledWith(USER_ID, records)
+	})
+
+	it.each([
+		['with no zone', '2019-03-12T08:21:33'],
+		['of a day alone', '2019-03-12'],
+		['that Postgres refuses', '0000-01-01T00:00:00Z'],
+	])('refuses to import a record added at a time %s', async (_, createdAt) => {
+		const res = await send('POST', '/api/vinyl/import', {
+			records: [{ ...recordDraft, createdAt }],
+		})
+
+		expect(res.status).toBe(400)
+
+		expect(((await res.json()) as { message: string }).message).toContain('`createdAt` must be')
+
+		expect(addRecords).not.toHaveBeenCalled()
 	})
 
 	it('replaces a record', async () => {

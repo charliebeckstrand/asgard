@@ -13,6 +13,7 @@ import { MAX_FOLDERS, MAX_RECORDS, type VinylDraft } from '../schemas.ts'
 import {
 	addFolder,
 	addRecord,
+	addRecords,
 	deleteVinyl,
 	exportRecords,
 	listFolders,
@@ -120,6 +121,57 @@ describe.skipIf(!dockerAvailable)('vinyl', () => {
 			await removeRecords(USER, [...ids.slice(0, 2), NOWHERE])
 
 			expect((await listRecords(USER)).map((record) => record.title)).toEqual(['Mirage'])
+		})
+
+		it('adds many together, each with its folder and when it was added', async () => {
+			const folder = await addFolder(USER, { name: 'Seventies' })
+
+			const ids = await addRecords(USER, [
+				{ ...draft, title: 'Mirage', createdAt: '2019-03-12T08:21:33Z' },
+				{ ...draft, title: 'Tusk', createdAt: '2021-06-01T00:00:00Z', folderId: folder.id },
+				{ ...draft, title: 'Rumours' },
+			])
+
+			expect((await listRecords(USER)).map(({ id }) => id)).toEqual(ids.toReversed())
+
+			expect(await shelves()).toEqual([
+				{ title: 'Rumours', folderId: undefined },
+				{ title: 'Tusk', folderId: folder.id },
+				{ title: 'Mirage', folderId: undefined },
+			])
+
+			const { id: _id, createdAt, ...mirage } = await readRecord(USER, ids[0])
+
+			expect(mirage).toEqual({ ...draft, title: 'Mirage' })
+
+			expect(new Date(createdAt).toISOString()).toBe('2019-03-12T08:21:33.000Z')
+		})
+
+		it('takes a time still to come as now', async () => {
+			await addRecords(USER, [{ ...draft, createdAt: '2999-01-01T00:00:00Z' }])
+
+			await addRecord(USER, { ...draft, title: 'Tusk' })
+
+			expect((await listRecords(USER)).map((record) => record.title)).toEqual(['Tusk', 'Rumours'])
+		})
+
+		it('refuses records together, and adds none of them', async () => {
+			const theirs = await addFolder(OTHER_USER, { name: 'Rock' })
+
+			await expect(
+				addRecords(USER, [draft, { ...draft, folderId: theirs.id }]),
+			).rejects.toMatchObject({ code: 'folder-not-found' })
+
+			await db.exec(sql`
+				INSERT INTO vinyl.records (user_id, value)
+				SELECT ${USER}, '{}'::jsonb FROM generate_series(1, ${MAX_RECORDS - 1}::int)
+			`)
+
+			await expect(addRecords(USER, [draft, draft])).rejects.toMatchObject({
+				code: 'too-many-records',
+			})
+
+			expect(await listRecords(USER)).toEqual([])
 		})
 
 		it(`stops at ${MAX_RECORDS} records`, async () => {
