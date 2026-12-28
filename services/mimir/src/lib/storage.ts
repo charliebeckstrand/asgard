@@ -67,6 +67,12 @@ const MAX_INPUT_PIXELS = 51_000_000
  */
 const RESIZES_AT_ONCE = 2
 
+/**
+ * The metadata of a view that a resize wrote. The original that stands in for a
+ * view has none.
+ */
+const RESIZED = { resized: 'true' }
+
 /** The deletes in flight at once, so removing a place with many photos isn't thousands of requests together. */
 const DELETES_AT_ONCE = 10
 
@@ -318,7 +324,13 @@ async function resizeView(saved: string): Promise<void> {
 			.toBuffer()
 
 		await client.send(
-			new PutObjectCommand({ Bucket: name, Key: view, Body: resized, ContentType: 'image/webp' }),
+			new PutObjectCommand({
+				Bucket: name,
+				Key: view,
+				Body: resized,
+				ContentType: 'image/webp',
+				Metadata: RESIZED,
+			}),
 		)
 
 		// A photo deleted during the resize would leave this view behind, even past
@@ -334,6 +346,36 @@ async function resizeView(saved: string): Promise<void> {
 	} finally {
 		resizing.release()
 	}
+}
+
+/** The photos known to have a resized view. It stays resized, so each is looked up once. */
+const resizedPhotos = new Set<string>()
+
+/**
+ * Whether the view of a saved photo is a resized copy, and not the original
+ * that stands in for one. An original can say where it was taken, and a resized
+ * copy keeps nothing but the picture. Also `false` where the bucket can't tell.
+ */
+export async function hasResizedView(saved: string): Promise<boolean> {
+	if (resizedPhotos.has(saved)) return true
+
+	const { client, name } = bucket()
+
+	try {
+		const { Metadata } = await client.send(
+			new HeadObjectCommand({ Bucket: name, Key: viewKey(saved) }),
+		)
+
+		if (Metadata?.resized !== RESIZED.resized) return false
+	} catch (err) {
+		logger().warn({ err, key: saved }, 'photo view lookup failed')
+
+		return false
+	}
+
+	resizedPhotos.add(saved)
+
+	return true
 }
 
 /**

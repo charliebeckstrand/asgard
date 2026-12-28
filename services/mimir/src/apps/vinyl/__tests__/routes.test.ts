@@ -1,6 +1,9 @@
 vi.mock('../vinyl.ts')
 
+vi.mock('../public.ts')
+
 import { send, USER_ID } from '../../../__tests__/client.ts'
+import { listPublicFolders, listPublicRecords, readPublicRecord } from '../public.ts'
 import type { VinylDraft, VinylRecord } from '../schemas.ts'
 import {
 	addFolder,
@@ -72,6 +75,29 @@ describe('vinyl', () => {
 		expect(await res.json()).toEqual(record)
 
 		expect(readRecord).toHaveBeenCalledWith(USER_ID, RECORD_ID)
+	})
+
+	it('shows the public collection with no user', async () => {
+		const { photos: _photos, tracks, ...shown } = record
+
+		vi.mocked(listPublicRecords).mockResolvedValue([shown])
+
+		vi.mocked(listPublicFolders).mockResolvedValue([folder])
+
+		vi.mocked(readPublicRecord).mockResolvedValue({ ...shown, tracks })
+
+		const read = async (path: string) =>
+			(await send('GET', `/api/vinyl/public${path}`, undefined, null)).json()
+
+		expect(await read('')).toEqual([shown])
+
+		expect(await read('/folders')).toEqual([folder])
+
+		expect(await read(`/${RECORD_ID}`)).toEqual({ ...shown, tracks })
+
+		expect(readPublicRecord).toHaveBeenCalledWith(RECORD_ID)
+
+		expect(listRecords).not.toHaveBeenCalled()
 	})
 
 	it('adds a record with every field', async () => {

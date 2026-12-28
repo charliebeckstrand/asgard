@@ -139,6 +139,16 @@ describe('rate limit', () => {
 
 		expect((await app.request('/api/places', { headers: headers() })).status).toBe(200)
 	})
+
+	it('leaves requests with no user to bifrost, so visitors never use up a limit they share', async () => {
+		let status = 0
+
+		for (let i = 0; i < 61; i++) {
+			status = (await app.request('/api/vinyl/public', { headers: headers(null) })).status
+		}
+
+		expect(status).toBe(404)
+	})
 })
 
 describe('OpenAPI', () => {

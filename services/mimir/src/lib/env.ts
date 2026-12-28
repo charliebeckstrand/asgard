@@ -11,4 +11,7 @@ export const environment = createEnvironment({
 	SPACES_REGION: requiredInProduction(z.string()),
 	SPACES_BUCKET: requiredInProduction(z.string()),
 	SPACES_ENDPOINT: requiredInProduction(z.string()),
+	// The user whose vinyl collection anyone may see, without signing in. Unset
+	// keeps every collection private.
+	VINYL_PUBLIC_USER_ID: z.uuid().optional(),
 })

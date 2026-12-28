@@ -81,6 +81,49 @@ describe('Mimir routes', () => {
 		})
 	})
 
+	describe('of the public vinyl collection', () => {
+		it.each(['/api/vinyl/public', '/api/vinyl/public/folders', '/api/vinyl/public/abc'])(
+			'forwards GET %s without a session',
+			async (path) => {
+				mockFindSession.mockResolvedValue(null)
+
+				const res = await app.request(path)
+
+				expect(res.status).toBe(200)
+
+				expect(res.headers.get('set-cookie')).toBeNull()
+
+				expect(fetchMock).toHaveBeenCalledWith(
+					`${MIMIR_URL}${path}`,
+					expect.objectContaining({ method: 'GET' }),
+				)
+			},
+		)
+
+		it('sends no user, also for one who is signed in', async () => {
+			await app.request('/api/vinyl/public', { headers })
+
+			const init = fetchMock.mock.calls[0][1] as RequestInit
+
+			expect(init.headers).not.toHaveProperty('x-mimir-user')
+		})
+
+		it.each([
+			['GET', '/api/vinyl'],
+			['GET', '/api/vinyl/publicity'],
+			['POST', '/api/vinyl/public'],
+			['DELETE', '/api/vinyl/public/abc'],
+		])('refuses %s %s without a session', async (method, path) => {
+			mockFindSession.mockResolvedValue(null)
+
+			const res = await app.request(path, { method, headers: { Origin: ORIGIN } })
+
+			expect(res.status).toBe(401)
+
+			expect(fetchMock).not.toHaveBeenCalled()
+		})
+	})
+
 	it("sends the request's own id, so both services log the same one", async () => {
 		await app.request('/api/places', {
 			headers: { ...headers, 'X-Request-Id': 'incoming-42' },

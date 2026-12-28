@@ -139,6 +139,10 @@ export function createBifrostApp() {
 	// Checks a code, like a second step does.
 	app.use('/auth/account/email/confirm', loginLimit)
 
+	// Open to all, and each request reads a whole collection. A page load reads
+	// two lists. Sixty, then two a second per address, as Mimir gives each user.
+	app.use('/api/vinyl/public/*', limit('/api/vinyl/public', { rate: 2, burst: 60 }))
+
 	return app
 		.route('/auth', authRoutes)
 		.route('/auth/account', accountRoutes)

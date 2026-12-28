@@ -86,6 +86,12 @@ describe('rate limit reports', () => {
 		})
 	})
 
+	it('limits the public vinyl collection by address', async () => {
+		expect(await flood('GET', '/api/vinyl/public', '203.0.113.9', 60)).not.toBe(429)
+
+		expect(await flood('GET', '/api/vinyl/public', '203.0.113.9', 61)).toBe(429)
+	})
+
 	// Any site can make its visitor's browser send these, and Vidar bans an
 	// address with enough reports.
 	it.each([
