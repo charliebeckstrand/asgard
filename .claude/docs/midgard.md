@@ -1,6 +1,6 @@
 # Midgard
 
-[charliebeckstrand/midgard](https://github.com/charliebeckstrand/midgard) is the frontend: Next.js apps (admin, places, picks, elections, numbers), the docs app of `ui`, and the `auth`, `shared` and `ui` packages. It is deployed as one App Platform app, `midgard`, serving places., elections., numbers. and ui.ivoryimage.dev. The picks and admin apps do not deploy: midgard's `.do/app.yaml` has no component for them. So `APP_ORIGINS` leaves each out until it deploys: each origin there is trusted for CSRF, passkeys and emailed links. The elections app is public and reads civicAPI from its own server, so it never calls bifrost and needs no entry in `APP_ORIGINS`. Bifrost serves auth.ivoryimage.dev.
+[charliebeckstrand/midgard](https://github.com/charliebeckstrand/midgard) is the frontend: Next.js apps (admin, places, picks, elections, numbers, vinyl), the docs app of `ui`, and the `auth`, `shared` and `ui` packages. It is deployed as one App Platform app, `midgard`, serving places., elections., numbers., vinyl. and ui.ivoryimage.dev. The picks and admin apps do not deploy: midgard's `.do/app.yaml` has no component for them. So `APP_ORIGINS` leaves each out until it deploys: each origin there is trusted for CSRF, passkeys and emailed links. The elections app is public and reads civicAPI from its own server, so it never calls bifrost and needs no entry in `APP_ORIGINS`. Bifrost serves auth.ivoryimage.dev.
 
 This file is the one record of how the two repos fit together. Midgard links here instead of keeping its own copy. Change it in the same pull request as the change to the contract.
 
@@ -35,7 +35,7 @@ This file is the one record of how the two repos fit together. Midgard links her
 
 ## Vinyl
 
-The vinyl app is planned: it has no component in midgard's `.do/app.yaml` yet, so its origin joins `APP_ORIGINS` and the bucket's CORS rule when it deploys. It reads MusicBrainz and the Cover Art Archive from its own server and the browser, and Mimir never calls either.
+The vinyl app needs an account. It reads MusicBrainz and the Cover Art Archive from its own server and the browser, and Mimir never calls either.
 
 - `GET /api/vinyl` lists the user's records, newest added first, without their `tracks`; `GET /api/vinyl/{id}` answers one with them. `POST /api/vinyl` adds one, in `folderId` when it is sent. `PUT /api/vinyl/{id}` replaces every field, and keeps the folder. A user keeps at most 5,000 records.
 - `POST /api/vinyl/import` adds many records in one change, `{ records }`, and answers `{ ids }` in the same order, which `POST /api/vinyl/remove` takes to undo it. Each record is a draft as `POST /api/vinyl` takes it, with an optional `createdAt`, a time in UTC such as `2019-03-12T08:21:33Z`, so a collection from another app keeps its order. A record without one was added now, and so was one whose time is still to come. `discogsId` is the number of the Discogs release it came from, which MusicBrainz often doesn't know, so a second import of the same file can leave it out. A refused import adds none. The body has the limit of every request, 256 kB, which holds a few hundred records without their tracks, so send a large collection in parts, one after the other.
@@ -53,7 +53,7 @@ The vinyl app is planned: it has no component in midgard's `.do/app.yaml` yet, s
 - A draft's `photos` are upload keys (`uploads/…`) for new photos and stored keys (`users/…`, the `key` a read answered with) for kept ones. The save also accepts an upload key it already kept, for a day. Any other key answers 409 with `code: "photo-missing"` and the message "A photo is no longer available. Remove it and save again.", as when the upload never finished, or a draft kept a photo deleted since it was opened.
 - A user keeps at most 5,000 photos on their places and trips together, and 5,000 on their vinyl records, covers included. A photo that two records hold counts twice. A write past that answers 409 with `code: "too-many-photos"`.
 - A write that drops a key deletes the photo, and so does deleting a trip, visit, place, vinyl record or account. A photo in a vinyl snapshot stays until the snapshot goes.
-- The bucket's CORS allows PUT and GET from https://places.ivoryimage.dev and http://localhost:3001, with the `content-type` header. It is set in the Spaces dashboard, not in this repo.
+- The bucket's CORS allows PUT and GET from https://places.ivoryimage.dev, https://vinyl.ivoryimage.dev, http://localhost:3001 and http://localhost:3005, with the `content-type` header. It is set in the Spaces dashboard, not in this repo.
 - A lifecycle rule deletes objects under `uploads/` a day after they are written. Spaces sets lifecycle rules only through the S3 API, once per bucket: `aws s3api put-bucket-lifecycle-configuration --endpoint-url "$SPACES_ENDPOINT" --bucket "$SPACES_BUCKET" --lifecycle-configuration '{"Rules":[{"ID":"expire-uploads","Status":"Enabled","Filter":{"Prefix":"uploads/"},"Expiration":{"Days":1}}]}'`.
 
 ## Client address and app signature
