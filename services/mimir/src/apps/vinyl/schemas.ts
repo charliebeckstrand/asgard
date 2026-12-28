@@ -208,6 +208,39 @@ export const NewVinylRecordSchema = VinylDraftSchema.extend({
 
 export type NewVinylRecord = z.infer<typeof NewVinylRecordSchema>
 
+const ADDED_MESSAGE = '`createdAt` must be a time in UTC, such as `2019-03-12T08:21:33Z`.'
+
+const ImportedVinylRecordSchema = NewVinylRecordSchema.extend({
+	// Postgres has no year 0, which the format lets through.
+	createdAt: z.iso
+		.datetime(ADDED_MESSAGE)
+		.refine((value) => Date.parse(value) >= 0, ADDED_MESSAGE)
+		.optional()
+		.openapi({
+			description:
+				'When the user added it to the collection it comes from, in UTC. Now, where it is left out or still to come.',
+			example: '2019-03-12T08:21:33Z',
+		}),
+}).openapi('ImportedVinylRecord')
+
+export type ImportedVinylRecord = z.infer<typeof ImportedVinylRecordSchema>
+
+export const ImportVinylSchema = z
+	.object({
+		records: z
+			.array(ImportedVinylRecordSchema)
+			.max(MAX_RECORDS, `An import holds at most ${MAX_RECORDS} records.`),
+	})
+	.openapi('ImportVinylRecords')
+
+export const ImportedVinylSchema = z
+	.object({
+		ids: z
+			.array(z.string())
+			.openapi({ description: 'The id of each record, in the order they were sent' }),
+	})
+	.openapi('ImportedVinylRecords')
+
 const VinylSummarySchema = z
 	.object({
 		id: z.string(),

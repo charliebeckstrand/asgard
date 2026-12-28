@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { type Queryable, sql } from 'saga'
 import { db } from '../../lib/db.ts'
 import { DataError, tooMuchData } from '../../lib/errors.ts'
@@ -10,6 +11,7 @@ import {
 } from '../../lib/photos.ts'
 import { savedKey } from '../../lib/storage.ts'
 import {
+	type ImportedVinylRecord,
 	MAX_FOLDERS,
 	MAX_RECORDS,
 	type NewFolder,
@@ -118,12 +120,14 @@ async function changeRecords<T>(
 }
 
 /** Refuses a folder that isn't one of the user's. */
-async function checkFolder(userId: string, id: string, tx: Queryable): Promise<void> {
-	const folder = await tx.first(
-		sql`SELECT id FROM vinyl.folders WHERE user_id = ${userId} AND id = ${id}`,
-	)
+async function checkFolders(userId: string, ids: string[], tx: Queryable): Promise<void> {
+	const missing = await tx.first(sql`
+		SELECT wanted.id FROM unnest(${ids}::uuid[]) AS wanted (id)
+		LEFT JOIN vinyl.folders ON folders.user_id = ${userId} AND folders.id = wanted.id
+		WHERE folders.id IS NULL LIMIT 1
+	`)
 
-	if (folder === null) throw noFolder()
+	if (missing !== null) throw noFolder()
 }
 
 /** The photos of a draft, its cover included. */
@@ -204,21 +208,33 @@ export async function readRecord(userId: string, id: string): Promise<VinylRecor
 	return present(row, data)
 }
 
-/** Adds one record. Refused where the user already keeps {@link MAX_RECORDS}. */
-export async function addRecord(
+/**
+ * Adds records in one change, and answers their ids in the same order. Refused
+ * whole where they leave the user more than {@link MAX_RECORDS}.
+ */
+export async function addRecords(
 	userId: string,
-	{ folderId, ...draft }: NewVinylRecord,
-): Promise<VinylRecord> {
-	const value = storedValue(draft)
+	records: ImportedVinylRecord[],
+): Promise<string[]> {
+	const rows = records.map(({ folderId, createdAt, ...draft }) => ({
+		id: randomUUID(),
+		folder_id: folderId,
+		created_at: createdAt,
+		value: storedValue(draft),
+	}))
 
-	const row = await changeRecords(userId, draftPhotos(draft), async (tx) => {
-		if (folderId !== undefined) await checkFolder(userId, folderId, tx)
+	await changeRecords(userId, records.flatMap(draftPhotos), async (tx) => {
+		await checkFolders(
+			userId,
+			records.flatMap(({ folderId }) => folderId ?? []),
+			tx,
+		)
 
 		const held = await tx.val<number>(
 			sql`SELECT count(*)::int FROM vinyl.records WHERE user_id = ${userId}`,
 		)
 
-		if (held >= MAX_RECORDS) {
+		if (held + rows.length > MAX_RECORDS) {
 			throw new DataError(
 				409,
 				'too-many-records',
@@ -226,18 +242,25 @@ export async function addRecord(
 			)
 		}
 
-		const added = await tx.one<RecordRow>(sql`
-			INSERT INTO vinyl.records (user_id, folder_id, value)
-			VALUES (${userId}, ${folderId ?? null}, ${sql.json(value)}::jsonb)
-			RETURNING id, folder_id, value, created_at
+		// `least` passes over a null, so a record with no time was added now.
+		await tx.exec(sql`
+			INSERT INTO vinyl.records (user_id, id, folder_id, value, created_at)
+			SELECT ${userId}, id, folder_id, value, least(created_at, now())
+			FROM jsonb_to_recordset(${sql.json(rows)}::jsonb)
+				AS added (id uuid, folder_id uuid, value jsonb, created_at timestamptz)
 		`)
 
 		await checkSize(userId, tx)
-
-		return added
 	})
 
-	return present(row, value)
+	return rows.map(({ id }) => id)
+}
+
+/** Adds one record, as {@link addRecords} does. */
+export async function addRecord(userId: string, draft: NewVinylRecord): Promise<VinylRecord> {
+	const [id] = await addRecords(userId, [draft])
+
+	return readRecord(userId, id)
 }
 
 /** Replaces one record, keeping its id, its folder and when it was added. A 404 where there is none. */
@@ -288,7 +311,7 @@ async function setFolder(
 /** Moves records to a folder, or out of any with `null`. An id that names none is left out. */
 export function moveRecords(userId: string, ids: string[], folderId: string | null): Promise<void> {
 	return changeVinyl(userId, async (tx) => {
-		if (folderId !== null) await checkFolder(userId, folderId, tx)
+		if (folderId !== null) await checkFolders(userId, [folderId], tx)
 
 		await setFolder(userId, ids, folderId, tx)
 	})
