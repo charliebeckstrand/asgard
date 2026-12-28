@@ -826,6 +826,35 @@
 					"ids"
 				]
 			},
+			"VinylSnapshotList": {
+				"type": "array",
+				"items": {
+					"$ref": "#/components/schemas/VinylSnapshot"
+				},
+				"description": "Newest first"
+			},
+			"VinylSnapshot": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"createdAt": {
+						"type": "string",
+						"description": "When it was added, ISO 8601"
+					},
+					"recordCount": {
+						"type": "integer",
+						"description": "How many records it holds"
+					}
+				},
+				"required": [
+					"id",
+					"createdAt",
+					"recordCount"
+				],
+				"description": "A copy of the whole collection"
+			},
 			"VinylRecordList": {
 				"type": "array",
 				"items": {
@@ -2904,6 +2933,140 @@
 					},
 					"404": {
 						"description": "No folder with that id (`folder-not-found`)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/vinyl/snapshots": {
+			"get": {
+				"tags": [
+					"Vinyl"
+				],
+				"summary": "List your snapshots",
+				"description": "Newest first.",
+				"responses": {
+					"200": {
+						"description": "Snapshots",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/VinylSnapshotList"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"post": {
+				"tags": [
+					"Vinyl"
+				],
+				"summary": "Take a snapshot of your collection",
+				"description": "Every record and folder as it is. The newest 5 stay.",
+				"responses": {
+					"201": {
+						"description": "Snapshot taken",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/VinylSnapshot"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "No user role, or email not verified",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/vinyl/snapshots/{id}/restore": {
+			"post": {
+				"tags": [
+					"Vinyl"
+				],
+				"summary": "Restore a snapshot",
+				"description": "Replaces every record and folder with those of the snapshot, all in one change. Answers a snapshot of what it replaced, to go back to.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"description": "The id of the snapshot"
+						},
+						"required": true,
+						"description": "The id of the snapshot",
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Snapshot of the collection from before",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/VinylSnapshot"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "No user role, or email not verified",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No snapshot with that id (`snapshot-not-found`)",
 						"content": {
 							"application/json": {
 								"schema": {

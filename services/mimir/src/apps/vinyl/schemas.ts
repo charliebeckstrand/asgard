@@ -17,6 +17,12 @@ export const MAX_RECORDS = 5_000
 /** The most folders one user keeps. */
 export const MAX_FOLDERS = 200
 
+/**
+ * The snapshots one user keeps. Each is a copy of the whole collection, and an
+ * import takes one, so a few reach back past the last imports.
+ */
+export const MAX_SNAPSHOTS = 5
+
 /** Tracks of one record, past the largest box sets. */
 const MAX_TRACKS = 500
 
@@ -335,3 +341,17 @@ export const FolderOrderSchema = z
 			.openapi({ description: 'The ids of your folders, first to last' }),
 	})
 	.openapi('VinylFolderOrder')
+
+export const SnapshotSchema = z
+	.object({
+		id: z.string(),
+		createdAt,
+		recordCount: z.number().int().openapi({ description: 'How many records it holds' }),
+	})
+	.openapi('VinylSnapshot', { description: 'A copy of the whole collection' })
+
+export type VinylSnapshot = z.infer<typeof SnapshotSchema>
+
+export const SnapshotListSchema = z
+	.array(SnapshotSchema)
+	.openapi('VinylSnapshotList', { description: 'Newest first' })
