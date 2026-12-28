@@ -27,6 +27,7 @@ import {
 	readRecord,
 	removeFolder,
 	removeRecords,
+	removeSnapshot,
 	renameFolder,
 	restoreSnapshot,
 	takeSnapshot,
@@ -555,6 +556,31 @@ describe.skipIf(!dockerAvailable)('vinyl', () => {
 			expect(new Set(deletePhotos.mock.calls[0][0])).toEqual(new Set([saved('cover'), saved('a')]))
 		})
 
+		it('removes one snapshot, and the photos that only it held', async () => {
+			const kept = await addRecord(USER, { ...draft, photos: [photo('a')] })
+
+			const gone = await addRecord(USER, { ...draft, photos: [photo('b')] })
+
+			const older = await takeSnapshot(USER)
+
+			await removeRecords(USER, [gone.id])
+
+			const newer = await takeSnapshot(USER)
+
+			await removeSnapshot(USER, older.id)
+
+			expect(await listSnapshots(USER)).toEqual([newer])
+
+			expect(deletePhotos).toHaveBeenCalledExactlyOnceWith([saved('b')])
+
+			expect((await listRecords(USER)).map(({ id }) => id)).toEqual([kept.id])
+
+			await expect(removeSnapshot(USER, older.id)).rejects.toMatchObject({
+				status: 404,
+				code: 'snapshot-not-found',
+			})
+		})
+
 		it('keeps each user apart', async () => {
 			await addRecord(USER, draft)
 
@@ -566,6 +592,13 @@ describe.skipIf(!dockerAvailable)('vinyl', () => {
 				status: 404,
 				code: 'snapshot-not-found',
 			})
+
+			await expect(removeSnapshot(OTHER_USER, id)).rejects.toMatchObject({
+				status: 404,
+				code: 'snapshot-not-found',
+			})
+
+			expect(await listSnapshots(USER)).toHaveLength(1)
 
 			expect(await listRecords(OTHER_USER)).toEqual([])
 		})

@@ -51,6 +51,10 @@ function noFolder(): DataError {
 	return new DataError(404, 'folder-not-found', 'No folder with that id')
 }
 
+function noSnapshot(): DataError {
+	return new DataError(404, 'snapshot-not-found', 'No snapshot with that id')
+}
+
 /**
  * The saved keys of every photo that the user's records hold, as covers and as
  * photos, one that two records hold twice.
@@ -482,7 +486,7 @@ export async function restoreSnapshot(userId: string, id: string): Promise<Vinyl
 			sql`SELECT id FROM vinyl.snapshots WHERE user_id = ${userId} AND id = ${id}`,
 		)
 
-		if (found === null) throw new DataError(404, 'snapshot-not-found', 'No snapshot with that id')
+		if (found === null) throw noSnapshot()
 
 		const replaced = await insertSnapshot(userId, await heldPhotos(userId, tx), tx)
 
@@ -510,6 +514,17 @@ export async function restoreSnapshot(userId: string, id: string): Promise<Vinyl
 	})
 
 	return presentSnapshot(row)
+}
+
+/** Removes a snapshot, and the photos that only it held. A 404 where there is none. */
+export function removeSnapshot(userId: string, id: string): Promise<void> {
+	return changeRecords(userId, [], async (tx) => {
+		const removed = await tx.exec(
+			sql`DELETE FROM vinyl.snapshots WHERE user_id = ${userId} AND id = ${id}`,
+		)
+
+		if (removed === 0) throw noSnapshot()
+	})
 }
 
 /** The collection of the user as others reach it. The first read gives it its id. */
