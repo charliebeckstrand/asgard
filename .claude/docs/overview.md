@@ -50,10 +50,10 @@ Renovate's minor and patch updates of development tools and Node (`renovate.json
 
 ## Conventions
 
-Beyond what Biome enforces:
+Beyond Biome's formatting and recommended rules:
 
 - A blank line between most statements, in source and tests.
-- Relative imports end in `.ts`, since Node loads the file that the path names. Type-only imports use `import type`. Syntax that Node can't strip, such as an `enum` or a constructor parameter property, fails the typecheck.
+- Relative imports end in `.ts`, since Node loads the file that the path names. Biome's `useImportExtensions` checks it, because the typecheck and the tests would also take a `.js`. Type-only imports use `import type`. Syntax that Node can't strip, such as an `enum` or a constructor parameter property, fails the typecheck.
 - Routes chain `.route()` so the app's type carries them.
 - Commit subjects are `type(scope): summary`, in the imperative.
 - When Knip flags an export used only in its own file, drop the `export`. Don't add an ignore.

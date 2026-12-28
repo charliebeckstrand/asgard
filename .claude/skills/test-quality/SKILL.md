@@ -60,10 +60,10 @@ import { stubServiceEnv } from 'vali/env'
 
 stubServiceEnv()
 
-vi.mock('../handlers/places.ts') // each function becomes a `vi.fn()`; constants keep their values
+vi.mock('../apps/places/places.ts') // each function becomes a `vi.fn()`; constants keep their values
 
 import { createMimirApp } from '../app.ts'
-import { listPlaces } from '../handlers/places.ts'
+import { listPlaces } from '../apps/places/places.ts'
 
 vi.mocked(listPlaces).mockResolvedValue([])
 ```

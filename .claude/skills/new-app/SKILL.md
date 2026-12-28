@@ -48,6 +48,7 @@ Going live is Charlie's call. Ask before this part, and list the dashboard steps
 1. **Dashboards, first:**
    - Google Cloud console: add `https://{app}.ivoryimage.dev/auth/oauth/google/callback` to the OAuth client. Google accepts only an exact match.
    - GitHub: add `https://{app}.ivoryimage.dev/auth/oauth/github/callback` to the OAuth app, unless its callback URL has wildcard matching on and covers it.
+   - Cloudflare: add `{app}.ivoryimage.dev` to the hostnames of the Turnstile widget, unless `ivoryimage.dev` is already there. Sign-up needs it.
    - With photos, the Spaces bucket's CORS rule: the app's origin, as for places in `midgard.md`.
 2. **Asgard:** add the origin to `APP_ORIGINS` in `.do/app.yaml`, and correct the apps and domains that `midgard.md` names. Each app keeps a session of its own, and a user has at most `MAX_SESSIONS_PER_USER`, so check that it still covers every app in three browsers.
 3. **Midgard**, once that has deployed: in `.do/app.yaml` add the domain, its ingress rule and the service, as for numbers. Correct the app's README and the root one, which say that it does not deploy.
