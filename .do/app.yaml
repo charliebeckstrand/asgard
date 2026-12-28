@@ -127,7 +127,7 @@ services:
       # emailed links. Add picks or admin when Midgard deploys it.
       - key: APP_ORIGINS
         scope: RUN_TIME
-        value: https://places.ivoryimage.dev,https://numbers.ivoryimage.dev
+        value: https://places.ivoryimage.dev,https://numbers.ivoryimage.dev,https://vinyl.ivoryimage.dev
       # Passkeys belong to the parent domain, so one works on every app under it.
       - key: PASSKEY_DOMAIN
         scope: RUN_TIME
