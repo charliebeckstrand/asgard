@@ -1,13 +1,14 @@
-import { stubServiceEnv } from 'vali/env'
-
 vi.mock('../vinyl.ts')
 
 vi.mock('../../../lib/storage.ts')
 
 import { read, saved, USER } from '../../../__tests__/photo-keys.ts'
 import { hasResizedView } from '../../../lib/storage.ts'
+import { listPublicFolders, listPublicRecords, readPublicRecord } from '../public.ts'
 import type { VinylRecord } from '../schemas.ts'
-import { listFolders, listRecords, readRecord } from '../vinyl.ts'
+import { findOwner, listFolders, listRecords, readRecord } from '../vinyl.ts'
+
+const COLLECTION_ID = '00000000-0000-4000-8000-0000000000c1'
 
 const RECORD_ID = '00000000-0000-4000-8000-0000000000a1'
 
@@ -57,35 +58,22 @@ const record: VinylRecord = {
 	photos: [read('sleeve')],
 }
 
-/** The public reads, of the collection of `owner`, or with none public. */
-async function publicReads(owner?: string) {
-	vi.resetModules()
-
-	stubServiceEnv({
-		MIMIR_API_KEY: 'test-mimir-api-key-that-is-at-least-32-chars',
-		VINYL_PUBLIC_USER_ID: owner ?? '',
-	})
-
-	return import('../public.ts')
-}
-
 /** What anyone gets of `record` with `cover`, from the list and by itself. */
 async function covers(cover: VinylRecord['cover']) {
 	vi.mocked(listRecords).mockResolvedValue([{ ...record, cover }])
 
 	vi.mocked(readRecord).mockResolvedValue({ ...record, cover })
 
-	const { listPublicRecords, readPublicRecord } = await publicReads(USER)
-
-	return [(await listPublicRecords())[0]?.cover, (await readPublicRecord(RECORD_ID)).cover]
+	return [
+		(await listPublicRecords(COLLECTION_ID))[0]?.cover,
+		(await readPublicRecord(COLLECTION_ID, RECORD_ID)).cover,
+	]
 }
 
 beforeEach(() => {
 	vi.resetAllMocks()
-})
 
-afterEach(() => {
-	vi.unstubAllEnvs()
+	vi.mocked(findOwner).mockResolvedValue(USER)
 })
 
 it('leaves out what the owner paid, where and when, their notes and their photos', async () => {
@@ -93,11 +81,11 @@ it('leaves out what the owner paid, where and when, their notes and their photos
 
 	vi.mocked(readRecord).mockResolvedValue(record)
 
-	const { listPublicRecords, readPublicRecord } = await publicReads(USER)
+	expect(await listPublicRecords(COLLECTION_ID)).toEqual([shown])
 
-	expect(await listPublicRecords()).toEqual([shown])
+	expect(await readPublicRecord(COLLECTION_ID, RECORD_ID)).toEqual({ ...shown, tracks })
 
-	expect(await readPublicRecord(RECORD_ID)).toEqual({ ...shown, tracks })
+	expect(findOwner).toHaveBeenCalledWith(COLLECTION_ID)
 
 	expect(listRecords).toHaveBeenCalledWith(USER)
 
@@ -109,9 +97,7 @@ it('lists the folders of the owner', async () => {
 
 	vi.mocked(listFolders).mockResolvedValue(folders)
 
-	const { listPublicFolders } = await publicReads(USER)
-
-	expect(await listPublicFolders()).toEqual(folders)
+	expect(await listPublicFolders(COLLECTION_ID)).toEqual(folders)
 
 	expect(listFolders).toHaveBeenCalledWith(USER)
 })
@@ -134,16 +120,16 @@ it('shows no cover while the original stands in for the view of its photo', asyn
 	expect(await covers({ kind: 'photo', ...read('cover') })).toEqual([undefined, undefined])
 })
 
-it('answers 404 where no collection is public', async () => {
-	const { listPublicFolders, listPublicRecords, readPublicRecord } = await publicReads()
+it('answers 404 for a collection that is private or not there', async () => {
+	vi.mocked(findOwner).mockResolvedValue(null)
 
-	const refusal = { status: 404, code: 'no-public-collection' }
+	const refusal = { status: 404, code: 'collection-not-found' }
 
-	await expect(listPublicRecords()).rejects.toMatchObject(refusal)
+	await expect(listPublicRecords(COLLECTION_ID)).rejects.toMatchObject(refusal)
 
-	await expect(listPublicFolders()).rejects.toMatchObject(refusal)
+	await expect(listPublicFolders(COLLECTION_ID)).rejects.toMatchObject(refusal)
 
-	await expect(readPublicRecord(RECORD_ID)).rejects.toMatchObject(refusal)
+	await expect(readPublicRecord(COLLECTION_ID, RECORD_ID)).rejects.toMatchObject(refusal)
 
 	expect(listRecords).not.toHaveBeenCalled()
 })

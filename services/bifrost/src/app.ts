@@ -141,7 +141,7 @@ export function createBifrostApp() {
 
 	// Open to all, and each request reads a whole collection. A page load reads
 	// two lists. Sixty, then two a second per address, as Mimir gives each user.
-	app.use('/api/vinyl/public/*', limit('/api/vinyl/public', { rate: 2, burst: 60 }))
+	app.use('/api/vinyl/collections/*', limit('/api/vinyl/collections', { rate: 2, burst: 60 }))
 
 	return app
 		.route('/auth', authRoutes)

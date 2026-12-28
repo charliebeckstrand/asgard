@@ -126,9 +126,9 @@ const FORWARDED = ['places', 'picks', 'numbers', 'vinyl', 'photos']
 
 const mimirRoutes = new Hono<SessionEnv>()
 
-// The vinyl collection that its owner shows to everyone. It comes before the
-// app's other paths, which all need a session.
-mimirRoutes.get('/vinyl/public/*', forwardOpen)
+// The vinyl collections that their owners share. They come before the app's
+// other paths, which all need a session.
+mimirRoutes.get('/vinyl/collections/*', forwardOpen)
 
 for (const name of FORWARDED) mimirRoutes.all(`/${name}/*`, forward)
 

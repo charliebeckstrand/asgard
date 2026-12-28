@@ -144,7 +144,11 @@ describe('rate limit', () => {
 		let status = 0
 
 		for (let i = 0; i < 61; i++) {
-			status = (await app.request('/api/vinyl/public', { headers: headers(null) })).status
+			status = (
+				await app.request('/api/vinyl/collections/00000000-0000-4000-8000-0000000000c1/records', {
+					headers: headers(null),
+				})
+			).status
 		}
 
 		expect(status).toBe(404)

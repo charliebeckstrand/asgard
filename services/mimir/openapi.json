@@ -753,6 +753,38 @@
 				],
 				"description": "One finished run: a bust, a win, or a reset after the first placement"
 			},
+			"VinylCollection": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/VinylCollectionDraft"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string",
+								"description": "Random, and the same for good"
+							}
+						},
+						"required": [
+							"id"
+						]
+					}
+				],
+				"description": "How others reach the collection of a user"
+			},
+			"VinylCollectionDraft": {
+				"type": "object",
+				"properties": {
+					"isPublic": {
+						"type": "boolean",
+						"description": "Whether anyone who has the id sees the records"
+					}
+				},
+				"required": [
+					"isPublic"
+				]
+			},
 			"PublicVinylRecordList": {
 				"type": "array",
 				"items": {
@@ -900,7 +932,7 @@
 					"genres",
 					"rating"
 				],
-				"description": "A record of the public collection, without its tracks and without what its owner keeps to themselves. The `originalUrl` of a cover that is a photo reads its view."
+				"description": "A record of a public collection, without its tracks and without what its owner keeps to themselves. The `originalUrl` of a cover that is a photo reads its view."
 			},
 			"VinylArtist": {
 				"type": "object",
@@ -1047,7 +1079,7 @@
 						]
 					}
 				],
-				"description": "A record of the public collection with its tracks"
+				"description": "A record of a public collection with its tracks"
 			},
 			"VinylTrack": {
 				"type": "object",
@@ -2818,13 +2850,104 @@
 				}
 			}
 		},
-		"/api/vinyl/public": {
+		"/api/vinyl/collection": {
 			"get": {
 				"tags": [
 					"Vinyl"
 				],
-				"summary": "List the records of the public collection",
+				"summary": "Get how others reach your collection",
+				"responses": {
+					"200": {
+						"description": "Collection",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/VinylCollection"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"put": {
+				"tags": [
+					"Vinyl"
+				],
+				"summary": "Make your collection public or private",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/VinylCollectionDraft"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Collection",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/VinylCollection"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "No user role, or email not verified",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/vinyl/collections/{id}/records": {
+			"get": {
+				"tags": [
+					"Vinyl"
+				],
+				"summary": "List the records of a public collection",
 				"description": "Needs no session. Newest added first, without their tracks.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"description": "The id of the collection"
+						},
+						"required": true,
+						"description": "The id of the collection",
+						"name": "id",
+						"in": "path"
+					}
+				],
 				"responses": {
 					"200": {
 						"description": "Records",
@@ -2837,7 +2960,7 @@
 						}
 					},
 					"404": {
-						"description": "No collection is public (`no-public-collection`)",
+						"description": "No public collection with that id (`collection-not-found`)",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -2849,13 +2972,26 @@
 				}
 			}
 		},
-		"/api/vinyl/public/folders": {
+		"/api/vinyl/collections/{id}/folders": {
 			"get": {
 				"tags": [
 					"Vinyl"
 				],
-				"summary": "List the folders of the public collection",
+				"summary": "List the folders of a public collection",
 				"description": "Needs no session. In the order its owner put them.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"description": "The id of the collection"
+						},
+						"required": true,
+						"description": "The id of the collection",
+						"name": "id",
+						"in": "path"
+					}
+				],
 				"responses": {
 					"200": {
 						"description": "Folders",
@@ -2868,7 +3004,7 @@
 						}
 					},
 					"404": {
-						"description": "No collection is public (`no-public-collection`)",
+						"description": "No public collection with that id (`collection-not-found`)",
 						"content": {
 							"application/json": {
 								"schema": {
@@ -2880,14 +3016,25 @@
 				}
 			}
 		},
-		"/api/vinyl/public/{id}": {
+		"/api/vinyl/collections/{id}/records/{recordId}": {
 			"get": {
 				"tags": [
 					"Vinyl"
 				],
-				"summary": "Get a record of the public collection",
+				"summary": "Get a record of a public collection",
 				"description": "Needs no session. With its tracks.",
 				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"description": "The id of the collection"
+						},
+						"required": true,
+						"description": "The id of the collection",
+						"name": "id",
+						"in": "path"
+					},
 					{
 						"schema": {
 							"type": "string",
@@ -2896,7 +3043,7 @@
 						},
 						"required": true,
 						"description": "The id of the record",
-						"name": "id",
+						"name": "recordId",
 						"in": "path"
 					}
 				],
@@ -2912,7 +3059,7 @@
 						}
 					},
 					"404": {
-						"description": "No record with that id (`record-not-found`), or no collection is public (`no-public-collection`)",
+						"description": "No record with that id (`record-not-found`), or no public collection (`collection-not-found`)",
 						"content": {
 							"application/json": {
 								"schema": {

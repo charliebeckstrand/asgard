@@ -27,7 +27,7 @@ export function createMimirApp() {
 
 	// Per user, not per address: Midgard's server reads for its pages, so many
 	// users share its address. A page load reads a few lists, and each change is
-	// one request. Sixty, then two a second. A request with no user reads the
+	// one request. Sixty, then two a second. A request with no user reads a
 	// public vinyl collection or gets a 401, and bifrost limits those by address.
 	const limit = except(isAnonymous, rateLimit({ rate: 2, burst: 60, key: userKey }))
 

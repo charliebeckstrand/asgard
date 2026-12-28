@@ -310,11 +310,6 @@ services:
       - key: SPACES_ENDPOINT
         scope: RUN_TIME
         value: ${SPACES_ENDPOINT}
-      # The user whose vinyl collection vinyl.ivoryimage.dev shows to anyone,
-      # read-only. Without it, every collection is private.
-      - key: VINYL_PUBLIC_USER_ID
-        scope: RUN_TIME
-        value: 01a0dca9-fc01-70bd-8ae6-278b2f8f9607
 
 # Apply each service's pending migrations before each deploy. If one fails, the
 # deploy stops and the running version keeps serving.

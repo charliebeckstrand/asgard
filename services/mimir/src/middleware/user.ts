@@ -48,7 +48,7 @@ export function forwardedUser(): MiddlewareHandler<UserEnv> {
 	}
 }
 
-/** Whether a request has no user. Only health and the public vinyl collection answer one. */
+/** Whether a request has no user. Only health and public vinyl collections answer one. */
 export function isAnonymous(c: Context): boolean {
 	return c.get('user') === null
 }

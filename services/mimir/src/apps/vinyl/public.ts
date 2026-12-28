@@ -1,4 +1,3 @@
-import { environment } from '../../lib/env.ts'
 import { DataError } from '../../lib/errors.ts'
 import { hasResizedView } from '../../lib/storage.ts'
 import {
@@ -9,22 +8,19 @@ import {
 	type VinylFolder,
 	type VinylSummary,
 } from './schemas.ts'
-import { listFolders, listRecords, readRecord } from './vinyl.ts'
+import { findOwner, listFolders, listRecords, readRecord } from './vinyl.ts'
 
-/**
- * The one collection that anyone may see without signing in: that of the user
- * that `VINYL_PUBLIC_USER_ID` names.
- */
+/** A collection as anyone who has its id may see it, without signing in. */
 
-/** The user whose collection is public. A 404 where none is. */
-function publicUser(): string {
-	const { VINYL_PUBLIC_USER_ID } = environment()
+/** The user whose collection this is. One that is private has the 404 of one that isn't there. */
+async function publicOwner(collectionId: string): Promise<string> {
+	const owner = await findOwner(collectionId)
 
-	if (!VINYL_PUBLIC_USER_ID) {
-		throw new DataError(404, 'no-public-collection', 'No collection is public')
+	if (owner === null) {
+		throw new DataError(404, 'collection-not-found', 'No public collection with that id')
 	}
 
-	return VINYL_PUBLIC_USER_ID
+	return owner
 }
 
 /**
@@ -37,9 +33,9 @@ async function publicCover(cover: VinylSummary['cover']): Promise<VinylSummary['
 	return (await hasResizedView(cover.key)) ? { ...cover, originalUrl: cover.url } : undefined
 }
 
-/** Every record of the public collection without its tracks, newest added first. */
-export async function listPublicRecords(): Promise<PublicVinylSummary[]> {
-	const records = await listRecords(publicUser())
+/** Every record of a public collection without its tracks, newest added first. */
+export async function listPublicRecords(collectionId: string): Promise<PublicVinylSummary[]> {
+	const records = await listRecords(await publicOwner(collectionId))
 
 	return Promise.all(
 		records.map(async (record) =>
@@ -48,14 +44,17 @@ export async function listPublicRecords(): Promise<PublicVinylSummary[]> {
 	)
 }
 
-/** One record of the public collection with its tracks. A 404 where there is none. */
-export async function readPublicRecord(id: string): Promise<PublicVinylRecord> {
-	const record = await readRecord(publicUser(), id)
+/** One record of a public collection with its tracks. A 404 where there is none. */
+export async function readPublicRecord(
+	collectionId: string,
+	id: string,
+): Promise<PublicVinylRecord> {
+	const record = await readRecord(await publicOwner(collectionId), id)
 
 	return PublicVinylRecordSchema.parse({ ...record, cover: await publicCover(record.cover) })
 }
 
-/** Every folder of the public collection, in the order its owner put them. */
-export async function listPublicFolders(): Promise<VinylFolder[]> {
-	return listFolders(publicUser())
+/** Every folder of a public collection, in the order its owner put them. */
+export async function listPublicFolders(collectionId: string): Promise<VinylFolder[]> {
+	return listFolders(await publicOwner(collectionId))
 }

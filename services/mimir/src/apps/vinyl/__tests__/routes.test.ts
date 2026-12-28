@@ -14,16 +14,20 @@ import {
 	listSnapshots,
 	moveRecords,
 	orderFolders,
+	readCollection,
 	readRecord,
 	removeFolder,
 	removeRecords,
 	renameFolder,
 	restoreSnapshot,
 	takeSnapshot,
+	updateCollection,
 	updateRecord,
 } from '../vinyl.ts'
 
 const RECORD_ID = '00000000-0000-4000-8000-0000000000a1'
+
+const COLLECTION_ID = '00000000-0000-4000-8000-0000000000c1'
 
 const FOLDER_ID = '00000000-0000-4000-8000-0000000000f1'
 
@@ -77,7 +81,7 @@ describe('vinyl', () => {
 		expect(readRecord).toHaveBeenCalledWith(USER_ID, RECORD_ID)
 	})
 
-	it('shows the public collection with no user', async () => {
+	it('shows a public collection with no user', async () => {
 		const { photos: _photos, tracks, ...shown } = record
 
 		vi.mocked(listPublicRecords).mockResolvedValue([shown])
@@ -87,17 +91,39 @@ describe('vinyl', () => {
 		vi.mocked(readPublicRecord).mockResolvedValue({ ...shown, tracks })
 
 		const read = async (path: string) =>
-			(await send('GET', `/api/vinyl/public${path}`, undefined, null)).json()
+			(await send('GET', `/api/vinyl/collections/${COLLECTION_ID}${path}`, undefined, null)).json()
 
-		expect(await read('')).toEqual([shown])
+		expect(await read('/records')).toEqual([shown])
 
 		expect(await read('/folders')).toEqual([folder])
 
-		expect(await read(`/${RECORD_ID}`)).toEqual({ ...shown, tracks })
+		expect(await read(`/records/${RECORD_ID}`)).toEqual({ ...shown, tracks })
 
-		expect(readPublicRecord).toHaveBeenCalledWith(RECORD_ID)
+		expect(listPublicRecords).toHaveBeenCalledWith(COLLECTION_ID)
+
+		expect(listPublicFolders).toHaveBeenCalledWith(COLLECTION_ID)
+
+		expect(readPublicRecord).toHaveBeenCalledWith(COLLECTION_ID, RECORD_ID)
 
 		expect(listRecords).not.toHaveBeenCalled()
+	})
+
+	it('gives your collection its id, and makes it private', async () => {
+		const collection = { id: COLLECTION_ID, isPublic: true }
+
+		vi.mocked(readCollection).mockResolvedValue(collection)
+
+		vi.mocked(updateCollection).mockResolvedValue({ ...collection, isPublic: false })
+
+		expect(await (await send('GET', '/api/vinyl/collection')).json()).toEqual(collection)
+
+		expect(readCollection).toHaveBeenCalledWith(USER_ID)
+
+		const res = await send('PUT', '/api/vinyl/collection', { isPublic: false })
+
+		expect(await res.json()).toEqual({ ...collection, isPublic: false })
+
+		expect(updateCollection).toHaveBeenCalledWith(USER_ID, { isPublic: false })
 	})
 
 	it('adds a record with every field', async () => {

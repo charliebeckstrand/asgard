@@ -11,6 +11,7 @@ import {
 } from '../../lib/photos.ts'
 import { savedKey } from '../../lib/storage.ts'
 import {
+	type CollectionDraft,
 	type ImportedVinylRecord,
 	MAX_FOLDERS,
 	MAX_RECORDS,
@@ -20,6 +21,7 @@ import {
 	type StoredVinylRecord,
 	StoredVinylRecordSchema,
 	StoredVinylSummarySchema,
+	type VinylCollection,
 	type VinylDraft,
 	type VinylFolder,
 	type VinylRecord,
@@ -510,17 +512,53 @@ export async function restoreSnapshot(userId: string, id: string): Promise<Vinyl
 	return presentSnapshot(row)
 }
 
+/** The collection of the user as others reach it. The first read gives it its id. */
+export function readCollection(userId: string): Promise<VinylCollection> {
+	return db.tx(async (tx) => {
+		await tx.exec(sql`
+			INSERT INTO vinyl.collections (user_id) VALUES (${userId}) ON CONFLICT (user_id) DO NOTHING
+		`)
+
+		return tx.one<VinylCollection>(sql`
+			SELECT id, is_public AS "isPublic" FROM vinyl.collections WHERE user_id = ${userId}
+		`)
+	})
+}
+
+/** Shows the collection to anyone who has its id, or to its owner alone. The id stays. */
+export function updateCollection(
+	userId: string,
+	{ isPublic }: CollectionDraft,
+): Promise<VinylCollection> {
+	return db.one<VinylCollection>(sql`
+		INSERT INTO vinyl.collections (user_id, is_public) VALUES (${userId}, ${isPublic})
+		ON CONFLICT (user_id) DO UPDATE SET is_public = EXCLUDED.is_public
+		RETURNING id, is_public AS "isPublic"
+	`)
+}
+
+/** The user whose public collection has this id, or `null` where none has. */
+export async function findOwner(collectionId: string): Promise<string | null> {
+	const row = await db.first<{ user_id: string }>(
+		sql`SELECT user_id FROM vinyl.collections WHERE id = ${collectionId} AND is_public`,
+	)
+
+	return row?.user_id ?? null
+}
+
 async function deleteCollection(userId: string, tx: Queryable): Promise<void> {
 	await tx.exec(sql`DELETE FROM vinyl.records WHERE user_id = ${userId}`)
 
 	await tx.exec(sql`DELETE FROM vinyl.folders WHERE user_id = ${userId}`)
 }
 
-/** Deletes every record, folder and snapshot of the user, for when their account is deleted. */
+/** Deletes every record, folder and snapshot of the user, and the id of the collection, for when their account is deleted. */
 export async function deleteVinyl(userId: string, tx: Queryable): Promise<void> {
 	await lockVinyl(userId, tx)
 
 	await deleteCollection(userId, tx)
 
 	await tx.exec(sql`DELETE FROM vinyl.snapshots WHERE user_id = ${userId}`)
+
+	await tx.exec(sql`DELETE FROM vinyl.collections WHERE user_id = ${userId}`)
 }

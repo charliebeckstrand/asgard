@@ -81,8 +81,8 @@ describe('Mimir routes', () => {
 		})
 	})
 
-	describe('of the public vinyl collection', () => {
-		it.each(['/api/vinyl/public', '/api/vinyl/public/folders', '/api/vinyl/public/abc'])(
+	describe('of a public vinyl collection', () => {
+		it.each(['/api/vinyl/collections/abc/records', '/api/vinyl/collections/abc/folders'])(
 			'forwards GET %s without a session',
 			async (path) => {
 				mockFindSession.mockResolvedValue(null)
@@ -101,7 +101,7 @@ describe('Mimir routes', () => {
 		)
 
 		it('sends no user, also for one who is signed in', async () => {
-			await app.request('/api/vinyl/public', { headers })
+			await app.request('/api/vinyl/collections/abc/records', { headers })
 
 			const init = fetchMock.mock.calls[0][1] as RequestInit
 
@@ -110,9 +110,9 @@ describe('Mimir routes', () => {
 
 		it.each([
 			['GET', '/api/vinyl'],
-			['GET', '/api/vinyl/publicity'],
-			['POST', '/api/vinyl/public'],
-			['DELETE', '/api/vinyl/public/abc'],
+			['GET', '/api/vinyl/collection'],
+			['POST', '/api/vinyl/collections/abc/records'],
+			['DELETE', '/api/vinyl/collections/abc/records/def'],
 		])('refuses %s %s without a session', async (method, path) => {
 			mockFindSession.mockResolvedValue(null)
 
