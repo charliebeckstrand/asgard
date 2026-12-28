@@ -1,7 +1,12 @@
 import { createRoute, z } from '@hono/zod-openapi'
 import { createRouter, errorResponse, jsonRequest, jsonResponse } from 'grid'
 import { requireRole, requireUser, type UserEnv } from '../../middleware/user.ts'
-import { listPublicFolders, listPublicRecords, readPublicRecord } from './public.ts'
+import {
+	listPublicFolders,
+	listPublicRecords,
+	listPublicTracks,
+	readPublicRecord,
+} from './public.ts'
 import {
 	CollectionDraftSchema,
 	CollectionSchema,
@@ -22,6 +27,8 @@ import {
 	RemoveVinylSchema,
 	SnapshotListSchema,
 	SnapshotSchema,
+	TracksDraftSchema,
+	TracksListSchema,
 	VinylDraftSchema,
 	VinylListSchema,
 	VinylRecordSchema,
@@ -33,6 +40,7 @@ import {
 	listFolders,
 	listRecords,
 	listSnapshots,
+	listTracks,
 	moveRecords,
 	orderFolders,
 	readCollection,
@@ -45,6 +53,7 @@ import {
 	takeSnapshot,
 	updateCollection,
 	updateRecord,
+	updateTracks,
 } from './vinyl.ts'
 
 const tags = ['Vinyl']
@@ -103,6 +112,19 @@ const listPublicRecordsRoute = createRoute({
 	request: { params: idParams('collection') },
 	responses: {
 		200: jsonResponse(PublicVinylListSchema, 'Records'),
+		404: noCollection,
+	},
+})
+
+const listPublicTracksRoute = createRoute({
+	method: 'get',
+	path: '/collections/{id}/tracks',
+	tags,
+	summary: 'List the tracks of a public collection',
+	description: 'Needs no session. Those of each record that keeps any.',
+	request: { params: idParams('collection') },
+	responses: {
+		200: jsonResponse(TracksListSchema, 'Tracks'),
 		404: noCollection,
 	},
 })
@@ -288,6 +310,18 @@ const listRecordsRoute = createRoute({
 	},
 })
 
+const listTracksRoute = createRoute({
+	method: 'get',
+	path: '/tracks',
+	tags,
+	summary: 'List the tracks of your records',
+	description: 'Those of each record that keeps any, so an app can show a record whole at once.',
+	responses: {
+		200: jsonResponse(TracksListSchema, 'Tracks'),
+		401: notSignedIn,
+	},
+})
+
 const addRecordRoute = createRoute({
 	method: 'post',
 	path: '/',
@@ -390,10 +424,28 @@ const updateRecordRoute = createRoute({
 	},
 })
 
+const updateTracksRoute = createRoute({
+	method: 'put',
+	path: '/{id}/tracks',
+	tags,
+	summary: 'Replace the tracks of a record',
+	description: 'Keeps every other field, so it can’t undo an edit made in between.',
+	middleware: [requireRole('user')] as const,
+	request: { params: idParams('record'), body: jsonRequest(TracksDraftSchema) },
+	responses: {
+		204: { description: 'Tracks replaced' },
+		400: errorResponse('Invalid tracks'),
+		401: notSignedIn,
+		403: notAllowed,
+		404: noRecord,
+		409: errorResponse('No room is left for them (`too-much-data`)'),
+	},
+})
+
 const vinylRoutes = createRouter<UserEnv>()
 
-// The collection, the folders and the snapshots come before `/vinyl/{id}`, which
-// would take their paths for an id.
+// The collection, the folders, the snapshots and the tracks come before
+// `/vinyl/{id}`, which would take their paths for an id.
 vinylRoutes.openapi(readCollectionRoute, async (c) => {
 	return c.json(await readCollection(requireUser(c).id), 200)
 })
@@ -404,6 +456,10 @@ vinylRoutes.openapi(updateCollectionRoute, async (c) => {
 
 vinylRoutes.openapi(listPublicRecordsRoute, async (c) => {
 	return c.json(await listPublicRecords(c.req.valid('param').id), 200)
+})
+
+vinylRoutes.openapi(listPublicTracksRoute, async (c) => {
+	return c.json(await listPublicTracks(c.req.valid('param').id), 200)
 })
 
 vinylRoutes.openapi(listPublicFoldersRoute, async (c) => {
@@ -462,6 +518,10 @@ vinylRoutes.openapi(listRecordsRoute, async (c) => {
 	return c.json(await listRecords(requireUser(c).id), 200)
 })
 
+vinylRoutes.openapi(listTracksRoute, async (c) => {
+	return c.json(await listTracks(requireUser(c).id), 200)
+})
+
 vinylRoutes.openapi(addRecordRoute, async (c) => {
 	return c.json(await addRecord(requireUser(c).id, c.req.valid('json')), 201)
 })
@@ -494,6 +554,12 @@ vinylRoutes.openapi(updateRecordRoute, async (c) => {
 	const { id } = c.req.valid('param')
 
 	return c.json(await updateRecord(requireUser(c).id, id, c.req.valid('json')), 200)
+})
+
+vinylRoutes.openapi(updateTracksRoute, async (c) => {
+	await updateTracks(requireUser(c).id, c.req.valid('param').id, c.req.valid('json').tracks)
+
+	return c.body(null, 204)
 })
 
 export { vinylRoutes }

@@ -20,6 +20,7 @@ import {
 	listFolders,
 	listRecords,
 	listSnapshots,
+	listTracks,
 	MAX_VINYL_BYTES,
 	moveRecords,
 	orderFolders,
@@ -33,6 +34,7 @@ import {
 	takeSnapshot,
 	updateCollection,
 	updateRecord,
+	updateTracks,
 } from '../vinyl.ts'
 
 const OTHER_USER = '00000000-0000-4000-8000-000000000002'
@@ -116,6 +118,42 @@ describe.skipIf(!dockerAvailable)('vinyl', () => {
 			expect(updated).toEqual({ ...record, rating: 4.5 })
 
 			expect(await readRecord(USER, record.id)).toEqual(updated)
+		})
+
+		it('lists the tracks of each record that keeps any', async () => {
+			const rumours = await addRecord(USER, draft)
+
+			await addRecord(USER, { ...draft, title: 'Tusk', tracks: [] })
+
+			const tracks = [{ position: 'A1', title: 'Never Forget' }]
+
+			const mirage = await addRecord(USER, { ...draft, title: 'Mirage', tracks })
+
+			await addRecord(OTHER_USER, draft)
+
+			expect(await listTracks(USER)).toEqual([
+				{ id: mirage.id, tracks },
+				{ id: rumours.id, tracks: draft.tracks },
+			])
+		})
+
+		it('replaces the tracks of a record, and nothing else', async () => {
+			const record = await addRecord(USER, { ...draft, tracks: [], notes: 'Plays clean' })
+
+			await updateTracks(USER, record.id, draft.tracks)
+
+			expect(await readRecord(USER, record.id)).toEqual({ ...record, tracks: draft.tracks })
+
+			for (const [user, id] of [
+				[OTHER_USER, record.id],
+				[USER, NOWHERE],
+			] as const) {
+				await expect(updateTracks(user, id, [])).rejects.toMatchObject({
+					code: 'record-not-found',
+				})
+			}
+
+			expect(await listTracks(USER)).toEqual([{ id: record.id, tracks: draft.tracks }])
 		})
 
 		it('removes records together, and leaves out an id that names none', async () => {
@@ -213,6 +251,12 @@ describe.skipIf(!dockerAvailable)('vinyl', () => {
 				updateRecord(USER, id, { ...draft, notes: 'n'.repeat(500) }),
 			).rejects.toMatchObject({ code: 'too-much-data' })
 
+			await expect(
+				updateTracks(USER, id, [{ position: 'A1', title: 't'.repeat(500) }]),
+			).rejects.toMatchObject({ code: 'too-much-data' })
+
+			expect(await listTracks(USER)).toEqual([{ id, tracks: draft.tracks }])
+
 			expect(await listRecords(USER)).toEqual([
 				expect.not.objectContaining({ notes: expect.anything() }),
 			])
@@ -220,12 +264,15 @@ describe.skipIf(!dockerAvailable)('vinyl', () => {
 
 		it('leaves out a row it cannot read, and keeps it', async () => {
 			await db.exec(sql`
-				INSERT INTO vinyl.records (user_id, value) VALUES (${USER}, '{"title": "No artist"}'::jsonb)
+				INSERT INTO vinyl.records (user_id, value)
+				VALUES (${USER}, '{"title": "No artist", "tracks": [{"title": "No position"}]}'::jsonb)
 			`)
 
 			const record = await addRecord(USER, draft)
 
 			expect((await listRecords(USER)).map(({ id }) => id)).toEqual([record.id])
+
+			expect((await listTracks(USER)).map(({ id }) => id)).toEqual([record.id])
 
 			expect(await db.val(sql`SELECT count(*)::int FROM vinyl.records`)).toBe(2)
 		})

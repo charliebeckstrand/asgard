@@ -18,6 +18,8 @@ import {
 	MAX_SNAPSHOTS,
 	type NewFolder,
 	type NewVinylRecord,
+	type RecordTracks,
+	StoredTracksSchema,
 	type StoredVinylRecord,
 	StoredVinylRecordSchema,
 	StoredVinylSummarySchema,
@@ -27,6 +29,7 @@ import {
 	type VinylRecord,
 	type VinylSnapshot,
 	type VinylSummary,
+	type VinylTrack,
 } from './schemas.ts'
 
 /**
@@ -203,6 +206,20 @@ export async function listRecords(userId: string): Promise<VinylSummary[]> {
 	)
 }
 
+/** The tracks of every record that keeps any, so an app can show a record whole at once. */
+export async function listTracks(userId: string): Promise<RecordTracks[]> {
+	const rows = await db.many<{ id: string; tracks: unknown }>(sql`
+		SELECT id, value -> 'tracks' AS tracks FROM vinyl.records
+		WHERE user_id = ${userId} AND value -> 'tracks' <> '[]' ORDER BY created_at DESC, id
+	`)
+
+	return rows.flatMap(({ id, tracks }) => {
+		const { data } = StoredTracksSchema.safeParse(tracks)
+
+		return data === undefined ? [] : [{ id, tracks: data }]
+	})
+}
+
 /** Every record with its tracks, for the user's export. */
 export async function exportRecords(userId: string): Promise<VinylRecord[]> {
 	const rows = await db.many<RecordRow>(sql`
@@ -311,6 +328,24 @@ export async function updateRecord(
 	})
 
 	return present(row, value)
+}
+
+/**
+ * Replaces the tracks of one record, and nothing else. An app that looks them up
+ * later can't undo an edit that the user made in between. A 404 where there is none.
+ */
+export function updateTracks(userId: string, id: string, tracks: VinylTrack[]): Promise<void> {
+	return changeVinyl(userId, async (tx) => {
+		const updated = await tx.exec(sql`
+			UPDATE vinyl.records
+			SET value = jsonb_set(value, '{tracks}', ${sql.json(tracks)}::jsonb), updated_at = now()
+			WHERE user_id = ${userId} AND id = ${id}
+		`)
+
+		if (updated === 0) throw noRecord()
+
+		await checkSize(userId, tx)
+	})
 }
 
 /** Removes records and their photos. An id that names none is left out. */

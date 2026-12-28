@@ -278,6 +278,23 @@ export const VinylRecordSchema = VinylSummarySchema.extend({ tracks }).openapi('
 
 export type VinylRecord = z.infer<typeof VinylRecordSchema>
 
+export const TracksDraftSchema = z.object({ tracks }).openapi('VinylTracksDraft')
+
+export type VinylTrack = z.infer<typeof TrackSchema>
+
+const RecordTracksSchema = z
+	.object({
+		id: z.string().openapi({ description: 'The id of the record' }),
+		tracks,
+	})
+	.openapi('VinylRecordTracks')
+
+export type RecordTracks = z.infer<typeof RecordTracksSchema>
+
+export const TracksListSchema = z
+	.array(RecordTracksSchema)
+	.openapi('VinylTracksList', { description: 'A record that keeps no tracks is left out' })
+
 /**
  * What anyone sees of a record in a public collection. It names each field, so
  * a new one stays private until it is named here. What the user paid, where and
@@ -330,6 +347,9 @@ export const PublicVinylRecordSchema = PublicVinylSummarySchema.extend({ tracks 
 )
 
 export type PublicVinylRecord = z.infer<typeof PublicVinylRecordSchema>
+
+/** The tracks of a row of `vinyl.records`. */
+export const StoredTracksSchema = tracks
 
 /** The `value` of a row of `vinyl.records` as a list reads it, without the tracks. */
 export const StoredVinylSummarySchema = z.object({

@@ -3,7 +3,12 @@ vi.mock('../vinyl.ts')
 vi.mock('../public.ts')
 
 import { send, USER_ID } from '../../../__tests__/client.ts'
-import { listPublicFolders, listPublicRecords, readPublicRecord } from '../public.ts'
+import {
+	listPublicFolders,
+	listPublicRecords,
+	listPublicTracks,
+	readPublicRecord,
+} from '../public.ts'
 import type { VinylDraft, VinylRecord } from '../schemas.ts'
 import {
 	addFolder,
@@ -12,6 +17,7 @@ import {
 	listFolders,
 	listRecords,
 	listSnapshots,
+	listTracks,
 	moveRecords,
 	orderFolders,
 	readCollection,
@@ -24,6 +30,7 @@ import {
 	takeSnapshot,
 	updateCollection,
 	updateRecord,
+	updateTracks,
 } from '../vinyl.ts'
 
 const RECORD_ID = '00000000-0000-4000-8000-0000000000a1'
@@ -38,6 +45,11 @@ const snapshot = {
 	id: '00000000-0000-4000-8000-0000000000e1',
 	createdAt: '2026-12-27T12:00:00.000Z',
 	recordCount: 12,
+}
+
+const recordTracks = {
+	id: RECORD_ID,
+	tracks: [{ position: 'A1', title: 'Second Hand News', seconds: 163 }],
 }
 
 const recordDraft: VinylDraft = {
@@ -89,6 +101,8 @@ describe('vinyl', () => {
 
 		vi.mocked(listPublicFolders).mockResolvedValue([folder])
 
+		vi.mocked(listPublicTracks).mockResolvedValue([recordTracks])
+
 		vi.mocked(readPublicRecord).mockResolvedValue({ ...shown, tracks })
 
 		const read = async (path: string) =>
@@ -98,11 +112,15 @@ describe('vinyl', () => {
 
 		expect(await read('/folders')).toEqual([folder])
 
+		expect(await read('/tracks')).toEqual([recordTracks])
+
 		expect(await read(`/records/${RECORD_ID}`)).toEqual({ ...shown, tracks })
 
 		expect(listPublicRecords).toHaveBeenCalledWith(COLLECTION_ID)
 
 		expect(listPublicFolders).toHaveBeenCalledWith(COLLECTION_ID)
+
+		expect(listPublicTracks).toHaveBeenCalledWith(COLLECTION_ID)
 
 		expect(readPublicRecord).toHaveBeenCalledWith(COLLECTION_ID, RECORD_ID)
 
@@ -230,6 +248,26 @@ describe('vinyl', () => {
 		expect(res.status).toBe(200)
 
 		expect(updateRecord).toHaveBeenCalledWith(USER_ID, RECORD_ID, recordDraft)
+	})
+
+	it('lists the tracks of your records, and replaces those of one', async () => {
+		vi.mocked(listTracks).mockResolvedValue([recordTracks])
+
+		expect(await (await send('GET', '/api/vinyl/tracks')).json()).toEqual([recordTracks])
+
+		expect(listTracks).toHaveBeenCalledWith(USER_ID)
+
+		const { tracks } = recordTracks
+
+		const res = await send('PUT', `/api/vinyl/${RECORD_ID}/tracks`, { tracks })
+
+		expect(res.status).toBe(204)
+
+		expect(updateTracks).toHaveBeenCalledWith(USER_ID, RECORD_ID, tracks)
+
+		const refused = await send('PUT', `/api/vinyl/${RECORD_ID}/tracks`, {})
+
+		expect(refused.status).toBe(400)
 	})
 
 	it('moves records to a folder, or out of any', async () => {

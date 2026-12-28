@@ -5,10 +5,11 @@ import {
 	PublicVinylRecordSchema,
 	type PublicVinylSummary,
 	PublicVinylSummarySchema,
+	type RecordTracks,
 	type VinylFolder,
 	type VinylSummary,
 } from './schemas.ts'
-import { findOwner, listFolders, listRecords, readRecord } from './vinyl.ts'
+import { findOwner, listFolders, listRecords, listTracks, readRecord } from './vinyl.ts'
 
 /** A collection as anyone who has its id may see it, without signing in. */
 
@@ -52,6 +53,11 @@ export async function readPublicRecord(
 	const record = await readRecord(await publicOwner(collectionId), id)
 
 	return PublicVinylRecordSchema.parse({ ...record, cover: await publicCover(record.cover) })
+}
+
+/** The tracks of every record of a public collection that keeps any. */
+export async function listPublicTracks(collectionId: string): Promise<RecordTracks[]> {
+	return listTracks(await publicOwner(collectionId))
 }
 
 /** Every folder of a public collection, in the order its owner put them. */
