@@ -1035,6 +1035,60 @@
 					}
 				]
 			},
+			"VinylTracksList": {
+				"type": "array",
+				"items": {
+					"$ref": "#/components/schemas/VinylRecordTracks"
+				},
+				"description": "A record that keeps no tracks is left out"
+			},
+			"VinylRecordTracks": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string",
+						"description": "The id of the record"
+					},
+					"tracks": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/VinylTrack"
+						},
+						"maxItems": 500,
+						"description": "In the order of the sides"
+					}
+				},
+				"required": [
+					"id",
+					"tracks"
+				]
+			},
+			"VinylTrack": {
+				"type": "object",
+				"properties": {
+					"position": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 2000,
+						"description": "The side and number",
+						"example": "A1"
+					},
+					"title": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 2000
+					},
+					"seconds": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 86400
+					}
+				},
+				"required": [
+					"position",
+					"title"
+				]
+			},
 			"VinylFolderList": {
 				"type": "array",
 				"items": {
@@ -1080,32 +1134,6 @@
 					}
 				],
 				"description": "A record of a public collection with its tracks"
-			},
-			"VinylTrack": {
-				"type": "object",
-				"properties": {
-					"position": {
-						"type": "string",
-						"minLength": 1,
-						"maxLength": 2000,
-						"description": "The side and number",
-						"example": "A1"
-					},
-					"title": {
-						"type": "string",
-						"minLength": 1,
-						"maxLength": 2000
-					},
-					"seconds": {
-						"type": "integer",
-						"minimum": 0,
-						"maximum": 86400
-					}
-				},
-				"required": [
-					"position",
-					"title"
-				]
 			},
 			"NewVinylFolder": {
 				"allOf": [
@@ -1762,6 +1790,22 @@
 				},
 				"required": [
 					"ids"
+				]
+			},
+			"VinylTracksDraft": {
+				"type": "object",
+				"properties": {
+					"tracks": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/VinylTrack"
+						},
+						"maxItems": 500,
+						"description": "In the order of the sides"
+					}
+				},
+				"required": [
+					"tracks"
 				]
 			}
 		},
@@ -2972,6 +3016,50 @@
 				}
 			}
 		},
+		"/api/vinyl/collections/{id}/tracks": {
+			"get": {
+				"tags": [
+					"Vinyl"
+				],
+				"summary": "List the tracks of a public collection",
+				"description": "Needs no session. Those of each record that keeps any.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"description": "The id of the collection"
+						},
+						"required": true,
+						"description": "The id of the collection",
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Tracks",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/VinylTracksList"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No public collection with that id (`collection-not-found`)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/vinyl/collections/{id}/folders": {
 			"get": {
 				"tags": [
@@ -3669,6 +3757,37 @@
 				}
 			}
 		},
+		"/api/vinyl/tracks": {
+			"get": {
+				"tags": [
+					"Vinyl"
+				],
+				"summary": "List the tracks of your records",
+				"description": "Those of each record that keeps any, so an app can show a record whole at once.",
+				"responses": {
+					"200": {
+						"description": "Tracks",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/VinylTracksList"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/vinyl/import": {
 			"post": {
 				"tags": [
@@ -4003,6 +4122,93 @@
 					},
 					"409": {
 						"description": "A photo is no longer available (`photo-missing`), or no room is left for it (`too-many-photos`, `too-much-data`)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/vinyl/{id}/tracks": {
+			"put": {
+				"tags": [
+					"Vinyl"
+				],
+				"summary": "Replace the tracks of a record",
+				"description": "Keeps every other field, so it can’t undo an edit made in between.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"description": "The id of the record"
+						},
+						"required": true,
+						"description": "The id of the record",
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/VinylTracksDraft"
+							}
+						}
+					}
+				},
+				"responses": {
+					"204": {
+						"description": "Tracks replaced"
+					},
+					"400": {
+						"description": "Invalid tracks",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "No user role, or email not verified",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No record with that id (`record-not-found`)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"409": {
+						"description": "No room is left for them (`too-much-data`)",
 						"content": {
 							"application/json": {
 								"schema": {

@@ -4,9 +4,14 @@ vi.mock('../../../lib/storage.ts')
 
 import { read, saved, USER } from '../../../__tests__/photo-keys.ts'
 import { hasResizedView } from '../../../lib/storage.ts'
-import { listPublicFolders, listPublicRecords, readPublicRecord } from '../public.ts'
+import {
+	listPublicFolders,
+	listPublicRecords,
+	listPublicTracks,
+	readPublicRecord,
+} from '../public.ts'
 import type { VinylRecord } from '../schemas.ts'
-import { findOwner, listFolders, listRecords, readRecord } from '../vinyl.ts'
+import { findOwner, listFolders, listRecords, listTracks, readRecord } from '../vinyl.ts'
 
 const COLLECTION_ID = '00000000-0000-4000-8000-0000000000c1'
 
@@ -102,6 +107,16 @@ it('lists the folders of the owner', async () => {
 	expect(listFolders).toHaveBeenCalledWith(USER)
 })
 
+it('lists the tracks of the owner', async () => {
+	const list = [{ id: RECORD_ID, tracks }]
+
+	vi.mocked(listTracks).mockResolvedValue(list)
+
+	expect(await listPublicTracks(COLLECTION_ID)).toEqual(list)
+
+	expect(listTracks).toHaveBeenCalledWith(USER)
+})
+
 it('shows a cover that is a photo by its resized view, and never by the original', async () => {
 	vi.mocked(hasResizedView).mockResolvedValue(true)
 
@@ -128,6 +143,8 @@ it('answers 404 for a collection that is private or not there', async () => {
 	await expect(listPublicRecords(COLLECTION_ID)).rejects.toMatchObject(refusal)
 
 	await expect(listPublicFolders(COLLECTION_ID)).rejects.toMatchObject(refusal)
+
+	await expect(listPublicTracks(COLLECTION_ID)).rejects.toMatchObject(refusal)
 
 	await expect(readPublicRecord(COLLECTION_ID, RECORD_ID)).rejects.toMatchObject(refusal)
 
