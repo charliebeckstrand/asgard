@@ -86,6 +86,7 @@ describe('vinyl', () => {
 			tracks: [{ position: 'A1', title: 'Second Hand News', seconds: 163 }],
 			releaseId: '0a8e8d55-4b83-4f8a-9732-fbb5ded9f344',
 			releaseGroupId: '416bb5e5-c7d1-3977-8fd7-7c9daf6c2be6',
+			discogsId: 249504,
 			mediaCondition: 'VG+',
 			sleeveCondition: 'VG',
 			purchasedOn: '2025-06-14',

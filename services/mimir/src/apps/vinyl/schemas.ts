@@ -31,6 +31,9 @@ const MAX_DISCS = 200
 
 const MAX_PRICE = 1_000_000
 
+/** Discogs numbers its releases one by one. */
+const MAX_DISCOGS_ID = 2_147_483_647
+
 const uuid = (field: string) => z.uuid(`\`${field}\` must be an id.`)
 
 const count = (field: string, min: number, max: number) =>
@@ -159,6 +162,11 @@ const recordFields = {
 	}),
 	releaseGroupId: uuid('releaseGroupId').optional().openapi({
 		description: 'The MusicBrainz release group of the release: the album of all its pressings',
+	}),
+	discogsId: count('discogsId', 1, MAX_DISCOGS_ID).optional().openapi({
+		description:
+			'The Discogs release it was imported from, so a second import of the same collection can tell it is there',
+		example: 249504,
 	}),
 	mediaCondition: GradeSchema.optional(),
 	sleeveCondition: GradeSchema.optional(),
