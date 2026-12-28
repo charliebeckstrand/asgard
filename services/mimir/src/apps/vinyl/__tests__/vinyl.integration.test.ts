@@ -9,7 +9,7 @@ import { photo, read, saved, USER } from '../../../__tests__/photo-keys.ts'
 import { deletePhotos, keepPhoto } from '../../../__tests__/storage-mock.ts'
 import { setupTestDb } from '../../../__tests__/test-db.ts'
 import { db } from '../../../lib/db.ts'
-import { MAX_FOLDERS, MAX_RECORDS, type VinylDraft } from '../schemas.ts'
+import { MAX_FOLDERS, MAX_RECORDS, MAX_SNAPSHOTS, type VinylDraft } from '../schemas.ts'
 import {
 	addFolder,
 	addRecord,
@@ -18,6 +18,7 @@ import {
 	exportRecords,
 	listFolders,
 	listRecords,
+	listSnapshots,
 	MAX_VINYL_BYTES,
 	moveRecords,
 	orderFolders,
@@ -25,6 +26,8 @@ import {
 	removeFolder,
 	removeRecords,
 	renameFolder,
+	restoreSnapshot,
+	takeSnapshot,
 	updateRecord,
 } from '../vinyl.ts'
 
@@ -396,11 +399,144 @@ describe.skipIf(!dockerAvailable)('vinyl', () => {
 		})
 	})
 
+	describe('snapshots', () => {
+		/** The whole collection, as the API answers it. */
+		const collection = async () => ({
+			folders: await listFolders(USER),
+			records: await exportRecords(USER),
+		})
+
+		it('restores every record and folder as they were', async () => {
+			const rock = await addFolder(USER, { name: 'Rock' })
+
+			const jazz = await addFolder(USER, { name: 'Jazz' })
+
+			await orderFolders(USER, [jazz.id, rock.id])
+
+			const edited = await addRecord(USER, { ...draft, folderId: rock.id })
+
+			const removed = await addRecord(USER, { ...draft, title: 'Tusk' })
+
+			const before = await collection()
+
+			const snapshot = await takeSnapshot(USER)
+
+			expect(snapshot).toEqual({
+				id: expect.any(String),
+				createdAt: expect.any(String),
+				recordCount: 2,
+			})
+
+			await updateRecord(USER, edited.id, { ...draft, title: 'Mirage' })
+
+			await removeRecords(USER, [removed.id])
+
+			await removeFolder(USER, rock.id)
+
+			await addRecords(USER, [{ ...draft, title: 'Imported' }])
+
+			await restoreSnapshot(USER, snapshot.id)
+
+			expect(await collection()).toEqual(before)
+		})
+
+		it('answers a snapshot of what a restore replaced, to go back to', async () => {
+			const empty = await takeSnapshot(USER)
+
+			await addRecord(USER, { ...draft, folderId: (await addFolder(USER, { name: 'Rock' })).id })
+
+			const before = await collection()
+
+			const replaced = await restoreSnapshot(USER, empty.id)
+
+			expect(await collection()).toEqual({ folders: [], records: [] })
+
+			expect(replaced.recordCount).toBe(1)
+
+			expect(await listSnapshots(USER)).toEqual([replaced, empty])
+
+			await restoreSnapshot(USER, replaced.id)
+
+			expect(await collection()).toEqual(before)
+		})
+
+		it(`keeps the newest ${MAX_SNAPSHOTS}, and restores the oldest of them`, async () => {
+			const taken: string[] = []
+
+			for (let n = 0; n <= MAX_SNAPSHOTS; n++) {
+				taken.unshift((await takeSnapshot(USER)).id)
+
+				await addRecord(USER, draft)
+			}
+
+			const kept = (await listSnapshots(USER)).map(({ id }) => id)
+
+			expect(kept).toEqual(taken.slice(0, MAX_SNAPSHOTS))
+
+			await restoreSnapshot(USER, kept[MAX_SNAPSHOTS - 1])
+
+			expect(await listRecords(USER)).toHaveLength(1)
+
+			expect(await listSnapshots(USER)).toHaveLength(MAX_SNAPSHOTS)
+		})
+
+		it('keeps the photos of a snapshot until it goes', async () => {
+			const { id } = await addRecord(USER, {
+				...draft,
+				cover: { kind: 'photo', key: photo('cover') },
+				photos: [photo('a')],
+			})
+
+			const { id: snapshot } = await takeSnapshot(USER)
+
+			await removeRecords(USER, [id])
+
+			expect(deletePhotos).not.toHaveBeenCalled()
+
+			await restoreSnapshot(USER, snapshot)
+
+			expect(await readRecord(USER, id)).toMatchObject({
+				cover: { kind: 'photo', ...read('cover') },
+				photos: [read('a')],
+			})
+
+			await removeRecords(USER, [id])
+
+			// The restore took a snapshot too, so one fewer pushes the first one out.
+			for (let n = 1; n < MAX_SNAPSHOTS; n++) {
+				expect(deletePhotos).not.toHaveBeenCalled()
+
+				await takeSnapshot(USER)
+			}
+
+			expect(deletePhotos).toHaveBeenCalledOnce()
+
+			expect(new Set(deletePhotos.mock.calls[0][0])).toEqual(new Set([saved('cover'), saved('a')]))
+		})
+
+		it('keeps each user apart', async () => {
+			await addRecord(USER, draft)
+
+			const { id } = await takeSnapshot(USER)
+
+			expect(await listSnapshots(OTHER_USER)).toEqual([])
+
+			await expect(restoreSnapshot(OTHER_USER, id)).rejects.toMatchObject({
+				status: 404,
+				code: 'snapshot-not-found',
+			})
+
+			expect(await listRecords(OTHER_USER)).toEqual([])
+		})
+	})
+
 	it('deletes everything of one user', async () => {
 		for (const user of [USER, OTHER_USER]) {
 			const folder = await addFolder(user, { name: 'Rock' })
 
 			await addRecord(user, { ...draft, folderId: folder.id })
+
+			await takeSnapshot(user)
 		}
 
 		await db.tx((tx) => deleteVinyl(USER, tx))
@@ -409,8 +545,12 @@ describe.skipIf(!dockerAvailable)('vinyl', () => {
 
 		expect(await listFolders(USER)).toEqual([])
 
+		expect(await listSnapshots(USER)).toEqual([])
+
 		expect(await listRecords(OTHER_USER)).toHaveLength(1)
 
 		expect(await listFolders(OTHER_USER)).toHaveLength(1)
+
+		expect(await listSnapshots(OTHER_USER)).toHaveLength(1)
 	})
 })

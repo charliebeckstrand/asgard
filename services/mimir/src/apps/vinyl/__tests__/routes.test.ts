@@ -8,12 +8,15 @@ import {
 	addRecords,
 	listFolders,
 	listRecords,
+	listSnapshots,
 	moveRecords,
 	orderFolders,
 	readRecord,
 	removeFolder,
 	removeRecords,
 	renameFolder,
+	restoreSnapshot,
+	takeSnapshot,
 	updateRecord,
 } from '../vinyl.ts'
 
@@ -22,6 +25,12 @@ const RECORD_ID = '00000000-0000-4000-8000-0000000000a1'
 const FOLDER_ID = '00000000-0000-4000-8000-0000000000f1'
 
 const folder = { id: FOLDER_ID, name: 'Rock' }
+
+const snapshot = {
+	id: '00000000-0000-4000-8000-0000000000e1',
+	createdAt: '2026-12-27T12:00:00.000Z',
+	recordCount: 12,
+}
 
 const recordDraft: VinylDraft = {
 	title: 'Rumours',
@@ -229,5 +238,28 @@ describe('vinyl', () => {
 		expect((await send('DELETE', path)).status).toBe(204)
 
 		expect(removeFolder).toHaveBeenCalledWith(USER_ID, FOLDER_ID)
+	})
+	it('lists, takes and restores snapshots', async () => {
+		vi.mocked(listSnapshots).mockResolvedValue([snapshot])
+
+		vi.mocked(takeSnapshot).mockResolvedValue(snapshot)
+
+		vi.mocked(restoreSnapshot).mockResolvedValue(snapshot)
+
+		expect(await (await send('GET', '/api/vinyl/snapshots')).json()).toEqual([snapshot])
+
+		const taken = await send('POST', '/api/vinyl/snapshots')
+
+		expect(taken.status).toBe(201)
+
+		expect(await taken.json()).toEqual(snapshot)
+
+		expect(takeSnapshot).toHaveBeenCalledWith(USER_ID)
+
+		const restored = await send('POST', `/api/vinyl/snapshots/${snapshot.id}/restore`)
+
+		expect(await restored.json()).toEqual(snapshot)
+
+		expect(restoreSnapshot).toHaveBeenCalledWith(USER_ID, snapshot.id)
 	})
 })

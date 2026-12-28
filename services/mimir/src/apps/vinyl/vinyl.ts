@@ -14,6 +14,7 @@ import {
 	type ImportedVinylRecord,
 	MAX_FOLDERS,
 	MAX_RECORDS,
+	MAX_SNAPSHOTS,
 	type NewFolder,
 	type NewVinylRecord,
 	type StoredVinylRecord,
@@ -22,12 +23,14 @@ import {
 	type VinylDraft,
 	type VinylFolder,
 	type VinylRecord,
+	type VinylSnapshot,
 	type VinylSummary,
 } from './schemas.ts'
 
 /**
  * The vinyl collection of each user: a row for each record and each folder. A
- * record is in one folder or in none.
+ * record is in one folder or in none. A snapshot is a copy of the collection to
+ * go back to.
  */
 
 /**
@@ -62,6 +65,15 @@ async function heldPhotos(userId: string, q: Queryable = db): Promise<string[]> 
 	return rows.map((row) => row.key)
 }
 
+/** The saved keys of every photo that the user's snapshots hold. */
+async function snapshotPhotos(userId: string, tx: Queryable): Promise<string[]> {
+	const rows = await tx.many<{ key: string }>(
+		sql`SELECT DISTINCT unnest(photos) AS key FROM vinyl.snapshots WHERE user_id = ${userId}`,
+	)
+
+	return rows.map((row) => row.key)
+}
+
 /**
  * Holds the user's whole collection until the transaction ends, so a count under
  * the lock can't pass a limit, and a folder it found stays.
@@ -92,8 +104,9 @@ async function checkSize(userId: string, tx: Queryable): Promise<void> {
 /**
  * Like {@link changeVinyl}, for a write that changes what the records hold.
  * `photos` are those of the draft, which the write stores by their saved keys.
- * Two records can hold one photo, such as after a save that was sent twice, so
- * only a photo that no record holds anymore is deleted.
+ * Two records can hold one photo, such as after a save that was sent twice, and a
+ * snapshot holds those of its records, so only a photo that none of them holds
+ * anymore is deleted.
  */
 async function changeRecords<T>(
 	userId: string,
@@ -105,13 +118,19 @@ async function changeRecords<T>(
 	const { result, before, after } = await changeVinyl(userId, async (tx) => {
 		const before = await heldPhotos(userId, tx)
 
+		const copiedBefore = await snapshotPhotos(userId, tx)
+
 		const result = await change(tx)
 
 		const after = await heldPhotos(userId, tx)
 
-		checkPhotos(before, after, kept)
+		checkPhotos(before, after, new Set([...kept, ...copiedBefore]))
 
-		return { result, before, after }
+		return {
+			result,
+			before: [...before, ...copiedBefore],
+			after: [...after, ...(await snapshotPhotos(userId, tx))],
+		}
 	})
 
 	await deleteUnused(userId, before, after)
@@ -397,11 +416,111 @@ export function removeFolder(userId: string, id: string): Promise<void> {
 	})
 }
 
-/** Deletes every record and folder of the user, for when their account is deleted. */
-export async function deleteVinyl(userId: string, tx: Queryable): Promise<void> {
-	await lockVinyl(userId, tx)
+type SnapshotRow = { id: string; record_count: number; created_at: string }
 
+function presentSnapshot(row: SnapshotRow): VinylSnapshot {
+	return { id: row.id, createdAt: row.created_at, recordCount: row.record_count }
+}
+
+/** Every snapshot, newest first. */
+export async function listSnapshots(userId: string): Promise<VinylSnapshot[]> {
+	const rows = await db.many<SnapshotRow>(sql`
+		SELECT id, record_count, created_at FROM vinyl.snapshots
+		WHERE user_id = ${userId} ORDER BY created_at DESC, id
+	`)
+
+	return rows.map(presentSnapshot)
+}
+
+/** Copies the collection as it is. Postgres copies it, so no copy passes through memory here. */
+function insertSnapshot(userId: string, photos: string[], tx: Queryable): Promise<SnapshotRow> {
+	return tx.one<SnapshotRow>(sql`
+		INSERT INTO vinyl.snapshots (user_id, folders, records, photos)
+		VALUES (
+			${userId},
+			(SELECT coalesce(jsonb_agg(f), '[]') FROM vinyl.folders AS f WHERE user_id = ${userId}),
+			(SELECT coalesce(jsonb_agg(r), '[]') FROM vinyl.records AS r WHERE user_id = ${userId}),
+			${photos}
+		)
+		RETURNING id, record_count, created_at
+	`)
+}
+
+/** Deletes the oldest snapshots past {@link MAX_SNAPSHOTS}. */
+async function dropOldSnapshots(userId: string, tx: Queryable): Promise<void> {
+	await tx.exec(sql`
+		DELETE FROM vinyl.snapshots WHERE user_id = ${userId} AND id IN (
+			SELECT id FROM vinyl.snapshots WHERE user_id = ${userId}
+			ORDER BY created_at DESC, id OFFSET ${MAX_SNAPSHOTS}
+		)
+	`)
+}
+
+/** Takes a snapshot of the collection. The oldest one goes where the user already keeps {@link MAX_SNAPSHOTS}. */
+export async function takeSnapshot(userId: string): Promise<VinylSnapshot> {
+	const row = await changeRecords(userId, [], async (tx) => {
+		const taken = await insertSnapshot(userId, await heldPhotos(userId, tx), tx)
+
+		await dropOldSnapshots(userId, tx)
+
+		return taken
+	})
+
+	return presentSnapshot(row)
+}
+
+/**
+ * Puts the collection back as a snapshot has it: every record and folder, with
+ * its id. Answers a snapshot of the collection from before, so the user can go
+ * back from this too. A 404 where there is none.
+ */
+export async function restoreSnapshot(userId: string, id: string): Promise<VinylSnapshot> {
+	const row = await changeRecords(userId, [], async (tx) => {
+		const found = await tx.first(
+			sql`SELECT id FROM vinyl.snapshots WHERE user_id = ${userId} AND id = ${id}`,
+		)
+
+		if (found === null) throw new DataError(404, 'snapshot-not-found', 'No snapshot with that id')
+
+		const replaced = await insertSnapshot(userId, await heldPhotos(userId, tx), tx)
+
+		await deleteCollection(userId, tx)
+
+		await tx.exec(sql`
+			INSERT INTO vinyl.folders (user_id, id, name, position)
+			SELECT ${userId}, folder.id, folder.name, folder.position
+			FROM vinyl.snapshots, jsonb_to_recordset(folders)
+				AS folder (id uuid, name text, position integer)
+			WHERE snapshots.user_id = ${userId} AND snapshots.id = ${id}
+		`)
+
+		await tx.exec(sql`
+			INSERT INTO vinyl.records (user_id, id, folder_id, value, created_at, updated_at)
+			SELECT ${userId}, record.id, record.folder_id, record.value, record.created_at, record.updated_at
+			FROM vinyl.snapshots, jsonb_to_recordset(records)
+				AS record (id uuid, folder_id uuid, value jsonb, created_at timestamptz, updated_at timestamptz)
+			WHERE snapshots.user_id = ${userId} AND snapshots.id = ${id}
+		`)
+
+		await dropOldSnapshots(userId, tx)
+
+		return replaced
+	})
+
+	return presentSnapshot(row)
+}
+
+async function deleteCollection(userId: string, tx: Queryable): Promise<void> {
 	await tx.exec(sql`DELETE FROM vinyl.records WHERE user_id = ${userId}`)
 
 	await tx.exec(sql`DELETE FROM vinyl.folders WHERE user_id = ${userId}`)
+}
+
+/** Deletes every record, folder and snapshot of the user, for when their account is deleted. */
+export async function deleteVinyl(userId: string, tx: Queryable): Promise<void> {
+	await lockVinyl(userId, tx)
+
+	await deleteCollection(userId, tx)
+
+	await tx.exec(sql`DELETE FROM vinyl.snapshots WHERE user_id = ${userId}`)
 }

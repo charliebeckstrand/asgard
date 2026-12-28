@@ -10,10 +10,13 @@ import {
 	ImportVinylSchema,
 	MAX_FOLDERS,
 	MAX_RECORDS,
+	MAX_SNAPSHOTS,
 	MoveVinylSchema,
 	NewFolderSchema,
 	NewVinylRecordSchema,
 	RemoveVinylSchema,
+	SnapshotListSchema,
+	SnapshotSchema,
 	VinylDraftSchema,
 	VinylListSchema,
 	VinylRecordSchema,
@@ -24,12 +27,15 @@ import {
 	addRecords,
 	listFolders,
 	listRecords,
+	listSnapshots,
 	moveRecords,
 	orderFolders,
 	readRecord,
 	removeFolder,
 	removeRecords,
 	renameFolder,
+	restoreSnapshot,
+	takeSnapshot,
 	updateRecord,
 } from './vinyl.ts'
 
@@ -125,6 +131,49 @@ const removeFolderRoute = createRoute({
 		401: notSignedIn,
 		403: notAllowed,
 		404: noFolder,
+	},
+})
+
+const listSnapshotsRoute = createRoute({
+	method: 'get',
+	path: '/snapshots',
+	tags,
+	summary: 'List your snapshots',
+	description: 'Newest first.',
+	responses: {
+		200: jsonResponse(SnapshotListSchema, 'Snapshots'),
+		401: notSignedIn,
+	},
+})
+
+const takeSnapshotRoute = createRoute({
+	method: 'post',
+	path: '/snapshots',
+	tags,
+	summary: 'Take a snapshot of your collection',
+	description: `Every record and folder as it is. The newest ${MAX_SNAPSHOTS} stay.`,
+	middleware: [requireRole('user')] as const,
+	responses: {
+		201: jsonResponse(SnapshotSchema, 'Snapshot taken'),
+		401: notSignedIn,
+		403: notAllowed,
+	},
+})
+
+const restoreSnapshotRoute = createRoute({
+	method: 'post',
+	path: '/snapshots/{id}/restore',
+	tags,
+	summary: 'Restore a snapshot',
+	description:
+		'Replaces every record and folder with those of the snapshot, all in one change. Answers a snapshot of what it replaced, to go back to.',
+	middleware: [requireRole('user')] as const,
+	request: { params: idParams('snapshot') },
+	responses: {
+		200: jsonResponse(SnapshotSchema, 'Snapshot of the collection from before'),
+		401: notSignedIn,
+		403: notAllowed,
+		404: errorResponse('No snapshot with that id (`snapshot-not-found`)'),
 	},
 })
 
@@ -244,7 +293,7 @@ const updateRecordRoute = createRoute({
 
 const vinylRoutes = createRouter<UserEnv>()
 
-// The folders come before `/vinyl/{id}`, which would take `folders` for an id.
+// The folders and snapshots come before `/vinyl/{id}`, which would take their paths for an id.
 vinylRoutes.openapi(listFoldersRoute, async (c) => {
 	return c.json(await listFolders(requireUser(c).id), 200)
 })
@@ -267,6 +316,18 @@ vinylRoutes.openapi(removeFolderRoute, async (c) => {
 	await removeFolder(requireUser(c).id, c.req.valid('param').id)
 
 	return c.body(null, 204)
+})
+
+vinylRoutes.openapi(listSnapshotsRoute, async (c) => {
+	return c.json(await listSnapshots(requireUser(c).id), 200)
+})
+
+vinylRoutes.openapi(takeSnapshotRoute, async (c) => {
+	return c.json(await takeSnapshot(requireUser(c).id), 201)
+})
+
+vinylRoutes.openapi(restoreSnapshotRoute, async (c) => {
+	return c.json(await restoreSnapshot(requireUser(c).id, c.req.valid('param').id), 200)
 })
 
 vinylRoutes.openapi(listRecordsRoute, async (c) => {
