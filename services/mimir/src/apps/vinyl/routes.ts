@@ -1,7 +1,10 @@
 import { createRoute, z } from '@hono/zod-openapi'
 import { createRouter, errorResponse, jsonRequest, jsonResponse } from 'grid'
 import { requireRole, requireUser, type UserEnv } from '../../middleware/user.ts'
+import { listPublicFolders, listPublicRecords, readPublicRecord } from './public.ts'
 import {
+	CollectionDraftSchema,
+	CollectionSchema,
 	FolderDraftSchema,
 	FolderListSchema,
 	FolderOrderSchema,
@@ -14,6 +17,8 @@ import {
 	MoveVinylSchema,
 	NewFolderSchema,
 	NewVinylRecordSchema,
+	PublicVinylListSchema,
+	PublicVinylRecordSchema,
 	RemoveVinylSchema,
 	SnapshotListSchema,
 	SnapshotSchema,
@@ -30,12 +35,14 @@ import {
 	listSnapshots,
 	moveRecords,
 	orderFolders,
+	readCollection,
 	readRecord,
 	removeFolder,
 	removeRecords,
 	renameFolder,
 	restoreSnapshot,
 	takeSnapshot,
+	updateCollection,
 	updateRecord,
 } from './vinyl.ts'
 
@@ -56,6 +63,80 @@ const noRoom = (added: 'it' | 'them') =>
 	errorResponse(
 		`A user keeps at most ${MAX_RECORDS} records (\`too-many-records\`), no room is left for ${added} (\`too-many-photos\`, \`too-much-data\`), or a photo is no longer available (\`photo-missing\`)`,
 	)
+
+const noCollection = errorResponse('No public collection with that id (`collection-not-found`)')
+
+const readCollectionRoute = createRoute({
+	method: 'get',
+	path: '/collection',
+	tags,
+	summary: 'Get how others reach your collection',
+	responses: {
+		200: jsonResponse(CollectionSchema, 'Collection'),
+		401: notSignedIn,
+	},
+})
+
+const updateCollectionRoute = createRoute({
+	method: 'put',
+	path: '/collection',
+	tags,
+	summary: 'Make your collection public or private',
+	middleware: [requireRole('user')] as const,
+	request: { body: jsonRequest(CollectionDraftSchema) },
+	responses: {
+		200: jsonResponse(CollectionSchema, 'Collection'),
+		401: notSignedIn,
+		403: notAllowed,
+	},
+})
+
+const listPublicRecordsRoute = createRoute({
+	method: 'get',
+	path: '/collections/{id}/records',
+	tags,
+	summary: 'List the records of a public collection',
+	description: 'Needs no session. Newest added first, without their tracks.',
+	request: { params: idParams('collection') },
+	responses: {
+		200: jsonResponse(PublicVinylListSchema, 'Records'),
+		404: noCollection,
+	},
+})
+
+const listPublicFoldersRoute = createRoute({
+	method: 'get',
+	path: '/collections/{id}/folders',
+	tags,
+	summary: 'List the folders of a public collection',
+	description: 'Needs no session. In the order its owner put them.',
+	request: { params: idParams('collection') },
+	responses: {
+		200: jsonResponse(FolderListSchema, 'Folders'),
+		404: noCollection,
+	},
+})
+
+const readPublicRecordRoute = createRoute({
+	method: 'get',
+	path: '/collections/{id}/records/{recordId}',
+	tags,
+	summary: 'Get a record of a public collection',
+	description: 'Needs no session. With its tracks.',
+	request: {
+		params: idParams('collection').extend({
+			recordId: z
+				.uuid('`recordId` must be an id.')
+				.openapi({ description: 'The id of the record' }),
+		}),
+	},
+	responses: {
+		200: jsonResponse(PublicVinylRecordSchema, 'Record'),
+		404: errorResponse(
+			'No record with that id (`record-not-found`), or no public collection (`collection-not-found`)',
+		),
+	},
+})
 
 const listFoldersRoute = createRoute({
 	method: 'get',
@@ -293,7 +374,30 @@ const updateRecordRoute = createRoute({
 
 const vinylRoutes = createRouter<UserEnv>()
 
-// The folders and snapshots come before `/vinyl/{id}`, which would take their paths for an id.
+// The collection, the folders and the snapshots come before `/vinyl/{id}`, which
+// would take their paths for an id.
+vinylRoutes.openapi(readCollectionRoute, async (c) => {
+	return c.json(await readCollection(requireUser(c).id), 200)
+})
+
+vinylRoutes.openapi(updateCollectionRoute, async (c) => {
+	return c.json(await updateCollection(requireUser(c).id, c.req.valid('json')), 200)
+})
+
+vinylRoutes.openapi(listPublicRecordsRoute, async (c) => {
+	return c.json(await listPublicRecords(c.req.valid('param').id), 200)
+})
+
+vinylRoutes.openapi(listPublicFoldersRoute, async (c) => {
+	return c.json(await listPublicFolders(c.req.valid('param').id), 200)
+})
+
+vinylRoutes.openapi(readPublicRecordRoute, async (c) => {
+	const { id, recordId } = c.req.valid('param')
+
+	return c.json(await readPublicRecord(id, recordId), 200)
+})
+
 vinylRoutes.openapi(listFoldersRoute, async (c) => {
 	return c.json(await listFolders(requireUser(c).id), 200)
 })

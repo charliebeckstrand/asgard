@@ -753,6 +753,288 @@
 				],
 				"description": "One finished run: a bust, a win, or a reset after the first placement"
 			},
+			"VinylCollection": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/VinylCollectionDraft"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"id": {
+								"type": "string",
+								"description": "Random, and the same for good"
+							}
+						},
+						"required": [
+							"id"
+						]
+					}
+				],
+				"description": "How others reach the collection of a user"
+			},
+			"VinylCollectionDraft": {
+				"type": "object",
+				"properties": {
+					"isPublic": {
+						"type": "boolean",
+						"description": "Whether anyone who has the id sees the records"
+					}
+				},
+				"required": [
+					"isPublic"
+				]
+			},
+			"PublicVinylRecordList": {
+				"type": "array",
+				"items": {
+					"$ref": "#/components/schemas/PublicVinylRecordSummary"
+				},
+				"description": "Newest added first"
+			},
+			"PublicVinylRecordSummary": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string"
+					},
+					"createdAt": {
+						"type": "string",
+						"description": "When it was added, ISO 8601"
+					},
+					"folderId": {
+						"type": "string",
+						"description": "The folder it is in, if any"
+					},
+					"title": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 2000
+					},
+					"artist": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 2000,
+						"description": "The artists as the sleeve credits them"
+					},
+					"artistSort": {
+						"type": "string",
+						"maxLength": 2000,
+						"description": "The artists as a list sorts them",
+						"example": "Beatles, The"
+					},
+					"artists": {
+						"type": "array",
+						"items": {
+							"$ref": "#/components/schemas/VinylArtist"
+						},
+						"maxItems": 100,
+						"description": "The artists that `artist` names, in its order, so an app can list the records of one. A record typed by hand has none."
+					},
+					"year": {
+						"type": "integer",
+						"minimum": 1800,
+						"maximum": 2100,
+						"description": "The year the album first came out"
+					},
+					"releasedOn": {
+						"type": "string",
+						"pattern": "^\\d{4}(-\\d{2}(-\\d{2})?)?$",
+						"description": "When this pressing came out, as much of the date as is known",
+						"example": "1977-02"
+					},
+					"country": {
+						"type": "string",
+						"maxLength": 2000,
+						"description": "Where this pressing came out, by its MusicBrainz code: `US`, or `XE` for Europe"
+					},
+					"label": {
+						"type": "string",
+						"maxLength": 2000
+					},
+					"catalogNumber": {
+						"type": "string",
+						"maxLength": 2000,
+						"description": "The number on the spine",
+						"example": "BSK 3010"
+					},
+					"barcode": {
+						"type": "string",
+						"maxLength": 2000
+					},
+					"format": {
+						"type": "string",
+						"enum": [
+							"12-inch",
+							"10-inch",
+							"7-inch",
+							"other"
+						],
+						"description": "The size of the disc, where it is known"
+					},
+					"discs": {
+						"type": "integer",
+						"minimum": 1,
+						"maximum": 200
+					},
+					"color": {
+						"type": "string",
+						"maxLength": 2000,
+						"description": "The color of the vinyl, in words",
+						"example": "Transparent red, black marble"
+					},
+					"pressing": {
+						"type": "string",
+						"maxLength": 2000,
+						"description": "What else tells this pressing from the others of the album, in words",
+						"example": "Record Store Day 2019, gatefold"
+					},
+					"genres": {
+						"type": "array",
+						"items": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 2000
+						},
+						"maxItems": 30
+					},
+					"releaseId": {
+						"type": "string",
+						"format": "uuid",
+						"description": "The MusicBrainz release it was added from. A record typed by hand has none."
+					},
+					"releaseGroupId": {
+						"type": "string",
+						"format": "uuid",
+						"description": "The MusicBrainz release group of the release: the album of all its pressings"
+					},
+					"mediaCondition": {
+						"$ref": "#/components/schemas/VinylGrade"
+					},
+					"sleeveCondition": {
+						"$ref": "#/components/schemas/VinylGrade"
+					},
+					"rating": {
+						"type": "number",
+						"minimum": 0,
+						"maximum": 5,
+						"description": "0.5 to 5 in half steps, or 0 for none"
+					},
+					"cover": {
+						"$ref": "#/components/schemas/VinylCover"
+					}
+				},
+				"required": [
+					"id",
+					"createdAt",
+					"title",
+					"artist",
+					"genres",
+					"rating"
+				],
+				"description": "A record of a public collection, without its tracks and without what its owner keeps to themselves. The `originalUrl` of a cover that is a photo reads its view."
+			},
+			"VinylArtist": {
+				"type": "object",
+				"properties": {
+					"id": {
+						"type": "string",
+						"format": "uuid",
+						"description": "The artist in MusicBrainz"
+					},
+					"name": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 2000,
+						"description": "The name as `artist` writes it"
+					}
+				},
+				"required": [
+					"id",
+					"name"
+				]
+			},
+			"VinylGrade": {
+				"type": "string",
+				"enum": [
+					"M",
+					"NM",
+					"VG+",
+					"VG",
+					"G+",
+					"G",
+					"F",
+					"P"
+				],
+				"description": "The Goldmine scale: mint, near mint, very good plus, very good, good plus, good, fair, poor"
+			},
+			"VinylCover": {
+				"oneOf": [
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"release"
+								]
+							},
+							"id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"kind",
+							"id"
+						]
+					},
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"release-group"
+								]
+							},
+							"id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"kind",
+							"id"
+						]
+					},
+					{
+						"$ref": "#/components/schemas/VinylPhotoCover"
+					}
+				],
+				"description": "The front cover: of a MusicBrainz release or release group in the Cover Art Archive, or a photo. A record without one has a plain sleeve."
+			},
+			"VinylPhotoCover": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/Photo"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"kind": {
+								"type": "string",
+								"enum": [
+									"photo"
+								]
+							}
+						},
+						"required": [
+							"kind"
+						]
+					}
+				]
+			},
 			"VinylFolderList": {
 				"type": "array",
 				"items": {
@@ -773,6 +1055,56 @@
 				"required": [
 					"id",
 					"name"
+				]
+			},
+			"PublicVinylRecord": {
+				"allOf": [
+					{
+						"$ref": "#/components/schemas/PublicVinylRecordSummary"
+					},
+					{
+						"type": "object",
+						"properties": {
+							"tracks": {
+								"type": "array",
+								"items": {
+									"$ref": "#/components/schemas/VinylTrack"
+								},
+								"maxItems": 500,
+								"description": "In the order of the sides"
+							}
+						},
+						"required": [
+							"tracks"
+						]
+					}
+				],
+				"description": "A record of a public collection with its tracks"
+			},
+			"VinylTrack": {
+				"type": "object",
+				"properties": {
+					"position": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 2000,
+						"description": "The side and number",
+						"example": "A1"
+					},
+					"title": {
+						"type": "string",
+						"minLength": 1,
+						"maxLength": 2000
+					},
+					"seconds": {
+						"type": "integer",
+						"minimum": 0,
+						"maximum": 86400
+					}
+				},
+				"required": [
+					"position",
+					"title"
 				]
 			},
 			"NewVinylFolder": {
@@ -1051,107 +1383,6 @@
 				],
 				"description": "A record without its tracks"
 			},
-			"VinylArtist": {
-				"type": "object",
-				"properties": {
-					"id": {
-						"type": "string",
-						"format": "uuid",
-						"description": "The artist in MusicBrainz"
-					},
-					"name": {
-						"type": "string",
-						"minLength": 1,
-						"maxLength": 2000,
-						"description": "The name as `artist` writes it"
-					}
-				},
-				"required": [
-					"id",
-					"name"
-				]
-			},
-			"VinylGrade": {
-				"type": "string",
-				"enum": [
-					"M",
-					"NM",
-					"VG+",
-					"VG",
-					"G+",
-					"G",
-					"F",
-					"P"
-				],
-				"description": "The Goldmine scale: mint, near mint, very good plus, very good, good plus, good, fair, poor"
-			},
-			"VinylCover": {
-				"oneOf": [
-					{
-						"type": "object",
-						"properties": {
-							"kind": {
-								"type": "string",
-								"enum": [
-									"release"
-								]
-							},
-							"id": {
-								"type": "string",
-								"format": "uuid"
-							}
-						},
-						"required": [
-							"kind",
-							"id"
-						]
-					},
-					{
-						"type": "object",
-						"properties": {
-							"kind": {
-								"type": "string",
-								"enum": [
-									"release-group"
-								]
-							},
-							"id": {
-								"type": "string",
-								"format": "uuid"
-							}
-						},
-						"required": [
-							"kind",
-							"id"
-						]
-					},
-					{
-						"$ref": "#/components/schemas/VinylPhotoCover"
-					}
-				],
-				"description": "The front cover: of a MusicBrainz release or release group in the Cover Art Archive, or a photo. A record without one has a plain sleeve."
-			},
-			"VinylPhotoCover": {
-				"allOf": [
-					{
-						"$ref": "#/components/schemas/Photo"
-					},
-					{
-						"type": "object",
-						"properties": {
-							"kind": {
-								"type": "string",
-								"enum": [
-									"photo"
-								]
-							}
-						},
-						"required": [
-							"kind"
-						]
-					}
-				]
-			},
 			"VinylRecord": {
 				"allOf": [
 					{
@@ -1175,32 +1406,6 @@
 					}
 				],
 				"description": "A record with its tracks"
-			},
-			"VinylTrack": {
-				"type": "object",
-				"properties": {
-					"position": {
-						"type": "string",
-						"minLength": 1,
-						"maxLength": 2000,
-						"description": "The side and number",
-						"example": "A1"
-					},
-					"title": {
-						"type": "string",
-						"minLength": 1,
-						"maxLength": 2000
-					},
-					"seconds": {
-						"type": "integer",
-						"minimum": 0,
-						"maximum": 86400
-					}
-				},
-				"required": [
-					"position",
-					"title"
-				]
 			},
 			"NewVinylRecord": {
 				"allOf": [
@@ -2634,6 +2839,227 @@
 					},
 					"409": {
 						"description": "No room is left for it (`too-much-data`)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/vinyl/collection": {
+			"get": {
+				"tags": [
+					"Vinyl"
+				],
+				"summary": "Get how others reach your collection",
+				"responses": {
+					"200": {
+						"description": "Collection",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/VinylCollection"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			},
+			"put": {
+				"tags": [
+					"Vinyl"
+				],
+				"summary": "Make your collection public or private",
+				"requestBody": {
+					"required": true,
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/VinylCollectionDraft"
+							}
+						}
+					}
+				},
+				"responses": {
+					"200": {
+						"description": "Collection",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/VinylCollection"
+								}
+							}
+						}
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "No user role, or email not verified",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/vinyl/collections/{id}/records": {
+			"get": {
+				"tags": [
+					"Vinyl"
+				],
+				"summary": "List the records of a public collection",
+				"description": "Needs no session. Newest added first, without their tracks.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"description": "The id of the collection"
+						},
+						"required": true,
+						"description": "The id of the collection",
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Records",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PublicVinylRecordList"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No public collection with that id (`collection-not-found`)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/vinyl/collections/{id}/folders": {
+			"get": {
+				"tags": [
+					"Vinyl"
+				],
+				"summary": "List the folders of a public collection",
+				"description": "Needs no session. In the order its owner put them.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"description": "The id of the collection"
+						},
+						"required": true,
+						"description": "The id of the collection",
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Folders",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/VinylFolderList"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No public collection with that id (`collection-not-found`)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		"/api/vinyl/collections/{id}/records/{recordId}": {
+			"get": {
+				"tags": [
+					"Vinyl"
+				],
+				"summary": "Get a record of a public collection",
+				"description": "Needs no session. With its tracks.",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"description": "The id of the collection"
+						},
+						"required": true,
+						"description": "The id of the collection",
+						"name": "id",
+						"in": "path"
+					},
+					{
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"description": "The id of the record"
+						},
+						"required": true,
+						"description": "The id of the record",
+						"name": "recordId",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"200": {
+						"description": "Record",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PublicVinylRecord"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No record with that id (`record-not-found`), or no public collection (`collection-not-found`)",
 						"content": {
 							"application/json": {
 								"schema": {

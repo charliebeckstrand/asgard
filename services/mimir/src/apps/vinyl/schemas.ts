@@ -278,6 +278,59 @@ export const VinylRecordSchema = VinylSummarySchema.extend({ tracks }).openapi('
 
 export type VinylRecord = z.infer<typeof VinylRecordSchema>
 
+/**
+ * What anyone sees of a record in a public collection. It names each field, so
+ * a new one stays private until it is named here. What the user paid, where and
+ * when, their notes and their photos are left out on purpose.
+ */
+const PUBLIC_FIELDS = {
+	id: true,
+	createdAt: true,
+	folderId: true,
+	title: true,
+	artist: true,
+	artistSort: true,
+	artists: true,
+	year: true,
+	releasedOn: true,
+	country: true,
+	label: true,
+	catalogNumber: true,
+	barcode: true,
+	format: true,
+	discs: true,
+	color: true,
+	pressing: true,
+	genres: true,
+	releaseId: true,
+	releaseGroupId: true,
+	mediaCondition: true,
+	sleeveCondition: true,
+	rating: true,
+	cover: true,
+} as const
+
+export const PublicVinylSummarySchema = VinylSummarySchema.pick(PUBLIC_FIELDS).openapi(
+	'PublicVinylRecordSummary',
+	{
+		description:
+			'A record of a public collection, without its tracks and without what its owner keeps to themselves. The `originalUrl` of a cover that is a photo reads its view.',
+	},
+)
+
+export type PublicVinylSummary = z.infer<typeof PublicVinylSummarySchema>
+
+export const PublicVinylListSchema = z
+	.array(PublicVinylSummarySchema)
+	.openapi('PublicVinylRecordList', { description: 'Newest added first' })
+
+export const PublicVinylRecordSchema = PublicVinylSummarySchema.extend({ tracks }).openapi(
+	'PublicVinylRecord',
+	{ description: 'A record of a public collection with its tracks' },
+)
+
+export type PublicVinylRecord = z.infer<typeof PublicVinylRecordSchema>
+
 /** The `value` of a row of `vinyl.records` as a list reads it, without the tracks. */
 export const StoredVinylSummarySchema = z.object({
 	...recordFields,
@@ -351,6 +404,22 @@ export const SnapshotSchema = z
 	.openapi('VinylSnapshot', { description: 'A copy of the whole collection' })
 
 export type VinylSnapshot = z.infer<typeof SnapshotSchema>
+
+export const CollectionDraftSchema = z
+	.object({
+		isPublic: z
+			.boolean()
+			.openapi({ description: 'Whether anyone who has the id sees the records' }),
+	})
+	.openapi('VinylCollectionDraft')
+
+export type CollectionDraft = z.infer<typeof CollectionDraftSchema>
+
+export const CollectionSchema = CollectionDraftSchema.extend({
+	id: z.string().openapi({ description: 'Random, and the same for good' }),
+}).openapi('VinylCollection', { description: 'How others reach the collection of a user' })
+
+export type VinylCollection = z.infer<typeof CollectionSchema>
 
 export const SnapshotListSchema = z
 	.array(SnapshotSchema)

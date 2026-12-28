@@ -16,18 +16,21 @@ import {
 	addRecords,
 	deleteVinyl,
 	exportRecords,
+	findOwner,
 	listFolders,
 	listRecords,
 	listSnapshots,
 	MAX_VINYL_BYTES,
 	moveRecords,
 	orderFolders,
+	readCollection,
 	readRecord,
 	removeFolder,
 	removeRecords,
 	renameFolder,
 	restoreSnapshot,
 	takeSnapshot,
+	updateCollection,
 	updateRecord,
 } from '../vinyl.ts'
 
@@ -399,6 +402,44 @@ describe.skipIf(!dockerAvailable)('vinyl', () => {
 		})
 	})
 
+	describe('collection', () => {
+		it('is public from its first read, with an id that stays', async () => {
+			const collection = await readCollection(USER)
+
+			expect(collection).toEqual({ id: expect.any(String), isPublic: true })
+
+			expect(collection.id).not.toBe(USER)
+
+			expect(await readCollection(USER)).toEqual(collection)
+
+			expect((await readCollection(OTHER_USER)).id).not.toBe(collection.id)
+
+			expect(await findOwner(collection.id)).toBe(USER)
+
+			expect(await findOwner(NOWHERE)).toBeNull()
+		})
+
+		it('has no owner to others while it is private, and the same id after', async () => {
+			const { id } = await readCollection(USER)
+
+			expect(await updateCollection(USER, { isPublic: false })).toEqual({ id, isPublic: false })
+
+			expect(await readCollection(USER)).toEqual({ id, isPublic: false })
+
+			expect(await findOwner(id)).toBeNull()
+
+			await updateCollection(USER, { isPublic: true })
+
+			expect(await findOwner(id)).toBe(USER)
+		})
+
+		it('can be made private before its first read', async () => {
+			const collection = await updateCollection(USER, { isPublic: false })
+
+			expect(await readCollection(USER)).toEqual(collection)
+		})
+	})
+
 	describe('snapshots', () => {
 		/** The whole collection, as the API answers it. */
 		const collection = async () => ({
@@ -539,7 +580,11 @@ describe.skipIf(!dockerAvailable)('vinyl', () => {
 			await takeSnapshot(user)
 		}
 
+		const { id } = await readCollection(USER)
+
 		await db.tx((tx) => deleteVinyl(USER, tx))
+
+		expect(await findOwner(id)).toBeNull()
 
 		expect(await listRecords(USER)).toEqual([])
 
