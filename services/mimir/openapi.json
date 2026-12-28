@@ -3504,6 +3504,62 @@
 				}
 			}
 		},
+		"/api/vinyl/snapshots/{id}": {
+			"delete": {
+				"tags": [
+					"Vinyl"
+				],
+				"summary": "Remove a snapshot",
+				"parameters": [
+					{
+						"schema": {
+							"type": "string",
+							"format": "uuid",
+							"description": "The id of the snapshot"
+						},
+						"required": true,
+						"description": "The id of the snapshot",
+						"name": "id",
+						"in": "path"
+					}
+				],
+				"responses": {
+					"204": {
+						"description": "Snapshot removed"
+					},
+					"401": {
+						"description": "Not signed in",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"403": {
+						"description": "No user role, or email not verified",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					},
+					"404": {
+						"description": "No snapshot with that id (`snapshot-not-found`)",
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/Error"
+								}
+							}
+						}
+					}
+				}
+			}
+		},
 		"/api/vinyl": {
 			"get": {
 				"tags": [

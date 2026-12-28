@@ -39,6 +39,7 @@ import {
 	readRecord,
 	removeFolder,
 	removeRecords,
+	removeSnapshot,
 	renameFolder,
 	restoreSnapshot,
 	takeSnapshot,
@@ -58,6 +59,8 @@ const notAllowed = errorResponse('No user role, or email not verified')
 const noRecord = errorResponse('No record with that id (`record-not-found`)')
 
 const noFolder = errorResponse('No folder with that id (`folder-not-found`)')
+
+const noSnapshot = errorResponse('No snapshot with that id (`snapshot-not-found`)')
 
 const noRoom = (added: 'it' | 'them') =>
 	errorResponse(
@@ -254,7 +257,22 @@ const restoreSnapshotRoute = createRoute({
 		200: jsonResponse(SnapshotSchema, 'Snapshot of the collection from before'),
 		401: notSignedIn,
 		403: notAllowed,
-		404: errorResponse('No snapshot with that id (`snapshot-not-found`)'),
+		404: noSnapshot,
+	},
+})
+
+const removeSnapshotRoute = createRoute({
+	method: 'delete',
+	path: '/snapshots/{id}',
+	tags,
+	summary: 'Remove a snapshot',
+	middleware: [requireRole('user')] as const,
+	request: { params: idParams('snapshot') },
+	responses: {
+		204: { description: 'Snapshot removed' },
+		401: notSignedIn,
+		403: notAllowed,
+		404: noSnapshot,
 	},
 })
 
@@ -432,6 +450,12 @@ vinylRoutes.openapi(takeSnapshotRoute, async (c) => {
 
 vinylRoutes.openapi(restoreSnapshotRoute, async (c) => {
 	return c.json(await restoreSnapshot(requireUser(c).id, c.req.valid('param').id), 200)
+})
+
+vinylRoutes.openapi(removeSnapshotRoute, async (c) => {
+	await removeSnapshot(requireUser(c).id, c.req.valid('param').id)
+
+	return c.body(null, 204)
 })
 
 vinylRoutes.openapi(listRecordsRoute, async (c) => {

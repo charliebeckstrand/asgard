@@ -18,6 +18,7 @@ import {
 	readRecord,
 	removeFolder,
 	removeRecords,
+	removeSnapshot,
 	renameFolder,
 	restoreSnapshot,
 	takeSnapshot,
@@ -291,7 +292,8 @@ describe('vinyl', () => {
 
 		expect(removeFolder).toHaveBeenCalledWith(USER_ID, FOLDER_ID)
 	})
-	it('lists, takes and restores snapshots', async () => {
+
+	it('lists, takes, restores and removes snapshots', async () => {
 		vi.mocked(listSnapshots).mockResolvedValue([snapshot])
 
 		vi.mocked(takeSnapshot).mockResolvedValue(snapshot)
@@ -313,5 +315,11 @@ describe('vinyl', () => {
 		expect(await restored.json()).toEqual(snapshot)
 
 		expect(restoreSnapshot).toHaveBeenCalledWith(USER_ID, snapshot.id)
+
+		const removed = await send('DELETE', `/api/vinyl/snapshots/${snapshot.id}`)
+
+		expect(removed.status).toBe(204)
+
+		expect(removeSnapshot).toHaveBeenCalledWith(USER_ID, snapshot.id)
 	})
 })
