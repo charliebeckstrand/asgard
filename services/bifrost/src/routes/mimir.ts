@@ -23,7 +23,12 @@ const WRITE_TIMEOUT_MS = 30_000
 
 type MimirRequest = { method: string; headers?: Record<string, string>; body?: ArrayBuffer }
 
-/** Sends a request to Mimir as the user of the session, as {@link sendToMimir} does, or a 401 without one. */
+/**
+ * Sends a request to Mimir as the user of the session, or a 401 without one. It
+ * carries this request's id, so the logs of both services line up. Answers 503
+ * when Mimir can't be reached, fails, or refuses the key: a user is always sent,
+ * so a 401 means the key is wrong.
+ */
 export async function requestMimir(
 	c: Context<SessionEnv>,
 	path: string,
@@ -31,23 +36,6 @@ export async function requestMimir(
 ): Promise<Response> {
 	const { id, roles, is_verified } = requireSession(c).user
 
-	return sendToMimir(c, path, {
-		...init,
-		headers: { ...init.headers, 'x-mimir-user': JSON.stringify({ id, roles, is_verified }) },
-	})
-}
-
-/**
- * Sends a request to Mimir with this request's id, so the logs of both services
- * line up. Answers 503 when Mimir can't be reached, fails, or refuses the key.
- * Only a path that is open to all is sent with no user, so a 401 means the key
- * is wrong.
- */
-async function sendToMimir(
-	c: Context<SessionEnv>,
-	path: string,
-	init: MimirRequest,
-): Promise<Response> {
 	const requestId = c.get('requestId')
 
 	const { MIMIR_URL, MIMIR_API_KEY } = environment()
@@ -62,6 +50,7 @@ async function sendToMimir(
 			headers: {
 				...init.headers,
 				authorization: `Bearer ${MIMIR_API_KEY}`,
+				'x-mimir-user': JSON.stringify({ id, roles, is_verified }),
 				'x-request-id': requestId,
 			},
 			body: init.body,
@@ -82,7 +71,7 @@ async function sendToMimir(
 	return res
 }
 
-/** Forwards the request with the user of the session, or a 401 without one. */
+/** Forwards the request, and answers without Mimir's other headers. */
 async function forward(c: Context<SessionEnv>): Promise<Response> {
 	const { pathname, search } = new URL(c.req.url)
 
@@ -96,18 +85,6 @@ async function forward(c: Context<SessionEnv>): Promise<Response> {
 		body: method === 'GET' || method === 'HEAD' ? undefined : await c.req.arrayBuffer(),
 	})
 
-	return withoutCookies(res)
-}
-
-/** Forwards a read that is open to all, with no user. */
-async function forwardOpen(c: Context<SessionEnv>): Promise<Response> {
-	const { pathname, search } = new URL(c.req.url)
-
-	return withoutCookies(await sendToMimir(c, `${pathname}${search}`, { method: 'GET' }))
-}
-
-/** Mimir's answer as the browser gets it. */
-function withoutCookies(res: Response): Response {
 	const forwarded = new Headers()
 
 	for (const name of RESPONSE_HEADERS) {
@@ -122,13 +99,9 @@ function withoutCookies(res: Response): Response {
 // The apps in Mimir, and what they share. Mimir's `/api/account` stays out: it
 // deletes all of a user's data, so only `/auth/account` calls it, after a recent
 // sign-in.
-const FORWARDED = ['places', 'picks', 'numbers', 'vinyl', 'photos']
+const FORWARDED = ['places', 'picks', 'numbers', 'photos']
 
 const mimirRoutes = new Hono<SessionEnv>()
-
-// The vinyl collections that their owners share. They come before the app's
-// other paths, which all need a session.
-mimirRoutes.get('/vinyl/collections/*', forwardOpen)
 
 for (const name of FORWARDED) mimirRoutes.all(`/${name}/*`, forward)
 

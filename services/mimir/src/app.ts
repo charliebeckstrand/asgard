@@ -5,7 +5,7 @@ import { except } from 'hono/combine'
 import { apps } from './apps/index.ts'
 import { environment } from './lib/env.ts'
 import { logger } from './lib/log.ts'
-import { forwardedUser, isAnonymous, type UserEnv, userKey } from './middleware/user.ts'
+import { forwardedUser, type UserEnv, userKey } from './middleware/user.ts'
 import { accountRoutes } from './routes/account.ts'
 import { health } from './routes/health.ts'
 import { photosRoutes } from './routes/photos.ts'
@@ -27,9 +27,8 @@ export function createMimirApp() {
 
 	// Per user, not per address: Midgard's server reads for its pages, so many
 	// users share its address. A page load reads a few lists, and each change is
-	// one request. Sixty, then two a second. A request with no user reads a
-	// public vinyl collection or gets a 401, and bifrost limits those by address.
-	const limit = except(isAnonymous, rateLimit({ rate: 2, burst: 60, key: userKey }))
+	// one request. Sixty, then two a second.
+	const limit = rateLimit({ rate: 2, burst: 60, key: userKey })
 
 	const apiKey = bearerAuth({ token: environment().MIMIR_API_KEY })
 

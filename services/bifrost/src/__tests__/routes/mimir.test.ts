@@ -53,8 +53,6 @@ describe('Mimir routes', () => {
 		['POST', '/api/places/trips'],
 		['DELETE', '/api/picks/2026/5'],
 		['GET', '/api/numbers/stats?today=20261116'],
-		['GET', '/api/vinyl'],
-		['PUT', '/api/vinyl/folders/order'],
 		['POST', '/api/photos/uploads'],
 	])('forwards %s %s to the same path on Mimir', async (method, path) => {
 		await app.request(path, { method, headers, body: method === 'GET' ? undefined : '{}' })
@@ -78,49 +76,6 @@ describe('Mimir routes', () => {
 			id: user.id,
 			roles: ['user'],
 			is_verified: true,
-		})
-	})
-
-	describe('of a public vinyl collection', () => {
-		it.each(['/api/vinyl/collections/abc/records', '/api/vinyl/collections/abc/folders'])(
-			'forwards GET %s without a session',
-			async (path) => {
-				mockFindSession.mockResolvedValue(null)
-
-				const res = await app.request(path)
-
-				expect(res.status).toBe(200)
-
-				expect(res.headers.get('set-cookie')).toBeNull()
-
-				expect(fetchMock).toHaveBeenCalledWith(
-					`${MIMIR_URL}${path}`,
-					expect.objectContaining({ method: 'GET' }),
-				)
-			},
-		)
-
-		it('sends no user, also for one who is signed in', async () => {
-			await app.request('/api/vinyl/collections/abc/records', { headers })
-
-			const init = fetchMock.mock.calls[0][1] as RequestInit
-
-			expect(init.headers).not.toHaveProperty('x-mimir-user')
-		})
-
-		it.each([
-			['GET', '/api/vinyl'],
-			['GET', '/api/vinyl/collection'],
-			['POST', '/api/vinyl/collections/abc/records'],
-			['DELETE', '/api/vinyl/collections/abc/records/def'],
-		])('refuses %s %s without a session', async (method, path) => {
-			mockFindSession.mockResolvedValue(null)
-
-			const res = await app.request(path, { method, headers: { Origin: ORIGIN } })
-
-			expect(res.status).toBe(401)
-
-			expect(fetchMock).not.toHaveBeenCalled()
 		})
 	})
 

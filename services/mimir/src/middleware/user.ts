@@ -48,11 +48,6 @@ export function forwardedUser(): MiddlewareHandler<UserEnv> {
 	}
 }
 
-/** Whether a request has no user. Only health and public vinyl collections answer one. */
-export function isAnonymous(c: Context): boolean {
-	return c.get('user') === null
-}
-
 /** The id of the signed-in user, which rate limits count by. Empty without one. */
 export function userKey(c: Context<UserEnv>): string {
 	return c.get('user')?.id ?? ''
