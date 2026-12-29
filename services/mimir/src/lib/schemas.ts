@@ -4,7 +4,7 @@ export const MAX_TEXT = 2_000
 
 const MAX_RATING = 5
 
-/** Photos on one visit or one vinyl record, so neither can fill its document. */
+/** Photos on one visit, so it can't fill its document. */
 export const MAX_PHOTOS = 12
 
 /**

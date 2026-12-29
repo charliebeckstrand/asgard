@@ -26,7 +26,6 @@ import sharp from 'sharp'
 import {
 	deletePhotos,
 	deleteUserPhotos,
-	hasResizedView,
 	isOwnPhoto,
 	keepPhoto,
 	photoUrl,
@@ -200,13 +199,9 @@ describe('storage', () => {
 			Key: string
 			Body: Buffer
 			ContentType: string
-			Metadata: Record<string, string>
 		}[]
 
 		expect(put?.Key).toBe('users/u1/a/view.webp')
-
-		// What tells it from the original, which stands in for it until then.
-		expect(put?.Metadata).toEqual({ resized: 'true' })
 
 		expect(put?.ContentType).toBe('image/webp')
 
@@ -229,33 +224,6 @@ describe('storage', () => {
 		await resizesDone()
 
 		expect(sent(send, PutObjectCommand)).toEqual([])
-	})
-
-	it('tells a resized view from the original that stands in for one', async () => {
-		vi.spyOn(console, 'warn').mockImplementation(() => {})
-
-		let view: () => Promise<unknown> = async () => ({ Metadata: {} })
-
-		const send = stubBucket(undefined, [], (command) =>
-			command instanceof HeadObjectCommand ? view() : undefined,
-		)
-
-		expect(await hasResizedView('users/u1/seen/original.jpg')).toBe(false)
-
-		view = () => Promise.reject(new NotFound(missing))
-
-		expect(await hasResizedView('users/u1/seen/original.jpg')).toBe(false)
-
-		view = async () => ({ Metadata: { resized: 'true' } })
-
-		expect(await hasResizedView('users/u1/seen/original.jpg')).toBe(true)
-
-		// It stays resized, so the bucket isn't asked again.
-		expect(await hasResizedView('users/u1/seen/original.jpg')).toBe(true)
-
-		expect(sent(send, HeadObjectCommand)).toEqual(
-			Array(3).fill({ Bucket: 'ivory-photos', Key: 'users/u1/seen/view.webp' }),
-		)
 	})
 
 	it('deletes the view of a photo that was deleted during its resize', async () => {

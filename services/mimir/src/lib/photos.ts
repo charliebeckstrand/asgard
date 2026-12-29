@@ -120,7 +120,7 @@ export async function deleteUnused(
  * A stored photo with URLs that read it: `url` its view, and `originalUrl` the
  * photo as it was uploaded.
  */
-export async function presentPhoto(photo: string): Promise<Photo> {
+async function presentPhoto(photo: string): Promise<Photo> {
 	return {
 		key: photo,
 		url: await photoUrl(viewKey(photo)),

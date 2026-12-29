@@ -17,12 +17,12 @@ Settle these before any code, and ask only what the request leaves open:
 
 ## 1. Asgard
 
-One pull request. `services/mimir/src/apps/vinyl/` is the example with tables, and `apps/picks/` the one with a document.
+One pull request. `services/mimir/src/apps/picks/` is the example with a document. None with tables is left: its migrations are in `services/mimir/migrations/vinyl/`, and its code is in the history of `services/mimir/src/apps/vinyl/`.
 
 1. **Choose where the data goes.** A document (`lib/documents.ts`) fits small data that one user reads and saves whole. Add its name to `DocumentName`. Tables fit lists that grow long, or data that two users see.
 2. **For tables, write the first migration:** `pnpm --filter mimir exec saga new create_schema --dir migrations/{app}`. It starts with `CREATE SCHEMA {app};`, and names each table with its schema. It needs no grants. A migration here can't depend on another app's tables.
 3. **Write the folder** `src/apps/{app}/`: `schemas.ts`, the rules, `routes.ts`, and an `index.ts` that exports the `App`. Mimir serves its routes at `/api/{app}`, so their paths leave the app out: `/`, `/{id}`, `/folders`. Every write takes `requireRole('user')`. Import what apps share from `src/lib/`, and nothing from another app.
-4. **Bound everything a user can store.** Limit each field, the count of each list, and the total: a document has its limit, but rows need one of their own (`MAX_VINYL_BYTES`). One user could otherwise run Mimir out of memory for every app.
+4. **Bound everything a user can store.** Limit each field, the count of each list, and the total: a document has its limit, but rows need one of their own. One user could otherwise run Mimir out of memory for every app.
 5. **Keep rules with the data.** Any app's site can call any app's routes, so a rule that a user could want to get around belongs here and not in Midgard.
 6. **Register it** in `src/apps/index.ts`, and add its name to `FORWARDED` in `services/bifrost/src/routes/mimir.ts`. `exportData` returns everything it keeps about a user. With tables, `deleteData` deletes all of it, and a test fails without it.
 7. **Test it** in `src/apps/{app}/__tests__/`, after reading the `test-quality` skill. The role and verified email of each write are checked from the spec already.
